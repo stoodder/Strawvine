@@ -25,6 +25,8 @@ export const settled = (s: Session): Session =>
 export interface UndoHandle {
   run: () => void;
   offer: () => void;
+  /** Its toast is up (offered, not yet closed or used): "Bring back" can do what its Undo does. */
+  isOffered: () => boolean;
 }
 
 /** How an edit can be undone (see `commit`). */
@@ -70,9 +72,9 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
 
   // --- Undo toasts --------------------------------------------------------------------------
   const lastToast = useRef<number | null>(null);
-  const offerUndo = (message: string, onUndo: () => void, duration = 7000) => {
+  const offerUndo = (message: string, onUndo: () => void, duration = 7000, onClose?: () => void) => {
     if (lastToast.current !== null) toast.dismiss(lastToast.current);
-    lastToast.current = toast.show({ message, duration, action: { label: "Undo", onAction: onUndo } });
+    lastToast.current = toast.show({ message, duration, action: { label: "Undo", onAction: onUndo }, onClose });
     return lastToast.current;
   };
   /** Take down the Undo toast standing, if any (it would undo into what comes next). */
@@ -109,6 +111,7 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
     if (!undo) return;
     let used = false;
     let toastId: number | null = null;
+    let offered = false;
     const apply = () => {
       if (used) return;
       used = true;
@@ -140,7 +143,12 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
       undo.onUndone?.();
     };
     const offer = () => {
-      if (!used) toastId = offerUndo(undo.message, apply, undo.duration);
+      if (used) return;
+      offered = true;
+      const id = offerUndo(undo.message, apply, undo.duration, () => {
+        if (toastId === id) offered = false;
+      });
+      toastId = id;
     };
     if (undo.toast !== false) offer();
     return {
@@ -152,6 +160,7 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
         apply();
       },
       offer,
+      isOffered: () => offered && !used,
     };
   };
 

@@ -30,7 +30,7 @@ const ex = (exerciseId: number, o: Partial<BlockExercise> = {}): BlockExercise =
 });
 const block = (id: string, ...exercises: BlockExercise[]): Block => ({ id, kind: "accessory", exercises });
 
-function actions(): { [K in keyof BlockActions]: Mock<BlockActions[K]> } {
+function actions(): { [K in Exclude<keyof BlockActions, "onLogRound">]: Mock<BlockActions[K]> } {
   return {
     onFold: vi.fn(),
     onCheck: vi.fn(),

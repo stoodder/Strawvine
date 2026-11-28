@@ -3,13 +3,13 @@
  * exercises (a superset as one block, its members tagged A1, A2…), their set rows, hints and
  * "+ set" rows; a done block can fold to its summary row (`Foldable`, view state from `folds.ts`).
  *
- * The same list renders any filtered set of blocks — Accessories now; Core and Rehab later — from
- * the blocks it is given. It holds no state and saves nothing: what a control does goes through
+ * The same list renders any filtered set of blocks — Accessories, Core and Rehab — from the blocks
+ * it is given. It holds no state and saves nothing: what a control does goes through
  * `actions` (the screen's commit, sheets and focus), and what it shows comes from `ctx`, built
  * once by the screen and shared by every list on the page (superset letters run through the page).
  */
 import clsx from "clsx";
-import { ChevronRight, Link2, MoreHorizontal, Plus, X } from "lucide-react";
+import { Check, ChevronRight, Link2, MoreHorizontal, Plus, X } from "lucide-react";
 import type { Block, BlockExercise, SetEntry } from "../../../shared/schemas";
 import { accessoryHint, blockComplete, targetsMetPhrase } from "../../../shared/session";
 import { MAX_SETS } from "../../../shared/sessionStructure";
@@ -97,10 +97,15 @@ export interface BlockActions {
   onApplyHint: (ref: ExRef, weightLb: number, name: string) => void;
   /** A progression hint dismissed for the day (focus goes to the options button). */
   onDismissHint: (ref: ExRef, exerciseId: number) => void;
+  /**
+   * A superset's "Log next round" under its members (the training day, mockups 01 and 04): the
+   * next open set of each member at its targets. Absent: no such row (the options sheet has it).
+   */
+  onLogRound?: (blockId: string) => void;
 }
 
 export interface BlockListProps {
-  /** The blocks to show, in page order: a filtered set (accessories; later core, rehab). */
+  /** The blocks to show, in page order: a filtered set (Accessories, Core or a rehab block's). */
   blocks: ReadonlyArray<Block>;
   ctx: BlockListContext;
   actions: BlockActions;
@@ -278,7 +283,7 @@ export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListPr
                               set={s}
                               measure={e.measure}
                               weighted={weighted}
-                              needsLoad={checkAction(s, "accessory", weighted) === "load"}
+                              needsLoad={checkAction(s, b.kind, weighted) === "load"}
                               preview={isPreview}
                               record={isRecord}
                               onCheck={() => actions.onCheck(setRef)}
@@ -305,11 +310,38 @@ export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListPr
                     </div>
                   );
                 })}
+                {superset && !isPreview && actions.onLogRound && (
+                  // The row stays while the superset is open (off once no round is left): nothing
+                  // under it moves up under the thumb that logged the last round.
+                  <LogRoundRow block={b} letter={letter} onLogRound={actions.onLogRound} />
+                )}
               </div>
             </Foldable>
           </div>
         );
       })}
     </>
+  );
+}
+
+/** A superset's next round: the members that still have an open set (an AMRAP needs its count). */
+export const roundSize = (b: Block): number => b.exercises.filter((e) => !e.skipped && e.sets.some(loggable)).length;
+
+function LogRoundRow({ block, letter, onLogRound }: { block: Block; letter: string; onLogRound: (blockId: string) => void }) {
+  const off = roundSize(block) === 0 || !!block.skipped;
+  return (
+    <div className="mb-4 flex min-h-11 items-center">
+      <button
+        type="button"
+        aria-disabled={off || undefined}
+        aria-label={`Log next round of Superset ${letter}`}
+        data-log-round={block.id}
+        className="tap inline-flex min-h-11 items-center gap-2 rounded-full bg-glow/[0.08] px-4 text-sm text-glow aria-disabled:cursor-default aria-disabled:opacity-40"
+        onClick={off ? undefined : () => onLogRound(block.id)}
+      >
+        <Check size={14} aria-hidden />
+        Log next round
+      </button>
+    </div>
   );
 }

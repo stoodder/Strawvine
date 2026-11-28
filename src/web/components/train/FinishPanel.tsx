@@ -133,6 +133,33 @@ function DoneMark({ value }: { value: number }) {
   );
 }
 
+/**
+ * The Finish guardrail of the training day (DESIGN A.4): with sets left, Finish offers to mark
+ * the rest Not today ("Core has 6 sets left, Accessories 1. Finish — mark the rest not today /
+ * Keep going"); the line under the button says so ahead of time.
+ */
+export interface FinishGuardrail {
+  /** What is left, by subsection: "Core has 6 sets left, Accessories 1." */
+  left: string;
+  /**
+   * Finish, every strength exercise with nothing logged marked Not today (`markRestNotToday`).
+   * Null when that would mark nothing (only exercises partly logged are left): plain Finish then.
+   */
+  onFinishMarkingRest: (() => void) | null;
+}
+
+/**
+ * "Core has 6 sets left, Accessories 1.": the sets still to log by part, the first named in full.
+ * Empty when nothing is left.
+ */
+export function setsLeftSentence(parts: ReadonlyArray<{ label: string; left: number }>): string {
+  const xs = parts.filter((p) => p.left > 0);
+  if (!xs.length) return "";
+  const [first, ...rest] = xs;
+  const head = `${first!.label} has ${first!.left} ${first!.left === 1 ? "set" : "sets"} left`;
+  return `${[head, ...rest.map((p) => `${p.label} ${p.left}`)].join(", ")}.`;
+}
+
 export function FinishPanel({
   session,
   doneSets,
@@ -144,6 +171,8 @@ export function FinishPanel({
   allowEmpty = false,
   dock = false,
   layoutChangedAt = 0,
+  noun = "session",
+  guardrail = null,
 }: {
   session: Session;
   doneSets: number;
@@ -163,7 +192,13 @@ export function FinishPanel({
   dock?: boolean;
   /** When a block was last folded or opened by hand (`performance.now()`; 0: never): see DOCK_FINISH_HOLD_MS. */
   layoutChangedAt?: number;
+  /** What Finish finishes: "Finish session" — or on the training day, "Finish strength". */
+  noun?: "session" | "strength";
+  /** The training day's guardrail (sets left: mark the rest not today). Null: the plain question. */
+  guardrail?: FinishGuardrail | null;
 }) {
+  const Noun = noun === "strength" ? "Strength" : "Session";
+  const RecapHeading = noun === "strength" ? "h3" : "h2";
   const [confirming, setConfirming] = useState(false);
   const hintId = useId();
   const unlogged = totalSets - doneSets;
@@ -227,9 +262,10 @@ export function FinishPanel({
         transition={{ duration: 0.4, ease: EASE }}
       >
         <DoneMark value={totalSets ? doneSets / totalSets : 1} />
-        <h2 ref={recapHeading} tabIndex={-1} className="label mt-4 text-accent">
-          Session complete
-        </h2>
+        {/* Inside the day's Strength section (its own h2), the recap is a subsection's heading. */}
+        <RecapHeading ref={recapHeading} tabIndex={-1} className="label mt-4 text-accent">
+          {Noun} complete
+        </RecapHeading>
         <dl className="mt-4 flex flex-wrap justify-center gap-x-8 gap-y-3">
           <div>
             <dt className="label">Sets</dt>
@@ -281,7 +317,7 @@ export function FinishPanel({
     return (
       <div className="flex w-full flex-col items-center gap-2">
         <button type="button" disabled aria-describedby={hintId} className="btn-ghost w-full py-3.5 text-base">
-          Finish session
+          Finish {noun}
         </button>
         <p
           id={hintId}
@@ -312,32 +348,67 @@ export function FinishPanel({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <p id={hintId} className="text-sm text-fg-2">
-              Finish with <span className="num text-fg">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} unlogged?
-            </p>
-            <div className="mt-3 flex flex-wrap gap-3">
-              <button
-                type="button"
-                className="btn-ghost flex-1 whitespace-nowrap"
-                onClick={() => {
-                  focusNext.current = "finish";
-                  setConfirming(false);
-                }}
-                autoFocus
-              >
-                Keep logging
-              </button>
-              <button
-                type="button"
-                className="btn-primary flex-1 whitespace-nowrap"
-                onClick={() => {
-                  setConfirming(false);
-                  finish();
-                }}
-              >
-                Finish
-              </button>
-            </div>
+            {guardrail?.left ? (
+              <p id={hintId} className="text-sm text-fg-2">
+                {guardrail.left}
+              </p>
+            ) : (
+              <p id={hintId} className="text-sm text-fg-2">
+                Finish with <span className="num text-fg">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} unlogged?
+              </p>
+            )}
+            {guardrail?.onFinishMarkingRest ? (
+              // One button a line: the long label never squeezes into half the width (320 px).
+              <div className="mt-3 flex flex-col gap-3">
+                <button
+                  type="button"
+                  data-finish-mark-rest=""
+                  className="btn-primary w-full"
+                  onClick={() => {
+                    setConfirming(false);
+                    focusNext.current = "recap";
+                    guardrail.onFinishMarkingRest?.();
+                  }}
+                >
+                  Finish — mark the rest not today
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost w-full"
+                  onClick={() => {
+                    focusNext.current = "finish";
+                    setConfirming(false);
+                  }}
+                  autoFocus
+                >
+                  Keep going
+                </button>
+              </div>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  className="btn-ghost flex-1 whitespace-nowrap"
+                  onClick={() => {
+                    focusNext.current = "finish";
+                    setConfirming(false);
+                  }}
+                  autoFocus
+                >
+                  {guardrail ? "Keep going" : "Keep logging"}
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary flex-1 whitespace-nowrap"
+                  onClick={() => {
+                    setConfirming(false);
+                    finish();
+                  }}
+                >
+                  Finish
+                </button>
+              </div>
+            )}
           </motion.div>
         ) : (
           <motion.div key="finish" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
@@ -346,9 +417,17 @@ export function FinishPanel({
               type="button"
               className="btn-primary w-full py-3.5 text-base"
               onClick={press}
+              aria-describedby={guardrail && unlogged > 0 ? `${hintId}-ahead` : undefined}
             >
-              Finish session
+              Finish {noun}
             </button>
+            {guardrail && unlogged > 0 && (
+              // Said ahead of time: finishing early marks what's untouched Not today.
+              <p id={`${hintId}-ahead`} className="mt-3 text-center text-xs text-mute">
+                <span className="num text-fg-2">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} to go — or finish now and mark the rest
+                not today.
+              </p>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -360,7 +439,7 @@ export function FinishPanel({
           <motion.button
             type="button"
             // The visible text, spelled out with its spaces (the parts are separate flex items).
-            aria-label={`Finish · ${doneSets}/${totalSets} sets`}
+            aria-label={`Finish${noun === "strength" ? " strength" : ""} · ${doneSets}/${totalSets} sets`}
             onClick={press}
             className={clsx(
               // A very short screen (a phone at 200% zoom, landscape) keeps the dock for what can't
@@ -374,7 +453,7 @@ export function FinishPanel({
             animate={{ y: 0, opacity: 1 }}
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
           >
-            <span>Finish</span>
+            <span>{noun === "strength" ? "Finish strength" : "Finish"}</span>
             <span aria-hidden className="opacity-60">
               ·
             </span>

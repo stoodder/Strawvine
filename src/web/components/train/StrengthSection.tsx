@@ -3,6 +3,15 @@
  * folded row), "add a main lift" on a day whose plan has none, what stands in for a main lift that
  * can't be calculated, and the accessories (`ExerciseBlockList`) with "+ Exercise" and Reorder.
  *
+ * On the training day (flag `trainDay`: the screen passes `section`, `core` and `skips`) it is the
+ * day's numbered Strength section (DESIGN A.2, A.4, A.10, mockups 01 and 03): a `DaySection` head
+ * ("02 Strength · Push · 3,630 lb moved", its count, hairline and Not today), then three
+ * subsections — Main lift, Accessories and Core — each label row with its state and count ("2/6",
+ * DONE, NOT TODAY) and, while nothing in it is logged, "Not today". A subsection or the section
+ * skipped shows one muted line (what it held) and Bring back. Accessories and Core each end in
+ * their own "+ Exercise" (adding into that subsection), Reorder at Accessories' foot. Whether a
+ * part shows as Not today holds while a field is typed in (`useHeldSkip`).
+ *
  * It holds no state and saves nothing: the screen derives the main lift (`MainLiftView`) and owns
  * the sheets, the commit and focus; the controls here call `mainActions` / `blockActions`.
  */
@@ -12,12 +21,16 @@ import { useId } from "react";
 import { Link } from "react-router";
 import { ArrowLeftRight, ArrowUpDown, Plus, SkipForward, X } from "lucide-react";
 import type { Block, BlockExercise, Exercise, MaxEntry, Session, SetEntry } from "../../../shared/schemas";
-import type { mainLiftSwap } from "../../../shared/session";
+import type { DaySection as DaySectionInfo, ScopeState } from "../../../shared/sections";
+import type { mainLiftSwap, SetCounts } from "../../../shared/session";
 import { MAX_BLOCKS, MAX_SETS } from "../../../shared/sessionStructure";
 import { fmt } from "../../lib/format";
+import { SECTION_STATE } from "../sections/LogSection";
 import { Empty, Section } from "../ui";
+import { DaySection } from "./DaySection";
 import { ExerciseBlockList, foldedItems, type BlockActions, type BlockListContext, type ExerciseHint } from "./ExerciseBlockList";
 import { Foldable, FoldedBlock, FoldToggle } from "./FoldedBlock";
+import { useHeldSkip } from "./heldSkip";
 import { programStartSentence, type MainLiftNotice } from "./programLink";
 import type { SectionProps } from "./sectionProps";
 import { repScheme, type SetRef } from "./sessionEdit";
@@ -96,6 +109,25 @@ export interface AccessoriesView {
   onReorder: () => void;
 }
 
+/** Strength's Core subsection (the training day): its blocks and its own "+ Exercise". */
+export interface CoreView {
+  blocks: ReadonlyArray<Block>;
+  /** "+ Exercise" under Core: the add sheet, adding into Core. */
+  onAdd: () => void;
+}
+
+/** What "Not today" can apply to in Strength. */
+export type StrengthScope = "strength" | "accessories" | "core";
+
+/** Not today / Bring back of Strength and its subsections (`scopeState`, sections.ts), through the screen. */
+export interface StrengthSkips {
+  strength: ScopeState;
+  accessories: ScopeState;
+  core: ScopeState;
+  onSkip: (scope: StrengthScope) => void;
+  onBringBack: (scope: StrengthScope) => void;
+}
+
 export interface StrengthSectionProps extends SectionProps {
   /** The session as the screen shows it (`effectiveSession`). */
   session: Session;
@@ -110,8 +142,157 @@ export interface StrengthSectionProps extends SectionProps {
   blockActions: BlockActions;
   /** The progression hint to show under an accessory, if any. */
   hintFor?: (e: BlockExercise) => ExerciseHint | null;
-  /** What follows strength's own content (Finish strength, once it lives here). */
+  /**
+   * Strength as the training day has it (`daySections`): with it the section is the day's own —
+   * the numbered head (given `index`), subsections, Core and Not today. Absent: Train as before.
+   */
+  section?: DaySectionInfo;
+  /** Strength's sets logged / to log (`strengthCounts`): the head's count and hairline. */
+  counts?: SetCounts;
+  /** What Strength moved (`strengthVolume`): the head's meta. */
+  volume?: number;
+  /** The Core subsection (with `section`). */
+  core?: CoreView;
+  /** Not today and Bring back (with `section`). */
+  skips?: StrengthSkips;
+  /** What follows strength's own content (Finish strength, Reset to plan). */
   children?: ReactNode;
+}
+
+/** A subsection's label row and body inside a day section (an h3 under the section's h2). */
+function Subsection({ label, right, children }: { label: string; right?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mt-10 first:mt-0" data-subsection={label.toLowerCase()}>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h3 className="label shrink-0">{label}</h3>
+        <div className="rule min-w-4 flex-1" />
+        {right && <div className="ml-auto flex shrink-0 items-center">{right}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** "Hanging knee raise · Weighted plank": what a part skipped held, for its one muted line. */
+export const heldNames = (blocks: ReadonlyArray<Block>, exName: (id: number) => string): string =>
+  blocks.flatMap((b) => b.exercises.map((e) => exName(e.exerciseId))).join(" · ");
+
+/**
+ * The right of a subsection's label row: its state ("2/6", DONE, NOT TODAY) and, while nothing in
+ * it is logged, "Not today".
+ */
+function SubState({
+  label,
+  state,
+  skipped,
+  onSkip,
+}: {
+  label: string;
+  state: ScopeState;
+  /** Shown as Not today (held while typing). */
+  skipped: boolean;
+  onSkip?: () => void;
+}) {
+  if (skipped) return <span className="label">Not today</span>;
+  if (!state.exercises) return null;
+  const { done, total } = state.counts;
+  return (
+    <>
+      {state.status === "done" ? (
+        <span className="label text-accent">Done</span>
+      ) : (
+        <span className="label num">
+          <span aria-hidden>{`${done}/${total}`}</span>
+          <span className="sr-only">{`${done} of ${total} sets`}</span>
+        </span>
+      )}
+      {onSkip && (
+        <>
+          <span className="label px-1.5" aria-hidden>
+            ·
+          </span>
+          <button
+            type="button"
+            aria-label={`Not today: ${label}`}
+            data-skip-scope={label.toLowerCase()}
+            className="tap label -my-3 -mr-2 inline-flex min-h-11 items-center px-2 whitespace-nowrap text-mute"
+            onClick={onSkip}
+          >
+            Not today
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
+/** A part skipped today: what it held, on one muted line, and Bring back. */
+function SkippedRow({ label, names, onBringBack }: { label: string; names: string; onBringBack?: () => void }) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3" data-skipped-row={label.toLowerCase()}>
+      <span className="min-w-0 truncate text-[0.9375rem] text-mute">{names}</span>
+      {onBringBack && (
+        <button
+          type="button"
+          aria-label={`Bring back ${label}`}
+          data-bring-back={label.toLowerCase()}
+          className="tap label -mr-2 inline-flex min-h-11 shrink-0 items-center px-2 whitespace-nowrap text-accent"
+          onClick={onBringBack}
+        >
+          Bring back
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The foot of a subsection on the training day: "+ Exercise" (into it) on the left, Reorder on the right. */
+function SubFoot({
+  label,
+  onAdd,
+  blocksFull,
+  fullId,
+  onReorder,
+}: {
+  label: string;
+  onAdd: () => void;
+  blocksFull: boolean;
+  fullId: string;
+  onReorder?: () => void;
+}) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-x-4">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`Add exercise to ${label}`}
+        aria-describedby={blocksFull ? fullId : undefined}
+        disabled={blocksFull}
+        data-add-to={label.toLowerCase()}
+        className="tap label -ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 whitespace-nowrap text-accent disabled:text-mute disabled:opacity-60"
+        onClick={onAdd}
+      >
+        <Plus size={12} aria-hidden /> Exercise
+      </button>
+      {blocksFull && (
+        <span id={fullId} className="text-xs text-mute">
+          A session holds up to {MAX_BLOCKS} blocks
+        </span>
+      )}
+      {onReorder && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label="Reorder workout"
+          data-reorder
+          className="tap label ml-auto -mr-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-mute"
+          onClick={onReorder}
+        >
+          <ArrowUpDown size={12} aria-hidden /> Reorder
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function StrengthSection({
@@ -125,6 +306,15 @@ export function StrengthSection({
   list,
   blockActions,
   hintFor,
+  section,
+  counts,
+  volume = 0,
+  core,
+  skips,
+  index,
+  current,
+  anchor,
+  folded: sectionFolded,
   children,
 }: StrengthSectionProps) {
   const { today, isToday, isPreview, isRecord, weekday } = day;
@@ -149,11 +339,37 @@ export function StrengthSection({
     notice: mainNotice,
   } = main;
   const hintId = useId();
-  return (
+  // The training day: whether each part shows as Not today holds while a field is typed in.
+  const dayMode = !!section;
+  const strengthSkip = useHeldSkip(skips?.strength.status === "skipped", `${day.date}:strength`);
+  const accSkip = useHeldSkip(skips?.accessories.status === "skipped", `${day.date}:accessories`);
+  const coreSkip = useHeldSkip(skips?.core.status === "skipped", `${day.date}:core`);
+  const skipAction = (scope: StrengthScope, held: ReturnType<typeof useHeldSkip>) =>
+    skips && !isPreview && skips[scope].canSkip
+      ? () => {
+          held.ask(true);
+          skips.onSkip(scope);
+        }
+      : undefined;
+  const bringBackAction = (scope: StrengthScope, held: ReturnType<typeof useHeldSkip>) =>
+    skips && !isPreview
+      ? () => {
+          held.ask(false);
+          skips.onBringBack(scope);
+        }
+      : undefined;
+  /** A subsection's label row: the ui Section as ever, an h3 under the day section's head. */
+  const Sub = dayMode && index !== undefined ? Subsection : Section;
+  /** Where the exercises end: everything after it moves as one when blocks fold (folds.ts `foldInPlace`). One per page. */
+  const foldEnd = <div data-fold-end="" />;
+  const coreBlocks = core?.blocks ?? [];
+  const showCore = dayMode && !!core && (!isPreview || coreBlocks.length > 0);
+
+  const body = (
     <>
       {/* Main lift */}
       {primaryBlock && primaryEx && primaryExId != null && (
-        <Section
+        <Sub
           label="Main lift"
           right={
             isPreview ? (
@@ -381,12 +597,12 @@ export function StrengthSection({
               </div>
             </Foldable>
           )}
-        </Section>
+        </Sub>
       )}
 
       {canAddMain && (
         // A lifting day whose plan has no main lift (Friday's carries): one can be added for this session.
-        <Section label="Main lift">
+        <Sub label="Main lift">
           <p className="-mt-1 text-sm text-mute">
             None planned for {session.label}.{" "}
             <button
@@ -399,11 +615,11 @@ export function StrengthSection({
               Add one for this session
             </button>
           </p>
-        </Section>
+        </Sub>
       )}
 
       {mainNotice && (
-        <Section label="Main lift">
+        <Sub label="Main lift">
           <Empty>
             {mainNotice.kind === "not-started" ? (
               // Before the first cycle nothing is calculated, whatever maxes exist: say when it starts.
@@ -429,72 +645,194 @@ export function StrengthSection({
               </>
             )}
           </Empty>
-        </Section>
+        </Sub>
       )}
 
       {/* Accessories */}
-      <Section
-        label="Accessories"
-        right={
-          !isPreview && accessories.blocks.length > 1 ? (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-label="Reorder workout"
-              data-reorder
-              className="tap label -my-3 -mr-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-mute"
-              onClick={accessories.onReorder}
+      {dayMode ? null : (
+        <Section
+          label="Accessories"
+          right={
+            !isPreview && accessories.blocks.length > 1 ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label="Reorder workout"
+                data-reorder
+                className="tap label -my-3 -mr-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-mute"
+                onClick={accessories.onReorder}
+              >
+                <ArrowUpDown size={12} aria-hidden /> Reorder
+              </button>
+            ) : undefined
+          }
+        >
+          {accessories.newProgramDay && (
+            <p className="mb-4 text-sm text-mute" data-new-day-hint="">
+              New in this plan: no earlier session to carry accessories from. Add them below.
+            </p>
+          )}
+          <ExerciseBlockList blocks={accessories.blocks} ctx={list} actions={blockActions} hintFor={hintFor} />
+          {foldEnd}
+          {!accessories.blocks.length && (
+            <p className="mb-6 text-sm text-mute">
+              {isPreview
+                ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
+                : `Add the accessories and core work for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
+            </p>
+          )}
+          {isPreview ? (
+            // Only what's true of this preview: nothing claims a carry-over when nothing was carried.
+            (accessories.blocks.length > 0 || primaryBlock) && (
+              <p className="text-xs leading-relaxed text-mute">
+                {accessories.blocks.length > 0
+                  ? `Carried over from your last ${weekday}${primaryBlock ? "; main-lift loads use today's max and move with any AMRAP before then" : ""}.`
+                  : "Main-lift loads use today's max and move with any AMRAP before then."}
+              </p>
+            )
+          ) : (
+            // The last exercise's "+ set" row already is the gap above.
+            <div className={clsx("flex flex-wrap items-center gap-x-4 gap-y-2", accessories.blocks.length > 0 && "mt-2")}>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={accessories.blocksFull}
+                aria-describedby={accessories.blocksFull ? `${hintId}-full` : undefined}
+                onClick={accessories.onAdd}
+              >
+                <Plus size={16} /> Exercise
+              </button>
+              {accessories.blocksFull && (
+                <span id={`${hintId}-full`} className="text-xs text-mute">
+                  A session holds up to {MAX_BLOCKS} blocks
+                </span>
+              )}
+            </div>
+          )}
+        </Section>
+      )}
+      {dayMode && (
+        <>
+          <Sub
+            label="Accessories"
+            right={
+              skips && (
+                <SubState
+                  label="Accessories"
+                  state={skips.accessories}
+                  skipped={accSkip.shown}
+                  onSkip={accSkip.shown ? undefined : skipAction("accessories", accSkip)}
+                />
+              )
+            }
+          >
+            {accSkip.shown ? (
+              <SkippedRow
+                label="Accessories"
+                names={heldNames(accessories.blocks, exName)}
+                onBringBack={bringBackAction("accessories", accSkip)}
+              />
+            ) : (
+              <>
+                {accessories.newProgramDay && (
+                  <p className="mb-4 text-sm text-mute" data-new-day-hint="">
+                    New in this plan: no earlier session to carry accessories from. Add them below.
+                  </p>
+                )}
+                <ExerciseBlockList blocks={accessories.blocks} ctx={list} actions={blockActions} hintFor={hintFor} />
+                {!accessories.blocks.length && (
+                  <p className="mb-2 text-sm text-mute">
+                    {isPreview
+                      ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
+                      : `Add the accessories for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
+                  </p>
+                )}
+                {!isPreview && (
+                  <SubFoot
+                    label="Accessories"
+                    onAdd={accessories.onAdd}
+                    blocksFull={accessories.blocksFull}
+                    fullId={`${hintId}-full`}
+                    onReorder={accessories.blocks.length + coreBlocks.length > 1 ? accessories.onReorder : undefined}
+                  />
+                )}
+              </>
+            )}
+          </Sub>
+          {showCore && core && (
+            <Sub
+              label="Core"
+              right={
+                skips && (
+                  <SubState
+                    label="Core"
+                    state={skips.core}
+                    skipped={coreSkip.shown}
+                    onSkip={coreSkip.shown ? undefined : skipAction("core", coreSkip)}
+                  />
+                )
+              }
             >
-              <ArrowUpDown size={12} aria-hidden /> Reorder
-            </button>
-          ) : undefined
-        }
-      >
-        {accessories.newProgramDay && (
-          <p className="mb-4 text-sm text-mute" data-new-day-hint="">
-            New in this plan: no earlier session to carry accessories from. Add them below.
-          </p>
-        )}
-        <ExerciseBlockList blocks={accessories.blocks} ctx={list} actions={blockActions} hintFor={hintFor} />
-        {/* Where the exercises end: everything after it moves as one when blocks fold (folds.ts `foldInPlace`). */}
-        <div data-fold-end="" />
-        {!accessories.blocks.length && (
-          <p className="mb-6 text-sm text-mute">
-            {isPreview
-              ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
-              : `Add the accessories and core work for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
-          </p>
-        )}
-        {isPreview ? (
-          // Only what's true of this preview: nothing claims a carry-over when nothing was carried.
-          (accessories.blocks.length > 0 || primaryBlock) && (
-            <p className="text-xs leading-relaxed text-mute">
-              {accessories.blocks.length > 0
+              {coreSkip.shown ? (
+                <SkippedRow label="Core" names={heldNames(coreBlocks, exName)} onBringBack={bringBackAction("core", coreSkip)} />
+              ) : (
+                <>
+                  <ExerciseBlockList blocks={coreBlocks} ctx={list} actions={blockActions} hintFor={hintFor} />
+                  {!isPreview && (
+                    <SubFoot label="Core" onAdd={core.onAdd} blocksFull={accessories.blocksFull} fullId={`${hintId}-core-full`} />
+                  )}
+                </>
+              )}
+            </Sub>
+          )}
+          {/* After the last strength list: one per page, whatever is skipped (folds.ts `foldInPlace`). */}
+          {foldEnd}
+          {isPreview && (accessories.blocks.length > 0 || coreBlocks.length > 0 || primaryBlock) && (
+            <p className="mt-6 text-xs leading-relaxed text-mute">
+              {accessories.blocks.length + coreBlocks.length > 0
                 ? `Carried over from your last ${weekday}${primaryBlock ? "; main-lift loads use today's max and move with any AMRAP before then" : ""}.`
                 : "Main-lift loads use today's max and move with any AMRAP before then."}
             </p>
-          )
-        ) : (
-          // The last exercise's "+ set" row already is the gap above.
-          <div className={clsx("flex flex-wrap items-center gap-x-4 gap-y-2", accessories.blocks.length > 0 && "mt-2")}>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={accessories.blocksFull}
-              aria-describedby={accessories.blocksFull ? `${hintId}-full` : undefined}
-              onClick={accessories.onAdd}
-            >
-              <Plus size={16} /> Exercise
-            </button>
-            {accessories.blocksFull && (
-              <span id={`${hintId}-full`} className="text-xs text-mute">
-                A session holds up to {MAX_BLOCKS} blocks
-              </span>
-            )}
-          </div>
-        )}
-      </Section>
+          )}
+        </>
+      )}
       {children}
     </>
+  );
+
+  if (!dayMode || index === undefined || !section) return body;
+  // The training day's numbered Strength section.
+  const status = section.status;
+  const shownSkipped = strengthSkip.shown;
+  const state = shownSkipped ? "skipped" : status === "skipped" ? "todo" : SECTION_STATE[status];
+  const c = counts ?? section.counts;
+  const strengthBlocks = session.blocks.filter((b) => b.kind === "primary" || b.kind === "accessory");
+  return (
+    <DaySection
+      id={anchor ?? "strength"}
+      index={index}
+      title="Strength"
+      current={current}
+      meta={
+        <>
+          {session.label}
+          {volume > 0 && (
+            <>
+              {" · "}
+              <span className="num text-fg-2">{fmt(volume)}</span> lb moved
+            </>
+          )}
+        </>
+      }
+      state={state}
+      count={c.total ? c : undefined}
+      progress={!isPreview && c.total && !shownSkipped ? c.done / c.total : undefined}
+      onSkip={shownSkipped ? undefined : skipAction("strength", strengthSkip)}
+      onBringBack={shownSkipped ? bringBackAction("strength", strengthSkip) : undefined}
+      skippedLine={heldNames(strengthBlocks, exName)}
+      folded={!!sectionFolded && status === "done" && !shownSkipped}
+    >
+      {body}
+    </DaySection>
   );
 }

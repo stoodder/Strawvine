@@ -1,11 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { Check, Link2, ListChecks, Pencil, Plus, SkipForward, Trash2, Unlink2 } from "lucide-react";
+import { ArrowRightLeft, Check, Link2, ListChecks, Pencil, Plus, SkipForward, Trash2, Unlink2 } from "lucide-react";
 import { addDays, isISODate, WEEKDAY_SHORT, weekdayName } from "../../shared/dates";
 import { trainingPrefs } from "../../shared/defaults";
 import { amrapPrs } from "../../shared/gamify";
 import { currentMax, planAt, programDayFor, progressionGain } from "../../shared/program";
+import { rehabPrograms, rehabSessions, rehabTemplate, withRehabDraft } from "../../shared/rehab";
 import type { Block, BlockExercise, Exercise, Session, SetEntry } from "../../shared/schemas";
+import {
+  bringBack,
+  currentSection,
+  daySections,
+  holdsStrength,
+  markRestNotToday,
+  restoreSkips,
+  scopeState,
+  skipSection,
+  strengthSkipped,
+  type DaySection as DaySectionInfo,
+  type SkipScope,
+} from "../../shared/sections";
 import {
   accessoryHint,
   blankSet,
@@ -34,12 +48,16 @@ import {
 } from "../../shared/session";
 import {
   accessoryBlocks,
+  blockGroup,
+  groupBlocks,
   MAX_BLOCKS,
   MAX_SETS,
   MAX_SUPERSET,
   movableInto,
   moveBlock,
   moveExerciseToBlock,
+  moveToSection,
+  normalizeSectionOrder,
   reorderInBlock,
   splitOut,
   supersetLetters,
@@ -62,7 +80,7 @@ import { addStandings, rejoinSuperset } from "../../shared/sessionStructureUndo"
 import { AddExerciseSheet, type ExerciseMark } from "../components/train/AddExerciseSheet";
 import { EditExerciseSheet } from "../components/train/EditExerciseSheet";
 import { exKey, hintApplies, lb, loggable, type BlockActions, type BlockListContext } from "../components/train/ExerciseBlockList";
-import { FinishPanel } from "../components/train/FinishPanel";
+import { FinishPanel, setsLeftSentence, type FinishGuardrail } from "../components/train/FinishPanel";
 import { useFolds } from "../components/train/folds";
 import { RestTimer, useRestTimer } from "../components/train/RestTimer";
 import { SupersetSheet, WorkoutOrderSheet } from "../components/train/SupersetSheets";
@@ -72,9 +90,10 @@ import { afterLayout, useRevealAboveDock, whenReady } from "../components/train/
 import { AmrapSheet, measureUnit, SetEditSheet, type AmrapRepPr } from "../components/train/SetSheets";
 import { mainLiftNotice, programLinkLabel } from "../components/train/programLink";
 import type { TrainDay } from "../components/train/sectionProps";
-import { plural, StrengthSection } from "../components/train/StrengthSection";
+import { RehabSection } from "../components/train/RehabSection";
+import { plural, StrengthSection, type StrengthScope } from "../components/train/StrengthSection";
 import { TrainHeader } from "../components/train/TrainHeader";
-import { useSessionCommit, type UndoHandle } from "../components/train/useSessionCommit";
+import { useSessionCommit, type Commit, type UndoHandle } from "../components/train/useSessionCommit";
 import { useCycleChoice } from "../components/program/useCycleChoice";
 import {
   checkAction,
@@ -118,6 +137,28 @@ const PREVIEW_DAYS = 14;
 
 /** Mark a set done at its targets (an unweighted exercise's without a load). */
 const logAsPlanned = (s: SetEntry, weighted: boolean): SetEntry => (loggable(s) ? logAtTargets(s, weighted) : s);
+
+/** A rehab draft block as its template says it, without ids: the same draft keeps the same blocks (and set ids). */
+const draftShape = (b: Block) => ({
+  rehab: b.rehab,
+  exercises: b.exercises.map((e) => ({ ...e, sets: e.sets.map(({ id: _id, ...rest }) => rest) })),
+});
+
+/** Where "+ Exercise" adds: Strength's Accessories or Core, or a rehab block (`""`: rehab blocks naming none). */
+type AddInto = "accessories" | "core" | { rehab: string };
+
+/** What a "Not today" toast and its focus name the part. */
+const scopeLabel = (scope: SkipScope) =>
+  typeof scope === "object"
+    ? "Rehab"
+    : scope === "strength"
+      ? "Strength"
+      : scope === "core"
+        ? "Core"
+        : scope === "main"
+          ? "Main lift"
+          : "Accessories";
+const scopeKey = (scope: SkipScope) => (typeof scope === "object" ? `rehab:${scope.rehab}` : scope);
 
 export function TrainScreen() {
   const params = useParams();
@@ -163,6 +204,8 @@ export function TrainScreen() {
    * training day (flag `trainDay`); without it exactly as before subsections existed.
    */
   const core = feature("trainDay");
+  /** How the structure is read: with Strength's subsections (Core) on the training day. */
+  const structure = { core };
   /** Today's plan as the program + history would build it right now. */
   const fresh = useMemo(
     () => buildSession(date, data, { core }),
@@ -185,11 +228,31 @@ export function TrainScreen() {
   /** The session as saved (or the live draft). */
   const stored = saved ?? draft!;
   /**
+   * With the training day, the day's rehab is shown as a live draft (SPEC §6.8, `withRehabDraft`)
+   * for every rehab block planned on it that the session holds nothing of yet: it follows the
+   * last session until an edit of it saves it. The same template keeps the same blocks (ids), so a
+   * sheet open on a draft set stays valid across unrelated data changes.
+   */
+  const rehabDraft = useRef<{ sig: string; blocks: Block[] } | null>(null);
+  const shown = useMemo(() => {
+    if (!core) return stored;
+    const withDraft = withRehabDraft(stored, data);
+    if (withDraft === stored) return stored;
+    const added = withDraft.blocks.slice(stored.blocks.length);
+    const sig = `${date}|${JSON.stringify(added.map(draftShape))}`;
+    if (rehabDraft.current?.sig !== sig) rehabDraft.current = { sig, blocks: added };
+    return { ...stored, blocks: [...stored.blocks, ...rehabDraft.current.blocks] };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [core, stored, date, data.settings, data.sessions, data.exercises]);
+  /**
    * What the screen shows and logs: an exercise with nothing logged follows the exercise's current
    * measure (`effectiveSession`). Edits are made on it; `commit` saves only what they touched.
    */
-  const session = effectiveSession(stored, data.exercises);
-  const isPlannedDay = !!programDay || !!saved;
+  const session = effectiveSession(shown, data.exercises);
+  /** The rehab draft's blocks, by id (not saved yet). */
+  const draftRehabIds = new Set(shown.blocks.slice(stored.blocks.length).map((b) => b.id));
+  /** A day with strength: planned, or a saved session holding it (with the training day, rehab alone doesn't). */
+  const isPlannedDay = !!programDay || (!!saved && (!core || holdsStrength(saved)));
   /** The page is a record — a finished session, or a day that isn't today: its logged rows are its content. */
   const isRecord = !!session.completedAt || !isToday;
   /**
@@ -218,7 +281,7 @@ export function TrainScreen() {
   };
   const [amrapHeld, setAmrap] = useState<SetRef | null>(null);
   /** "pair": opened from the superset sheet, which comes back once the exercise is added (or not). */
-  const [adding, setAdding] = useState<{ mode: "new" } | { mode: "pair"; blockId: string } | null>(null);
+  const [adding, setAdding] = useState<{ mode: "new"; into?: AddInto } | { mode: "pair"; blockId: string } | null>(null);
   const [actionsHeld, setActions] = useState<HeldEx | null>(null);
   const editing = resolveSetRef(session, editingHeld);
   const amrap = resolveSetRef(session, amrapHeld);
@@ -229,14 +292,15 @@ export function TrainScreen() {
   if (adding?.mode === "pair" && !session.blocks.some((b) => b.id === adding.blockId)) setAdding(null);
   /** The block whose superset sheet is open, and whether the workout order sheet is. */
   const [managingId, setManaging] = useState<string | null>(null);
-  const [ordering, setOrdering] = useState(false);
+  /** The workout order sheet: Strength's (true), or a rehab block's (its id). */
+  const [ordering, setOrdering] = useState<boolean | { rehab: string }>(false);
   /** What the last structure edit did: the open sheet's live region announces it. */
   const [structureStatus, setStructureStatus] = useState("");
   /** The superset sheet's last Remove, undoable from the sheet (its toast waits for the sheet to close). */
   const [sheetUndo, setSheetUndo] = useState<{ blockId: string; label: string; name: string; undo: UndoHandle } | null>(null);
   /** The superset sheet open right now, for an Undo applied later (from the toast or the sheet). */
   const managingNow = useRef<string | null>(null);
-  const managed = managingId ? session.blocks.find((b) => b.id === managingId && b.kind === "accessory") : undefined;
+  const managed = managingId ? session.blocks.find((b) => b.id === managingId && b.kind !== "primary") : undefined;
   if (managingId && !managed) setManaging(null);
   managingNow.current = managed?.id ?? null;
   const [maxFor, setMaxFor] = useState<Exercise | null>(null);
@@ -259,7 +323,24 @@ export function TrainScreen() {
   // A sheet makes the app (and its toasts) inert and the toast would sit over the sheet's
   // buttons: the hook retires the last undo offer when one opens.
   const sheetOpen = !!(editing || amrap || adding || actions || maxFor || editingExercise || managed || ordering || swapOpen);
-  const { commit, offerUndo, retireUndo } = useSessionCommit({ date, isPreview, saved, stored, session, sheetOpen });
+  const { commit: commitEdit, offerUndo, retireUndo } = useSessionCommit({ date, isPreview, saved, stored, session, sheetOpen });
+  /**
+   * Save an edit made on what the screen shows. A rehab draft the edit didn't touch (every block of
+   * that rehab block still the shown object) isn't saved with it: it stays a live draft until an
+   * edit of its own (SPEC §6.8). Everything goes through the one commit (merge, outbox, Undo).
+   */
+  const commit: Commit = (edited, undo) => {
+    if (!draftRehabIds.size) return commitEdit(edited, undo);
+    const drafts = new Map<string, Block[]>();
+    for (const b of session.blocks) if (draftRehabIds.has(b.id)) drafts.set(b.rehab ?? "", [...(drafts.get(b.rehab ?? "") ?? []), b]);
+    const untouched = new Set<string>();
+    for (const [id, shownBlocks] of drafts) {
+      const now = edited.blocks.filter((b) => b.kind === "rehab" && (b.rehab ?? "") === id);
+      if (now.length === shownBlocks.length && now.every((b, i) => b === shownBlocks[i])) untouched.add(id);
+    }
+    if (!untouched.size) return commitEdit(edited, undo);
+    return commitEdit({ ...edited, blocks: edited.blocks.filter((b) => !(draftRehabIds.has(b.id) && untouched.has(b.rehab ?? ""))) }, undo);
+  };
 
   // --- Finished blocks fold to a summary row (view state only: components/train/folds) -------
   // A block is done by the counts Finish goes by (`blockComplete`); a preview shows the plan.
@@ -693,22 +774,34 @@ export function TrainScreen() {
 
   const addExercise = (ex: Exercise) => {
     if (adding?.mode === "pair") return addToSuperset(adding.blockId, ex);
-    // Pre-filled from the last time it was done, as this session's own pre-fill would carry it.
-    const sets = setsForAddedExercise(ex, session, data);
-    commit({
-      ...session,
-      blocks: [...session.blocks, { id: newId(), kind: "accessory", exercises: [{ exerciseId: ex.id, measure: ex.measure, sets }] }],
-    });
+    const into = adding?.into ?? "accessories";
+    if (typeof into === "object") {
+      // Rehab (SPEC §6.8): from its last rehab performance, else its last accessory one, else 3 × default.
+      const sets = setsForAddedExercise(ex, session, data, { rehab: true });
+      const block: Block = { id: newId(), kind: "rehab", exercises: [{ exerciseId: ex.id, measure: ex.measure, sets }] };
+      if (into.rehab) block.rehab = into.rehab;
+      commit({ ...session, blocks: [...session.blocks, block] });
+    } else {
+      // Pre-filled from the last time it was done, as this session's own pre-fill would carry it.
+      const sets = setsForAddedExercise(ex, session, data);
+      const block: Block = { id: newId(), kind: "accessory", exercises: [{ exerciseId: ex.id, measure: ex.measure, sets }] };
+      if (into === "core") block.section = "core";
+      const next = { ...session, blocks: [...session.blocks, block] };
+      // Into its subsection: stored main, Accessories, Core, rehab (the page's order).
+      commit(core ? normalizeSectionOrder(next, structure) : next);
+    }
     tick();
     setAdding(null);
   };
 
   // --- Superset & workout structure (src/shared/sessionStructure) ---------------------------
-  // This page shows no subsections: Core is read as accessories — listed, lettered and moved
-  // among them in stored order (sessionStructure's default), whatever the flag, as an older build
-  // reads a document holding Core. `section` itself is kept by every edit.
-  const letters = supersetLetters(session);
-  const accessories = accessoryBlocks(session);
+  // Without the training day this page shows no subsections: Core is read as accessories —
+  // listed, lettered and moved among them in stored order (sessionStructure's default), as an
+  // older build reads a document holding Core. With it, Strength holds Accessories and Core, and
+  // letters run through the page: Accessories, Core, then Rehab. `section` is kept by every edit.
+  const letters = supersetLetters(session, structure);
+  const accessories = core ? groupBlocks(session, "accessories", structure) : accessoryBlocks(session);
+  const coreBlocks = core ? groupBlocks(session, "core", structure) : [];
   /**
    * A main-lift day of a later plan that nothing carries into (SPEC §6.5, pre-fill: no earlier day
    * had its main lift or its name): it starts with its main lift only — said once, while unsaved.
@@ -861,6 +954,71 @@ export function TrainScreen() {
     }
     return out;
   };
+  /** A block as the order sheet and its announcements name it: "Superset A", or its exercise. */
+  const blockTitle = (b: Block, ls: ReadonlyMap<string, string> = letters) =>
+    b.exercises.length > 1 ? `Superset ${ls.get(b.id) ?? ""}` : exName(b.exercises[0]!.exerciseId);
+  /** The groups the order sheet lists (the training day): Strength's Accessories and Core, or one rehab block's. */
+  const orderGroups =
+    typeof ordering === "object"
+      ? [{ key: "rehab", label: "Rehab", blocks: groupBlocks(session, "rehab", { rehab: ordering.rehab || undefined }) }]
+      : [
+          { key: "accessories", label: "Accessories", blocks: accessories },
+          { key: "core", label: "Core", blocks: coreBlocks },
+        ];
+  /**
+   * A move in the grouped order sheet (`index` into its whole list): within a subsection, or —
+   * the last accessory moved down, the first of Core moved up — across into the other one.
+   */
+  const moveInOrder = (index: number, delta: -1 | 1) => {
+    const flat = orderGroups.flatMap((g) => g.blocks.map((b, j) => ({ b, g: g.key, j, n: g.blocks.length })));
+    const at = flat[index];
+    if (!at) return;
+    const what = blockTitle(at.b);
+    const was = letters.get(at.b.id);
+    let next: Session;
+    let status: string;
+    if (at.g === "accessories" && delta === 1 && at.j === at.n - 1) {
+      next = moveToSection(session, at.b.id, "core", 0);
+      status = `${what} moved to Core, position 1`;
+    } else if (at.g === "core" && delta === -1 && at.j === 0) {
+      next = moveToSection(session, at.b.id, "accessories");
+      status = `${what} moved to Accessories, position ${accessories.length + 1}`;
+    } else {
+      next = moveBlock(session, at.b.id, at.j + delta, structure);
+      status = `${what} moved ${delta < 0 ? "up" : "down"} · ${at.j + delta + 1} of ${at.n}`;
+    }
+    const now = supersetLetters(next, structure).get(at.b.id);
+    restructure(next, `${status}${was && now !== was ? ` · now Superset ${now}` : ""}`);
+  };
+  /**
+   * Move an accessory block — a superset whole — to Strength's other subsection, with an Undo that
+   * puts it back where it was (its place, and its `section` as it was), on the session as it is then.
+   * Returns what it did, for the open sheet's live region.
+   */
+  const moveSection = (blockId: string, to: "accessories" | "core"): string | null => {
+    const b = session.blocks.find((x) => x.id === blockId && x.kind === "accessory");
+    if (!b) return null;
+    const from = blockGroup(b, structure) as "accessories" | "core";
+    const fromIdx = groupBlocks(session, from, structure).indexOf(b);
+    const wasSection = b.section;
+    const next = moveToSection(session, blockId, to);
+    if (next === session) return null;
+    const what = blockTitle(b);
+    const where = to === "core" ? "Core" : "Accessories";
+    const pos = groupBlocks(next, to, structure).findIndex((x) => x.id === blockId) + 1;
+    const now = supersetLetters(next, structure).get(blockId);
+    tick();
+    commit(next, {
+      message: `${what} moved to ${where}`,
+      revert: (cur) =>
+        mapBlock(moveToSection(cur, blockId, from, fromIdx), blockId, (x) => {
+          const { section: _s, ...rest } = x;
+          return wasSection === undefined ? rest : { ...rest, section: wasSection };
+        }),
+      onUndone: () => focusWhenReady(exControl({ blockId, exIdx: 0 }, "options")),
+    });
+    return `${what} moved to ${where}, position ${pos}${now && now !== letters.get(blockId) ? ` · now Superset ${now}` : ""}`;
+  };
   const moveAccessory = (index: number, delta: -1 | 1) => {
     const b = accessories[index];
     if (!b) return;
@@ -910,12 +1068,15 @@ export function TrainScreen() {
   /** Log the next open set of each exercise in a superset: one round (A1, A2, …). */
   const logRound = (blockId: string, what: string) => {
     let n = 0;
+    /** The round's first set: on the training day the rest pill's "next" follows it (A1's next set). */
+    let first: SetRef | null = null;
     const next = mapBlock(session, blockId, (b) => ({
       ...b,
-      exercises: b.exercises.map((e) => {
+      exercises: b.exercises.map((e, exIdx) => {
         const i = e.skipped ? -1 : e.sets.findIndex(loggable);
         if (i === -1) return e;
         n++;
+        first ??= { blockId, exIdx, setId: e.sets[i]!.id };
         const weighted = exWeighted(e.exerciseId);
         return { ...e, sets: e.sets.map((x, j) => (j === i ? logAsPlanned(x, weighted) : x)) };
       }),
@@ -924,7 +1085,7 @@ export function TrainScreen() {
     tick();
     commit(next, { message: `${what} · round logged`, scope: { blockId } });
     rest.start(restFor("accessory"));
-    setLastLogged(null);
+    setLastLogged(core ? first : null);
   };
 
   /**
@@ -950,6 +1111,55 @@ export function TrainScreen() {
   /** The skipped row's Unskip button, or (once unskipped) that exercise's options button. */
   const exControl = (ref: ExRef, which: "unskip" | "options") => () =>
     document.querySelector<HTMLElement>(`[data-ex="${ref.blockId}:${ref.exIdx}"][data-control="${which}"]`);
+
+  // --- Not today / Bring back (SPEC §6.5, sections.ts) -----------------------------------------
+  // Stored as the existing skip flags. Undo — and Bring back while that Undo is still offered —
+  // put back exactly the flags there were (`restoreSkips`), on the session as it is then, and only
+  // in that part; after the toast has gone, Bring back clears them all (`bringBack`).
+  const skipUndos = useRef(new Map<string, UndoHandle>());
+  /** A part's Not today / Bring back control, wherever it is on the page now. */
+  const skipControl = (scope: SkipScope, which: "skip" | "back") => () => {
+    if (typeof scope === "object") {
+      const root = document.querySelector(`[data-rehab-section="${scope.rehab}"]`);
+      return root?.querySelector<HTMLElement>(`button[aria-label="${which === "skip" ? "Not today: Rehab" : "Bring back Rehab"}"]`) ?? null;
+    }
+    if (scope === "strength")
+      return document.querySelector<HTMLElement>(
+        `button[aria-label="${which === "skip" ? "Not today: Strength" : "Bring back Strength"}"]`,
+      );
+    return document.querySelector<HTMLElement>(which === "skip" ? `[data-skip-scope="${scope}"]` : `[data-bring-back="${scope}"]`);
+  };
+  const skipPart = (scope: SkipScope) => {
+    const before = session;
+    const next = skipSection(session, scope);
+    if (next === session) return;
+    tick();
+    const handle = commit(next, {
+      message: `${scopeLabel(scope)}: not today`,
+      revert: (cur) => restoreSkips(cur, before, scope),
+      onUndone: () => focusWhenReady(skipControl(scope, "skip")),
+    });
+    if (handle) skipUndos.current.set(scopeKey(scope), handle);
+    focusWhenReady(skipControl(scope, "back"));
+  };
+  const bringBackPart = (scope: SkipScope) => {
+    const key = scopeKey(scope);
+    const offered = skipUndos.current.get(key);
+    skipUndos.current.delete(key);
+    tick();
+    if (offered?.isOffered()) offered.run();
+    else {
+      const before = session;
+      const next = bringBack(session, scope);
+      if (next === session) return;
+      commit(next, {
+        message: `${scopeLabel(scope)} brought back`,
+        revert: (cur) => restoreSkips(cur, before, scope),
+        onUndone: () => focusWhenReady(skipControl(scope, "back")),
+      });
+    }
+    focusWhenReady(skipControl(scope, "skip"));
+  };
 
   /** Move the open sets of an accessory to the suggested load (never automatic). */
   const applyHint = (ref: ExRef, weight: number, name: string) => {
@@ -989,7 +1199,8 @@ export function TrainScreen() {
     setRestDate(date);
     setLastLogged(null);
   }
-  const nextUp = isPreview || session.completedAt || (!lastLogged && !isStrengthStarted(session)) ? null : nextOpenSet(session, lastLogged);
+  const nextUp =
+    isPreview || session.completedAt || (!lastLogged && !isStrengthStarted(session)) ? null : nextOpenSet(session, lastLogged, structure);
   const nextIsBarbell =
     !!nextUp && nextUp.ex.measure === "reps" && (nextUp.block.kind === "primary" || exById(nextUp.ex.exerciseId)?.category === "primary");
   // An unweighted exercise's next set has no load to show, whatever target it still holds.
@@ -1017,8 +1228,7 @@ export function TrainScreen() {
   }, [dockTop, resting, nextUpId, revealAboveDock]);
 
   /** Edited set can be deleted: any accessory set, or a main-lift set added beyond the plan. */
-  const canDelete = (f: NonNullable<ReturnType<typeof findSet>>) =>
-    f.block.kind === "accessory" || (!f.set.amrap && f.index >= plannedCount);
+  const canDelete = (f: NonNullable<ReturnType<typeof findSet>>) => f.block.kind !== "primary" || (!f.set.amrap && f.index >= plannedCount);
 
   const go = (d: string) => navigate(d === today ? "/train" : `/train/${d}`);
 
@@ -1026,6 +1236,8 @@ export function TrainScreen() {
   const day: TrainDay = { date, today, isToday, isPreview, isRecord, weekday };
   /** What every block list on the page reads (superset letters run through the page). */
   const list: BlockListContext = { isPreview, isRecord, letters, exName, exWeighted, folded: folds.folded };
+  /** Rehab's lists: finishing strength doesn't make rehab a record (only another day does). */
+  const rehabList: BlockListContext = { ...list, isRecord: !isToday };
   /** What a block list's controls do: the same for every list on the page. */
   const blockActions: BlockActions = {
     onFold: setFolded,
@@ -1050,6 +1262,13 @@ export function TrainScreen() {
       dismissHint(exerciseId);
       focusAfter(exControl(ref, "options"));
     },
+    // The training day: a superset's next round from under its members (mockups 01, 04).
+    onLogRound: core
+      ? (blockId) => {
+          logRound(blockId, `Superset ${letters.get(blockId) ?? ""}`);
+          revealNextAfterBlock(blockId);
+        }
+      : undefined,
   };
   /** An accessory's progression hint, while it still says something and isn't dismissed for the day. */
   const hintFor = (e: BlockExercise) => {
@@ -1063,6 +1282,222 @@ export function TrainScreen() {
             measure: e.measure,
           });
     return !!hint && hintApplies(hint, e.sets) && !hintDismissed(e.exerciseId) ? hint : null;
+  };
+
+  // --- The training day's sections (flag `trainDay`; SPEC §6.7, sections.ts) -------------------
+  // Strength and each rehab block's section, numbered in the day's order. Chunk 8 places them in
+  // the day (rail, Metcon, Zone 2, Add to the day) through `strengthSection` / `rehabSection`.
+  const sections = core ? daySections(date, data, { today, session }) : [];
+  const strengthInfo = sections.find((x) => x.key === "strength") ?? null;
+  const rehabInfos = sections.filter((x) => x.key === "rehab");
+  const currentKey = core ? currentSection(sections) : null;
+  /** The day has Strength: with the training day as `daySections` says; without it, a planned day or one with a session. */
+  const hasStrength = core ? !!strengthInfo : isPlannedDay || !!saved;
+  const sectionPlace = (info: DaySectionInfo) => ({ index: sections.indexOf(info) + 1, current: currentKey === info });
+  /** The Finish guardrail: what is left by subsection, and finishing with the untouched exercises marked Not today. */
+  const finishGuardrail: FinishGuardrail | null = core
+    ? {
+        left: setsLeftSentence(
+          (["main", "accessories", "core"] as const).map((sub) => {
+            const c = scopeState(session, sub).counts;
+            return { label: sub === "main" ? "Main lift" : sub === "core" ? "Core" : "Accessories", left: c.total - c.done };
+          }),
+        ),
+        onFinishMarkingRest:
+          markRestNotToday(session) !== session
+            ? () => {
+                success();
+                retireUndo();
+                commit({ ...markRestNotToday(session), completedAt: new Date().toISOString() });
+                rest.stop();
+              }
+            : null,
+      }
+    : null;
+  /**
+   * Finishing needs no logged set when the main lift was skipped today (the day can still close) —
+   * on the training day only while something of Strength isn't skipped: Strength all Not today
+   * offers no Finish, and rehab never finishes it.
+   */
+  const allowEmptyFinish = primarySkipped && (!core || !strengthSkipped(session));
+
+  const finishAndReset = (
+    <div className="mt-10 flex flex-col items-center gap-4">
+      <FinishPanel
+        session={session}
+        dock
+        layoutChangedAt={foldedByHandAt}
+        allowEmpty={allowEmptyFinish}
+        doneSets={doneSets}
+        totalSets={totalSets}
+        volume={volume}
+        exName={exName}
+        noun={core ? "strength" : "session"}
+        guardrail={finishGuardrail}
+        onFinish={() => {
+          // Strength finished only with something of it logged (or its main lift skipped): rehab never finishes it.
+          if (core && doneSets === 0 && !allowEmptyFinish) return;
+          success();
+          // A leftover Undo (a set logged a moment ago) would undo into a finished session.
+          retireUndo();
+          commit({ ...session, completedAt: new Date().toISOString() });
+          rest.stop();
+        }}
+        onReopen={() => commit({ ...session, completedAt: null })}
+      />
+      {saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt && (
+        <button
+          type="button"
+          className="label min-h-11 px-3 text-mute"
+          onClick={() => {
+            const before = stored;
+            // Strength only: rehab blocks stay (with the notes); a session without any is deleted, as before.
+            const rehab = stored.blocks.filter((b) => b.kind === "rehab");
+            const kept = !rehab.length ? null : earlyDone ? { ...stored, blocks: rehab } : resetStrength(stored, data, { core });
+            if (kept) saveSession(kept);
+            else deleteSession(date);
+            offerUndo(earlyDone ? "Session discarded" : "Reset to plan", () => saveSession(before));
+          }}
+        >
+          {earlyDone ? "Discard session" : "Reset to plan"}
+        </button>
+      )}
+    </div>
+  );
+
+  const notes = (
+    <Section label="Notes">
+      <JournalText
+        key={date}
+        ariaLabel="Session notes"
+        value={session.notes || null}
+        onSave={(v) => commit({ ...(cachedSession(date) ?? session), notes: v ?? "" })}
+        placeholder="Cues, feel, what to change next time…"
+        minRows={2}
+      />
+    </Section>
+  );
+
+  /** The Strength part of the day (`info`: the training day's section, else Train as before). */
+  const strengthSection = (info: DaySectionInfo | null) => (
+    <StrengthSection
+      day={day}
+      session={session}
+      exById={exById}
+      toProgram={toProgram}
+      main={{
+        block: primaryBlock,
+        ex: primaryEx,
+        exId: primaryExId,
+        name: primaryName,
+        max: primaryMax,
+        started: primaryStarted,
+        skipped: primarySkipped,
+        done: primaryDone,
+        plannedCount,
+        skippedMain,
+        openMain,
+        nextMain,
+        missingMain,
+        swap,
+        added,
+        canAdd: canAddMain,
+        notice: mainNotice,
+      }}
+      mainActions={{
+        onSetMax: (exerciseId) => setMaxFor(exById(exerciseId) ?? null),
+        onSwap: () => setSwapOpen(true),
+        onRemoveAdded: removeAddedMain,
+        onSkip: (skip) => setPrimarySkipped(skip),
+        onSkipRest: skipRestOfMain,
+        onRestore: restoreMain,
+        onAddSet: addMainSet,
+        onAmrap: (ref) => setAmrap(ref),
+      }}
+      accessories={{
+        blocks: accessories,
+        newProgramDay,
+        blocksFull,
+        onAdd: () => setAdding({ mode: "new", into: "accessories" }),
+        onReorder: () => {
+          setStructureStatus("");
+          setOrdering(true);
+        },
+      }}
+      list={list}
+      blockActions={blockActions}
+      hintFor={hintFor}
+      {...(info && {
+        section: info,
+        ...sectionPlace(info),
+        anchor: "strength",
+        counts: { done: doneSets, total: totalSets },
+        volume,
+        core: { blocks: coreBlocks, onAdd: () => setAdding({ mode: "new", into: "core" }) },
+        skips: {
+          strength: scopeState(session, "strength"),
+          accessories: scopeState(session, "accessories"),
+          core: scopeState(session, "core"),
+          onSkip: (scope: StrengthScope) => skipPart(scope),
+          onBringBack: (scope: StrengthScope) => bringBackPart(scope),
+        },
+      })}
+    >
+      {info && !isPreview ? finishAndReset : null}
+    </StrengthSection>
+  );
+
+  /** One rehab block's section of the day (the training day). */
+  const rehabSection = (info: DaySectionInfo, n: number) => {
+    const id = info.rehab?.id ?? "";
+    const scope = { rehab: id };
+    const program = info.rehab?.program ?? null;
+    const blocks = session.blocks.filter((b) => b.kind === "rehab" && (b.rehab ?? "") === id);
+    // Not set up, an earlier rehab block with sessions: one tap starts from its last session.
+    const earlier =
+      program && !blocks.length
+        ? rehabPrograms(data.settings)
+            .filter((p) => p.id !== program.id && p.start < program.start && rehabSessions(p, data.sessions).length > 0)
+            .at(-1)
+        : undefined;
+    return (
+      <RehabSection
+        key={id || "-"}
+        day={day}
+        {...sectionPlace(info)}
+        anchor={n === 0 ? "rehab" : `rehab-${n + 1}`}
+        section={info}
+        blocks={blocks}
+        state={scopeState(session, scope)}
+        list={rehabList}
+        blockActions={blockActions}
+        onAdd={() => setAdding({ mode: "new", into: scope })}
+        blocksFull={blocksFull}
+        onReorder={() => {
+          setStructureStatus("");
+          setOrdering(scope);
+        }}
+        onSkip={() => skipPart(scope)}
+        onBringBack={() => bringBackPart(scope)}
+        startFrom={
+          earlier && program
+            ? {
+                name: earlier.name || "the last block",
+                onStart: () => {
+                  const room = Math.max(0, MAX_BLOCKS - session.blocks.length);
+                  const carried = rehabTemplate(date, program, data, { from: earlier.id }).slice(0, room);
+                  if (!carried.length) return;
+                  tick();
+                  commit(
+                    { ...session, blocks: [...session.blocks, ...carried] },
+                    { message: `Started from ${earlier.name || "the last block"}` },
+                  );
+                },
+              }
+            : null
+        }
+      />
+    );
   };
 
   return (
@@ -1122,7 +1557,7 @@ export function TrainScreen() {
             </button>
           )}
         </div>
-      ) : !isPlannedDay && !saved ? (
+      ) : !hasStrength ? (
         <div className="mt-10">
           <Empty>
             {isToday
@@ -1146,110 +1581,19 @@ export function TrainScreen() {
         </div>
       ) : (
         <>
-          <StrengthSection
-            day={day}
-            session={session}
-            exById={exById}
-            toProgram={toProgram}
-            main={{
-              block: primaryBlock,
-              ex: primaryEx,
-              exId: primaryExId,
-              name: primaryName,
-              max: primaryMax,
-              started: primaryStarted,
-              skipped: primarySkipped,
-              done: primaryDone,
-              plannedCount,
-              skippedMain,
-              openMain,
-              nextMain,
-              missingMain,
-              swap,
-              added,
-              canAdd: canAddMain,
-              notice: mainNotice,
-            }}
-            mainActions={{
-              onSetMax: (exerciseId) => setMaxFor(exById(exerciseId) ?? null),
-              onSwap: () => setSwapOpen(true),
-              onRemoveAdded: removeAddedMain,
-              onSkip: (skip) => setPrimarySkipped(skip),
-              onSkipRest: skipRestOfMain,
-              onRestore: restoreMain,
-              onAddSet: addMainSet,
-              onAmrap: (ref) => setAmrap(ref),
-            }}
-            accessories={{
-              blocks: accessories,
-              newProgramDay,
-              blocksFull,
-              onAdd: () => setAdding({ mode: "new" }),
-              onReorder: () => {
-                setStructureStatus("");
-                setOrdering(true);
-              },
-            }}
-            list={list}
-            blockActions={blockActions}
-            hintFor={hintFor}
-          />
-
-          {!isPreview && (
+          {strengthSection(strengthInfo)}
+          {!core && !isPreview && (
             <>
-              <Section label="Notes">
-                <JournalText
-                  key={date}
-                  ariaLabel="Session notes"
-                  value={session.notes || null}
-                  onSave={(v) => commit({ ...(cachedSession(date) ?? session), notes: v ?? "" })}
-                  placeholder="Cues, feel, what to change next time…"
-                  minRows={2}
-                />
-              </Section>
-
-              <div className="mt-10 flex flex-col items-center gap-4">
-                <FinishPanel
-                  session={session}
-                  dock
-                  layoutChangedAt={foldedByHandAt}
-                  allowEmpty={primarySkipped}
-                  doneSets={doneSets}
-                  totalSets={totalSets}
-                  volume={volume}
-                  exName={exName}
-                  onFinish={() => {
-                    success();
-                    // A leftover Undo (a set logged a moment ago) would undo into a finished session.
-                    retireUndo();
-                    commit({ ...session, completedAt: new Date().toISOString() });
-                    rest.stop();
-                  }}
-                  onReopen={() => commit({ ...session, completedAt: null })}
-                />
-                {saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt && (
-                  <button
-                    type="button"
-                    className="label min-h-11 px-3 text-mute"
-                    onClick={() => {
-                      const before = stored;
-                      // Strength only: rehab blocks this page doesn't show stay (with the notes);
-                      // a session without any is deleted, as before.
-                      const rehab = stored.blocks.filter((b) => b.kind === "rehab");
-                      const kept = !rehab.length ? null : earlyDone ? { ...stored, blocks: rehab } : resetStrength(stored, data, { core });
-                      if (kept) saveSession(kept);
-                      else deleteSession(date);
-                      offerUndo(earlyDone ? "Session discarded" : "Reset to plan", () => saveSession(before));
-                    }}
-                  >
-                    {earlyDone ? "Discard session" : "Reset to plan"}
-                  </button>
-                )}
-              </div>
+              {notes}
+              {finishAndReset}
             </>
           )}
         </>
       )}
+
+      {/* The training day: each rehab block's section after Strength (chunk 8 places them in the day), then the notes. */}
+      {core && rehabInfos.map((info, n) => rehabSection(info, n))}
+      {core && !isPreview && (hasStrength || rehabInfos.length > 0) && notes}
 
       {/* Room for whatever the bottom dock holds (rest pill, toasts, sync), so it never covers the last controls. */}
       <div aria-hidden style={{ height: dockHeight }} />
@@ -1374,8 +1718,13 @@ export function TrainScreen() {
             ? letters.get(adding.blockId)
               ? `Add to Superset ${letters.get(adding.blockId)}`
               : "Add to superset"
-            : "Add exercise"
+            : adding?.into === "core"
+              ? "Add to Core"
+              : typeof adding?.into === "object"
+                ? "Add to Rehab"
+                : "Add exercise"
         }
+        prefer={adding?.mode === "new" && adding.into === "core" ? "core" : undefined}
         exercises={data.exercises}
         recentIds={recentIds}
         marks={adding?.mode === "pair" ? pairMarks(adding.blockId) : undefined}
@@ -1434,6 +1783,17 @@ export function TrainScreen() {
           const c = movableInto(session, managed.id).find((x) => exKey(x.exercise, x.exIdx, x.blockId) === key);
           if (c) addExisting(managed.id, c);
         }}
+        moveTo={
+          core && managed?.kind === "accessory"
+            ? {
+                to: blockGroup(managed, structure) === "core" ? "Accessories" : "Core",
+                onMove: () => {
+                  const status = moveSection(managed.id, blockGroup(managed, structure) === "core" ? "accessories" : "core");
+                  if (status) setStructureStatus(status);
+                },
+              }
+            : null
+        }
         onAddNew={() => {
           if (!managed || managed.exercises.length >= MAX_SUPERSET) return;
           setAdding({ mode: "pair", blockId: managed.id });
@@ -1443,16 +1803,31 @@ export function TrainScreen() {
       />
 
       <WorkoutOrderSheet
-        open={ordering}
+        open={!!ordering}
         onClose={() => setOrdering(false)}
-        mainLift={primaryBlock && primaryExId != null ? primaryName : null}
+        title={typeof ordering === "object" ? "Rehab order" : "Workout order"}
+        mainLift={typeof ordering !== "object" && primaryBlock && primaryExId != null ? primaryName : null}
         blocks={accessories.map((b) => ({
           key: b.id,
           title: b.exercises.length > 1 ? `Superset ${letters.get(b.id)}` : exName(b.exercises[0]!.exerciseId),
           members: b.exercises.length > 1 ? b.exercises.map((e) => exName(e.exerciseId)) : [],
         }))}
+        // The training day: grouped under ACCESSORIES and CORE (or one rehab block's), moves crossing between them.
+        groups={
+          core
+            ? orderGroups.map((g) => ({
+                key: g.key,
+                label: g.label,
+                blocks: g.blocks.map((b) => ({
+                  key: b.id,
+                  title: blockTitle(b),
+                  members: b.exercises.length > 1 ? b.exercises.map((e) => exName(e.exerciseId)) : [],
+                })),
+              }))
+            : undefined
+        }
         status={structureStatus}
-        onMove={moveAccessory}
+        onMove={core ? moveInOrder : moveAccessory}
       />
 
       <Sheet open={!!actionsEx} onClose={() => setActions(null)} title={actionsEx ? exName(actionsEx.exerciseId) : ""}>
@@ -1632,6 +2007,27 @@ export function TrainScreen() {
                   <span>
                     Superset with another exercise
                     <span className="block text-xs text-fg-2">From this workout or a new one</span>
+                  </span>
+                </button>
+              )}
+              {core && actionsBlock.kind === "accessory" && (
+                <button
+                  type="button"
+                  data-move-section=""
+                  className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
+                  onClick={() => {
+                    setActions(null);
+                    moveSection(actionsBlock.id, blockGroup(actionsBlock, structure) === "core" ? "accessories" : "core");
+                    // Its options button moved with the block (the same ids, in the other subsection).
+                    focusWhenReady(exControl(actions, "options"));
+                  }}
+                >
+                  <ArrowRightLeft size={16} aria-hidden className="shrink-0 text-mute" />
+                  <span>
+                    Move to {blockGroup(actionsBlock, structure) === "core" ? "Accessories" : "Core"}
+                    <span className="block text-xs text-fg-2">
+                      {actionsBlock.exercises.length > 1 ? `The whole Superset ${letters.get(actionsBlock.id) ?? ""}` : "With its sets"}
+                    </span>
                   </span>
                 </button>
               )}

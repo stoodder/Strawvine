@@ -23,6 +23,7 @@ export function AddExerciseSheet({
   exercises,
   recentIds,
   marks,
+  prefer,
   onPick,
   onCreate,
 }: {
@@ -33,11 +34,16 @@ export function AddExerciseSheet({
   recentIds: number[];
   /** By exercise id. Marked ones that can be picked are listed first, those that can't last. */
   marks?: ReadonlyMap<number, ExerciseMark>;
+  /**
+   * Where the exercise goes prefers a category (Core's "+ Exercise": core): those are listed first
+   * (after recent use within each), and a new exercise is created in it unless changed.
+   */
+  prefer?: ExerciseCategory;
   onPick: (ex: Exercise) => void;
   onCreate: (input: { name: string; category: ExerciseCategory; measure: Measure; weighted: boolean }) => Promise<void>;
 }) {
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState<ExerciseCategory>("accessory");
+  const [category, setCategory] = useState<ExerciseCategory>(prefer ?? "accessory");
   const [measure, setMeasure] = useState<Measure>("reps");
   // Follows the measure and category (defaultWeighted) until the person picks; null = not picked.
   // A barbell lift is always weighted, like a main lift in the exercise library: no choice shown.
@@ -58,10 +64,11 @@ export function AddExerciseSheet({
     };
     const rank = (e: Exercise) => {
       const r = recentIds.indexOf(e.id);
-      return tier(e) * 1e9 + (r === -1 ? 1e6 + e.id : r);
+      const preferred = prefer && e.category !== prefer ? 1e8 : 0;
+      return tier(e) * 1e9 + preferred + (r === -1 ? 1e6 + e.id : r);
     };
     return [...matched].sort((a, b) => rank(a) - rank(b));
-  }, [exercises, q, recentIds, marks]);
+  }, [exercises, q, recentIds, marks, prefer]);
 
   const exact = list.some((e) => e.name.toLowerCase() === q.trim().toLowerCase());
 
@@ -69,14 +76,16 @@ export function AddExerciseSheet({
   // pick would otherwise carry over to the next exercise.
   const reset = () => {
     setQ("");
-    setCategory("accessory");
+    setCategory(prefer ?? "accessory");
     setMeasure("reps");
     setWeightedPick(null);
   };
   useEffect(() => {
     if (!open) reset();
+    // Opened for Core: a new exercise is created as core unless changed.
+    else setCategory(prefer ?? "accessory");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, prefer]);
 
   const close = () => {
     reset();

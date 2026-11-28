@@ -4,6 +4,7 @@
  */
 import type { Block, BlockExercise, Measure, Session, SetEntry } from "../../../shared/schemas";
 import { logAtTargets, needsLoadBeforeLogging, shownLoad } from "../../../shared/session";
+import { pageOrder, type StructureOpts } from "../../../shared/sessionStructure";
 
 export type SetRef = { blockId: string; exIdx: number; setId: string };
 export type ExRef = { blockId: string; exIdx: number };
@@ -170,10 +171,14 @@ export interface OrderedSet {
 
 /**
  * Every set the screen shows as loggable, in page order: the main lift, then the accessory blocks
- * (skipped exercises and a skipped main lift left out; rehab, which Train doesn't show yet, too).
+ * (skipped exercises and a skipped main lift left out). With `opts.core` (the training day) the
+ * page's order — main lift, Accessories, Core, Rehab (`pageOrder`); without it rehab, which that
+ * Train doesn't show, is left out.
  */
-export function setsInPageOrder(session: Session): OrderedSet[] {
-  const blocks = [...session.blocks.filter((b) => b.kind === "primary"), ...session.blocks.filter((b) => b.kind === "accessory")];
+export function setsInPageOrder(session: Session, opts: StructureOpts = {}): OrderedSet[] {
+  const blocks = opts.core
+    ? pageOrder(session, opts)
+    : [...session.blocks.filter((b) => b.kind === "primary"), ...session.blocks.filter((b) => b.kind === "accessory")];
   const out: OrderedSet[] = [];
   for (const block of blocks) {
     if (block.skipped) continue;
@@ -190,8 +195,8 @@ export function setsInPageOrder(session: Session): OrderedSet[] {
  * the first open set after it in page order. Without `after` (e.g. a rest restored after a
  * reload), the first open set of the session.
  */
-export function nextOpenSet(session: Session, after: SetRef | null): OrderedSet | null {
-  const all = setsInPageOrder(session);
+export function nextOpenSet(session: Session, after: SetRef | null, opts: StructureOpts = {}): OrderedSet | null {
+  const all = setsInPageOrder(session, opts);
   const at = after ? all.findIndex((x) => x.ref.setId === after.setId) : -1;
   if (at === -1) return all.find((x) => !x.set.done) ?? null;
   const rest = all.slice(at + 1).filter((x) => !x.set.done);
