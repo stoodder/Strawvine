@@ -66,7 +66,7 @@ test.describe("with the training day", () => {
     await expect(rehab(page)).toContainText("Knee rehab · Week 2 of 6");
     // Not set up: nothing to carry yet.
     await expect(rehab(page).locator("[data-rehab-empty]")).toBeVisible();
-    await expect(rehab(page).getByRole("button", { name: "Not today: Rehab" })).toHaveCount(0);
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toHaveCount(0);
 
     await rehab(page).getByRole("button", { name: "Add exercise to Rehab" }).click();
     const sheet = page.getByRole("dialog", { name: "Add to Rehab" });
@@ -93,7 +93,7 @@ test.describe("with the training day", () => {
     await page.goto("/train");
     await expect(rehab(page)).toContainText("Knee rehab · Week 2 of 6");
     await expect.poll(() => names(rehab(page))).toEqual(["Spanish squat hold"]);
-    await expect(rehab(page).getByRole("button", { name: "Not today: Rehab" })).toBeVisible();
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toBeVisible();
     expect(await sessionOn(page, WEDNESDAY_ISO)).toBeNull();
     // An edit of something else (the notes) doesn't save the rehab draft with it.
     const notes = page.getByRole("textbox", { name: "Session notes" });
@@ -160,11 +160,11 @@ test.describe("with the training day", () => {
     ]);
 
     // A rehab section with something logged has no Not today: take the round back first.
-    await expect(rehab(page).getByRole("button", { name: "Not today: Rehab" })).toHaveCount(0);
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toHaveCount(0);
     await notifications(page).getByRole("button", { name: "Undo" }).last().click();
-    await expect(rehab(page).getByRole("button", { name: "Not today: Rehab" })).toBeVisible();
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toBeVisible();
 
-    await rehab(page).getByRole("button", { name: "Not today: Rehab" }).click();
+    await rehab(page).getByRole("button", { name: "Skip Rehab" }).click();
     await expect(toastMessage(page, "Rehab: not today")).toBeVisible();
     await expect(rehab(page).getByText("Spanish squat hold · Terminal knee extension · Step-down", { exact: true })).toBeVisible();
     await expect(rehab(page).getByRole("button", { name: "Bring back Rehab" })).toBeFocused();
@@ -176,7 +176,7 @@ test.describe("with the training day", () => {
 
     await rehab(page).getByRole("button", { name: "Bring back Rehab" }).click();
     await expect.poll(() => names(rehab(page))).toEqual(["Spanish squat hold", "Terminal knee extension", "Step-down"]);
-    await expect(rehab(page).getByRole("button", { name: "Not today: Rehab" })).toBeFocused();
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toBeFocused();
     await expectSynced(page);
     monday = (await sessionOn(page, MONDAY_ISO))!;
     expect(monday.blocks.filter((b) => b.kind === "rehab").flatMap((b) => b.exercises.map((e) => !!e.skipped))).toEqual([
@@ -209,7 +209,7 @@ test.describe("with the training day", () => {
     await expect(rehab(page)).toContainText("Knee rehab · Week 2 of 6");
     // No strength on the day: no Strength section, no Finish.
     await expect(page.getByRole("heading", { level: 2, name: "Strength" })).toHaveCount(0);
-    await expect(page.getByText("Rest from the barbell today.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Strength to the day" })).toBeVisible();
     await expect.poll(() => names(rehab(page))).toEqual(["Terminal knee extension"]);
     for (const n of [1, 2, 3])
       await rehab(page)

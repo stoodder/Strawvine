@@ -391,6 +391,82 @@ for (const viewport of [
       expect(saved.notes).toContain("line 10 ok\nline 11");
     });
 
+    test("Train, the training day: typing a metcon's notes and Zone 2's minutes moves nothing — nor does what their saves change", async ({
+      page,
+    }) => {
+      await page.addInitScript((key) => window.localStorage.setItem(key, "trainDay"), "strawvine:flags");
+      await onboardedOn(page, MONDAY);
+      await page.goto("/train");
+      const metcon = page.locator("#metcon");
+      const notes = metcon.getByRole("textbox", { name: "Metcon notes" });
+      await expect(notes).toBeVisible();
+      await withoutScrollAnchoring(page);
+      // The notes low on the screen, as a phone leaves a field just over its keyboard.
+      await page.evaluate((by) => window.scrollBy(0, by), Math.round((await place(notes)).bottom - ((await place(notes)).clear - 40)));
+      await settled(page);
+      await notes.tap();
+      await expect(notes).toBeFocused();
+      await watchInput(page);
+      const start = await place(notes);
+      let before = start;
+      for (const ch of "EMOM 12 burpees") {
+        await press(page, ch);
+        const [at] = await takeInputs(page);
+        expect(at!.scrollY, `scroll position in the input event of "${ch}"`).toBe(before.scrollY);
+        await settled(page);
+        const after = await place(notes);
+        expect(Math.abs(after.docTop - start.docTop), `the notes' place in the page after "${ch}"`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(after.top - before.top), `the notes on screen after "${ch}"`).toBeLessThanOrEqual(0.5);
+        before = after;
+      }
+      // The notes save as they are typed, and a metcon with notes is done: its Skip goes, the rail and the day line
+      // say so, and the notes stay where they are, frame by frame (nothing folds while the page is in use).
+      const watching = placesOver(notes, 2500);
+      await expect(page.locator("[data-day-line]")).toHaveText("1 of 3 done · Next: Strength");
+      await expect(metcon.getByRole("button", { name: "Skip Metcon" })).toHaveCount(0);
+      expect(await watching, "where the metcon notes were as the save landed").toHaveLength(1);
+      await notes.blur();
+      await expectSynced(page);
+
+      // Zone 2: the minutes typed key by key, then on to the machine's reading — the minutes save as they are left,
+      // which ticks Zone 2 off, and neither field moves.
+      const zone2 = page.locator("#zone2");
+      const minutes = zone2.getByRole("textbox", { name: "Zone 2 minutes" });
+      const kcal = zone2.getByRole("textbox", { name: "Zone 2 machine calories" });
+      await page.evaluate((by) => window.scrollBy(0, by), Math.round((await place(kcal)).bottom - ((await place(kcal)).clear - 40)));
+      await settled(page);
+      await minutes.tap();
+      await expect(minutes).toBeFocused();
+      await minutes.press("ControlOrMeta+a");
+      await settled(page);
+      await takeInputs(page);
+      before = await place(minutes);
+      for (const ch of "45") {
+        await press(page, ch);
+        const [at] = await takeInputs(page);
+        expect(at!.scrollY, `minutes: scroll position in the input event of "${ch}"`).toBe(before.scrollY);
+        await settled(page);
+        const after = await place(minutes);
+        expect(Math.abs(after.top - before.top), `minutes: the field after "${ch}"`).toBeLessThanOrEqual(0.5);
+        before = after;
+      }
+      const kcalBefore = await place(kcal);
+      await kcal.tap();
+      await expect(kcal).toBeFocused();
+      await expect(page.locator("[data-day-line]")).toHaveText("2 of 3 done · Next: Strength");
+      await expect(
+        page.getByRole("navigation", { name: "The day's sections" }).getByRole("link", { name: "Zone 2, done, 45 minutes" }),
+      ).toBeVisible();
+      await expectSynced(page);
+      await settled(page);
+      const kcalAfter = await place(kcal);
+      expect(Math.abs(kcalAfter.docTop - kcalBefore.docTop), "the reading's field in the page when the minutes saved").toBeLessThanOrEqual(
+        0.5,
+      );
+      expect(Math.abs(kcalAfter.top - kcalBefore.top), "the reading's field on screen when the minutes saved").toBeLessThanOrEqual(0.5);
+      expect((await serverData(page)).days.find((d) => d.date === MONDAY_ISO)?.zone2Minutes).toBe(45);
+    });
+
     test("Today: twelve lines of journal with the page at its end", async ({ page }) => {
       await onboardedOn(page, MONDAY);
       const journal = page.getByRole("textbox", { name: "Journal" });
