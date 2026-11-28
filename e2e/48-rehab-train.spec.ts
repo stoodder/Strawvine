@@ -7,7 +7,18 @@
  * Strength, so it never closes the Lift.
  */
 import type { Page } from "@playwright/test";
-import { expect, expectSynced, MONDAY, MONDAY_ISO, notifications, onboardedOn, serverData, test, toastMessage } from "./helpers";
+import {
+  APP_HEADERS,
+  expect,
+  expectSynced,
+  MONDAY,
+  MONDAY_ISO,
+  notifications,
+  onboardedOn,
+  serverData,
+  test,
+  toastMessage,
+} from "./helpers";
 
 const FLAGS_KEY = "strawvine:flags";
 const WEDNESDAY = new Date(2026, 9, 28, 10, 0, 0);
@@ -25,7 +36,11 @@ const names = (scope: ReturnType<Page["locator"]>) =>
   scope.locator('[data-control="options"]').evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")!.replace(/ options$/, "")));
 
 async function call(page: Page, method: string, path: string, data?: unknown) {
-  const res = await page.request.fetch(path, { method, headers: { "cache-control": "no-cache" }, ...(data !== undefined ? { data } : {}) });
+  const res = await page.request.fetch(path, {
+    method,
+    headers: { "cache-control": "no-cache", ...APP_HEADERS },
+    ...(data !== undefined ? { data } : {}),
+  });
   expect(res.ok(), `${method} ${path} → ${res.status()}`).toBe(true);
   return res.status() === 204 ? null : res.json();
 }
@@ -52,6 +67,36 @@ const open = (id: string, reps: number) => ({
   amrap: false,
   appliedProgressionLb: null,
 });
+
+/** Last Friday's session (its rehab only): a superset and a single, which Monday carries — or (`single`) the knee extension alone. */
+async function seedLastFriday(page: Page, ids: { squat: number; tke: number; stepDown: number }, single = false) {
+  const done = (id: string, reps: number) => ({ ...open(id, reps), reps, done: true });
+  await call(page, "PUT", "/api/sessions/2026-10-23", {
+    date: "2026-10-23",
+    label: "Carries & pull",
+    cycle: null,
+    week: null,
+    deload: false,
+    primaryMaxLb: null,
+    notes: "",
+    planSig: null,
+    completedAt: null,
+    blocks: single
+      ? [{ id: "one", kind: "rehab", rehab: "knee", exercises: [{ exerciseId: ids.tke, measure: "reps", sets: [done("t1", 15)] }] }]
+      : [
+          {
+            id: "ss",
+            kind: "rehab",
+            rehab: "knee",
+            exercises: [
+              { exerciseId: ids.squat, measure: "seconds", sets: [done("s1", 45), done("s2", 45)] },
+              { exerciseId: ids.tke, measure: "reps", sets: [done("t1", 15), done("t2", 15)] },
+            ],
+          },
+          { id: "sd", kind: "rehab", rehab: "knee", exercises: [{ exerciseId: ids.stepDown, measure: "reps", sets: [done("d1", 10)] }] },
+        ],
+  });
+}
 
 test.describe("with the training day", () => {
   test.beforeEach(async ({ page }) => {
@@ -117,31 +162,7 @@ test.describe("with the training day", () => {
 
   test("a superset round from under its members; Not today and Bring back", async ({ page }) => {
     const ids = await seedRehab(page);
-    // Last Friday's session (its rehab only): a superset and a single, which Monday carries.
-    const done = (id: string, reps: number) => ({ ...open(id, reps), reps, done: true });
-    await call(page, "PUT", "/api/sessions/2026-10-23", {
-      date: "2026-10-23",
-      label: "Carries & pull",
-      cycle: null,
-      week: null,
-      deload: false,
-      primaryMaxLb: null,
-      notes: "",
-      planSig: null,
-      completedAt: null,
-      blocks: [
-        {
-          id: "ss",
-          kind: "rehab",
-          rehab: "knee",
-          exercises: [
-            { exerciseId: ids.squat, measure: "seconds", sets: [done("s1", 45), done("s2", 45)] },
-            { exerciseId: ids.tke, measure: "reps", sets: [done("t1", 15), done("t2", 15)] },
-          ],
-        },
-        { id: "sd", kind: "rehab", rehab: "knee", exercises: [{ exerciseId: ids.stepDown, measure: "reps", sets: [done("d1", 10)] }] },
-      ],
-    });
+    await seedLastFriday(page, ids);
     await page.goto("/train");
     await expect.poll(() => names(rehab(page))).toEqual(["Spanish squat hold", "Terminal knee extension", "Step-down"]);
     await expect(rehab(page).getByRole("button", { name: "Manage Superset A" })).toBeVisible();
@@ -178,12 +199,110 @@ test.describe("with the training day", () => {
     await expect.poll(() => names(rehab(page))).toEqual(["Spanish squat hold", "Terminal knee extension", "Step-down"]);
     await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toBeFocused();
     await expectSynced(page);
+    // Bring back while its toast is up is the Undo: the day had no session, and has none again (the live draft).
+    expect(await sessionOn(page, MONDAY_ISO)).toBeNull();
+  });
+
+  test("the live draft and its Undos: only what was undone goes — a main-lift set logged since stays; the day is a draft again", async ({
+    page,
+  }) => {
+    const ids = await seedRehab(page);
+    await seedLastFriday(page, ids);
+    await page.goto("/train");
+    await expect(rehab(page).getByRole("button", { name: "Log next round of Superset A" })).toBeVisible();
+    expect(await sessionOn(page, MONDAY_ISO)).toBeNull();
+    await rehab(page).getByRole("button", { name: "Log next round of Superset A" }).click();
+    await expect(toastMessage(page, "Superset A · round logged")).toBeVisible();
+    // A main-lift set logged while that toast is up.
+    await page.getByRole("button", { name: /^Bench press set 1:/ }).click();
+    await expectSynced(page);
+    // Undo the round: only the round goes; the rehab is its live draft again.
+    await notifications(page).getByRole("button", { name: "Undo" }).last().click();
+    await expectSynced(page);
+    let monday = (await sessionOn(page, MONDAY_ISO))!;
+    expect(monday, "the session holding the logged main-lift set").not.toBeNull();
+    expect(monday.blocks.find((b) => b.kind === "primary")!.exercises[0]!.sets[0]!.done).toBe(true);
+    expect(monday.blocks.filter((b) => b.kind === "rehab")).toEqual([]);
+    await expect.poll(() => names(rehab(page))).toEqual(["Spanish squat hold", "Terminal knee extension", "Step-down"]);
+
+    // Skip on the draft, then its Undo: nothing of the rehab is left saved.
+    await rehab(page).getByRole("button", { name: "Skip Rehab" }).click();
+    await expect(toastMessage(page, "Rehab: not today")).toBeVisible();
+    await expectSynced(page);
+    expect((await sessionOn(page, MONDAY_ISO))!.blocks.filter((b) => b.kind === "rehab")).toHaveLength(2);
+    await notifications(page).getByRole("button", { name: "Undo" }).last().click();
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toBeVisible();
+    await expectSynced(page);
     monday = (await sessionOn(page, MONDAY_ISO))!;
-    expect(monday.blocks.filter((b) => b.kind === "rehab").flatMap((b) => b.exercises.map((e) => !!e.skipped))).toEqual([
-      false,
-      false,
-      false,
-    ]);
+    expect(
+      monday.blocks.filter((b) => b.kind === "rehab"),
+      "rehab stays a live draft",
+    ).toEqual([]);
+    expect(monday.blocks.find((b) => b.kind === "primary")!.exercises[0]!.sets[0]!.done).toBe(true);
+  });
+
+  test("Skip Rehab on a day with no session, then Undo: no session is left", async ({ page }) => {
+    const ids = await seedRehab(page);
+    await seedLastFriday(page, ids);
+    await page.goto("/train");
+    await rehab(page).getByRole("button", { name: "Skip Rehab" }).click();
+    await expect(toastMessage(page, "Rehab: not today")).toBeVisible();
+    await expectSynced(page);
+    expect(await sessionOn(page, MONDAY_ISO)).not.toBeNull();
+    await notifications(page).getByRole("button", { name: "Undo" }).last().click();
+    await expect(rehab(page).getByRole("button", { name: "Skip Rehab" })).toBeFocused();
+    await expectSynced(page);
+    expect(await sessionOn(page, MONDAY_ISO), "the day is a draft again").toBeNull();
+  });
+
+  test("Remove on the draft's only exercise: the rehab is set up, empty — after a reload too; Undo brings the draft back", async ({
+    page,
+  }) => {
+    const ids = await seedRehab(page);
+    await seedLastFriday(page, ids, true);
+    await page.goto("/train");
+    await expect.poll(() => names(rehab(page))).toEqual(["Terminal knee extension"]);
+    await rehab(page).getByRole("button", { name: "Terminal knee extension options" }).click();
+    const sheet = page.getByRole("dialog", { name: "Terminal knee extension" });
+    // Rehab's next session carries from its last one with a set logged, not from a weekday's.
+    await expect(sheet.getByRole("button", { name: /^Remove/ })).toHaveText("Remove from this session");
+    await sheet.getByRole("button", { name: /^Remove/ }).click();
+    await expect(toastMessage(page, "Terminal knee extension removed")).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await names(rehab(page)), "the exercise removed is gone").toEqual([]);
+    await expect(rehab(page).locator("[data-rehab-empty]")).toBeVisible();
+    await expectSynced(page);
+    expect((await sessionOn(page, MONDAY_ISO))!.rehabCleared).toEqual(["knee"]);
+    await page.reload();
+    await expect(rehab(page).locator("[data-rehab-empty]")).toBeVisible();
+    expect(await names(rehab(page))).toEqual([]);
+    // An exercise added: the rehab holds it, and is no longer cleared.
+    await rehab(page).getByRole("button", { name: "Add exercise to Rehab" }).click();
+    await page
+      .getByRole("dialog", { name: "Add to Rehab" })
+      .getByRole("button", { name: /^Spanish squat hold/ })
+      .click();
+    await expect.poll(() => names(rehab(page))).toEqual(["Spanish squat hold"]);
+    await expectSynced(page);
+    const monday = (await sessionOn(page, MONDAY_ISO))!;
+    expect(monday.rehabCleared).toBeUndefined();
+    expect(monday.blocks.filter((b) => b.kind === "rehab").map((b) => b.exercises[0]!.exerciseId)).toEqual([ids.squat]);
+  });
+
+  test("Undo of Remove on the draft: the draft back, and the day has no session again", async ({ page }) => {
+    const ids = await seedRehab(page);
+    await seedLastFriday(page, ids, true);
+    await page.goto("/train");
+    await rehab(page).getByRole("button", { name: "Terminal knee extension options" }).click();
+    await page
+      .getByRole("dialog", { name: "Terminal knee extension" })
+      .getByRole("button", { name: /^Remove/ })
+      .click();
+    await expect(toastMessage(page, "Terminal knee extension removed")).toBeVisible();
+    await notifications(page).getByRole("button", { name: "Undo" }).last().click();
+    await expect.poll(() => names(rehab(page))).toEqual(["Terminal knee extension"]);
+    await expectSynced(page);
+    expect(await sessionOn(page, MONDAY_ISO)).toBeNull();
   });
 
   test("rehab alone never finishes Strength: a rest day with rehab, and a lifting day with only rehab logged", async ({ page }) => {

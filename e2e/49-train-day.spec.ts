@@ -11,7 +11,19 @@
  * 06, 06b, 07, 09) reproduced in the app at 390 and 320 px.
  */
 import type { Page } from "@playwright/test";
-import { expect, expectSynced, MONDAY, MONDAY_ISO, onboardedOn, pageOverflow, serverData, SUNDAY, test, toastMessage } from "./helpers";
+import {
+  APP_HEADERS,
+  expect,
+  expectSynced,
+  MONDAY,
+  MONDAY_ISO,
+  onboardedOn,
+  pageOverflow,
+  serverData,
+  SUNDAY,
+  test,
+  toastMessage,
+} from "./helpers";
 
 const FLAGS_KEY = "strawvine:flags";
 const TUESDAY = new Date(2026, 9, 27, 10, 0, 0);
@@ -23,7 +35,11 @@ const MWF = [false, true, false, true, false, true, false];
 const KNEE = { id: "knee", name: "Knee rehab", start: "2026-10-19", weeks: 6, days: MWF, carry: "last" };
 
 async function call(page: Page, method: string, path: string, data?: unknown) {
-  const res = await page.request.fetch(path, { method, headers: { "cache-control": "no-cache" }, ...(data !== undefined ? { data } : {}) });
+  const res = await page.request.fetch(path, {
+    method,
+    headers: { "cache-control": "no-cache", ...APP_HEADERS },
+    ...(data !== undefined ? { data } : {}),
+  });
   expect(res.ok(), `${method} ${path} → ${res.status()}`).toBe(true);
   return res.status() === 204 ? null : res.json();
 }
@@ -430,6 +446,152 @@ test.describe("the day on Train", () => {
     await page.goto("/");
     await page.goto("/train#zone2");
     await expect(section(page, "zone2").getByRole("heading", { level: 2 })).toBeFocused();
+  });
+});
+
+const WEDNESDAY = new Date(2026, 9, 28, 10, 0, 0);
+const WEDNESDAY_ISO = "2026-10-28";
+const SUNDAY_ISO = "2026-10-25";
+const sessionOn = async (page: Page, date: string) => (await serverData(page)).sessions.find((s) => s.date === date) ?? null;
+
+test.describe("the day on Train: what a section is, kept straight", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test.beforeEach(async ({ page }) => flagOn(page));
+
+  test("Log a session anyway beside a plan done early: a session of the day's own, to do — titled by the weekday", async ({ page }) => {
+    await onboardedOn(page, WEDNESDAY);
+    const { exercises } = await serverData(page);
+    const curl = exercises.find((e) => e.category === "accessory")!.id;
+    // Wednesday's plan done on Monday ("Do this session today"), finished.
+    await call(page, "PUT", `/api/sessions/${MONDAY_ISO}`, {
+      date: MONDAY_ISO,
+      label: "Wed plan",
+      cycle: 1,
+      week: 1,
+      deload: false,
+      primaryMaxLb: null,
+      plannedFor: WEDNESDAY_ISO,
+      blocks: [{ id: "a", kind: "accessory", exercises: [{ exerciseId: curl, measure: "reps", sets: sets("s", 1, 10, 50, 1) }] }],
+      notes: "",
+      completedAt: `${MONDAY_ISO}T18:00:00.000Z`,
+      planSig: null,
+    });
+    await page.goto("/train");
+    await expect(section(page, "strength")).toHaveAttribute("data-state", "done");
+    await section(page, "strength").getByRole("button", { name: "Log a session anyway" }).click();
+    // Focus goes on to the new Strength's heading (the button is gone).
+    await expect(section(page, "strength").getByRole("heading", { level: 2, name: "Strength" })).toBeFocused();
+    await expectSynced(page);
+    expect((await sessionOn(page, WEDNESDAY_ISO))?.label).toBe("Extra session");
+    await expect(section(page, "strength")).not.toHaveAttribute("data-state", "done");
+    await expect(rail(page).getByRole("link", { name: /^Strength/ })).not.toHaveAttribute("aria-label", /^Strength, done/);
+    await expect(page.getByRole("heading", { level: 1, name: "Wednesday" })).toBeVisible();
+  });
+
+  test("Remove strength keeps the day's notes; its Undo puts strength back; focus goes to the Strength chip", async ({ page }) => {
+    await onboardedOn(page, SUNDAY);
+    await page.goto("/train");
+    await page.getByRole("button", { name: "Add Strength to the day" }).click();
+    await expect(section(page, "strength")).toBeVisible();
+    const notes = page.getByRole("textbox", { name: "Session notes" });
+    await notes.fill("Shoulder felt off — stopped.");
+    await page.getByRole("heading", { level: 1 }).click();
+    await expectSynced(page);
+    await page.getByRole("button", { name: "Remove strength" }).click();
+    await expect(toastMessage(page, "Strength removed")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Strength to the day" })).toBeFocused();
+    await expect(section(page, "strength")).toHaveCount(0);
+    await expectSynced(page);
+    // The notes are the day's, not strength's: a document of notes only, which holds no Strength.
+    const kept = (await sessionOn(page, SUNDAY_ISO))!;
+    expect(kept.notes).toBe("Shoulder felt off — stopped.");
+    expect(kept.label).not.toBe("Extra session");
+    await page.reload();
+    await expect(section(page, "strength")).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Session notes" })).toHaveValue("Shoulder felt off — stopped.");
+
+    // Undo: strength back (the extra session), the notes as they are now.
+    await page.getByRole("button", { name: "Add Strength to the day" }).click();
+    await page.getByRole("button", { name: "Remove strength" }).click();
+    await notes.fill("Shoulder felt off — stopped. Iced it.");
+    await page.getByRole("heading", { level: 1 }).click();
+    await page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: "Undo" }).last().click();
+    await expect(section(page, "strength")).toBeVisible();
+    await expectSynced(page);
+    const back = (await sessionOn(page, SUNDAY_ISO))!;
+    expect(back.label).toBe("Extra session");
+    expect(back.notes).toBe("Shoulder felt off — stopped. Iced it.");
+  });
+
+  test("a section held only by what was typed in it stays for the life of the page when that is cleared", async ({ page }) => {
+    await onboardedOn(page, SUNDAY);
+    // Sunday: no metcon planned; notes logged earlier (on Today, or before a reload).
+    await call(page, "PUT", `/api/days/${SUNDAY_ISO}`, { metconNotes: "AMRAP 12" });
+    await page.goto("/train");
+    const metcon = section(page, "metcon");
+    await expect(metcon).toBeVisible();
+    const chip = page.getByRole("button", { name: "Add Strength to the day" });
+    const before = (await chip.boundingBox())!;
+    await page.getByRole("textbox", { name: "Metcon notes" }).fill("");
+    await page.getByRole("heading", { level: 1 }).click();
+    await expectSynced(page);
+    await page.waitForTimeout(500);
+    await expect(metcon).toBeVisible();
+    expect((await chip.boundingBox())!.y, "what's under the field stays put").toBeCloseTo(before.y, 0);
+    // A new visit reads the day as it is: nothing holds it any more.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Add Strength to the day" })).toBeVisible();
+    await expect(section(page, "metcon")).toHaveCount(0);
+  });
+
+  test("before the first cycle, notes typed and saved add no Strength section above them", async ({ page }) => {
+    await onboardedOn(page, WEDNESDAY);
+    const { exercises } = await serverData(page);
+    // The program starts next Monday; last Wednesday's accessories are there to carry.
+    await settingsWith(page, (s) => ({ ...s, program: { ...(s.program as object), cycleStartDate: "2026-11-02" } }));
+    const acc = exercises.find((e) => e.category === "accessory")!.id;
+    await call(page, "PUT", "/api/sessions/2026-10-21", {
+      date: "2026-10-21",
+      label: "Legs",
+      cycle: null,
+      week: null,
+      deload: false,
+      primaryMaxLb: null,
+      blocks: [{ id: "a", kind: "accessory", exercises: [{ exerciseId: acc, measure: "reps", sets: sets("s", 1, 10, 50, 1) }] }],
+      notes: "",
+      completedAt: null,
+      planSig: null,
+    });
+    await page.goto("/train");
+    // No Strength before the cycle (once the server's copy is in: the device's may still have the old start).
+    await expect.poll(() => headings(page)).toEqual(["Metcon", "Zone 2"]);
+    const before = await headings(page);
+    const notes = page.getByRole("textbox", { name: "Session notes" });
+    await notes.scrollIntoViewIfNeeded();
+    await notes.click();
+    const y0 = (await notes.boundingBox())!.y;
+    await page.keyboard.type("Deload week, easy.");
+    // Past the notes' save while typing (debounced).
+    await page.waitForTimeout(1500);
+    expect((await notes.boundingBox())!.y, "the notes stay put while typed in").toBeCloseTo(y0, 0);
+    await page.getByRole("heading", { level: 1 }).click();
+    await expectSynced(page);
+    const saved = (await sessionOn(page, WEDNESDAY_ISO))!;
+    expect(saved.notes).toBe("Deload week, easy.");
+    expect(saved.blocks).toEqual([]);
+    expect(await headings(page), "saving notes adds no Strength section").toEqual(before);
+    await page.reload();
+    await expect(notes).toHaveValue("Deload week, easy.");
+    expect(await headings(page)).toEqual(before);
+  });
+
+  test("a past day's added Rehab says Added, not Added for today", async ({ page }) => {
+    await onboardedOn(page, MONDAY);
+    await settingsWith(page, (s) => ({ ...s, rehab: { programs: [{ ...KNEE, days: [false, false, false, true, false, false, false] }] } }));
+    await page.goto("/train/2026-10-22");
+    await page.getByRole("button", { name: "Add Rehab to the day" }).click();
+    await expect(section(page, "rehab")).toContainText("Knee rehab · Week 1 of 6 · Added");
+    await expect(section(page, "rehab")).not.toContainText("Added for today");
   });
 });
 

@@ -23,7 +23,7 @@
  * last, both ways are played.
  */
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import { expect, expectSynced, MONDAY, MONDAY_ISO, onboardedOn, seedHistory, serverData, test } from "./helpers";
+import { APP_HEADERS, expect, expectSynced, MONDAY, MONDAY_ISO, onboardedOn, seedHistory, serverData, test } from "./helpers";
 
 /** An engine without scroll anchoring (Chromium's would compensate for changes above the screen). */
 async function withoutScrollAnchoring(page: Page) {
@@ -485,6 +485,7 @@ for (const viewport of [
       // Calories equal to what the macros make: the "Use N from macros" chip is not there yet, and
       // comes as soon as a macro changes. Protein just under its target: 260 g will be over it.
       const res = await page.request.put(`/api/days/${MONDAY_ISO}`, {
+        headers: APP_HEADERS,
         data: { weightLb: 199, calories: 2140, proteinG: 200, carbsG: 200, fatG: 60 },
       });
       expect(res.ok()).toBe(true);
@@ -798,11 +799,13 @@ for (const viewport of [
       await seedHistory(page);
       // Calories equal to what the macros make (no chip yet), and a micronutrient logged: its block is open.
       const res = await page.request.put(`/api/days/${MONDAY_ISO}`, {
+        headers: APP_HEADERS,
         data: { weightLb: 199, calories: 2140, proteinG: 200, carbsG: 200, fatG: 60, micros: { "Fiber g": 30 } },
       });
       expect(res.ok()).toBe(true);
       // And a benchmark done before: there are recent names to offer, and a best so far.
       const fran = await page.request.put("/api/days/2026-10-20", {
+        headers: APP_HEADERS,
         data: { metconDone: true, metconBenchmark: "Fran", metconScore: "4:10" },
       });
       expect(fran.ok()).toBe(true);
@@ -916,7 +919,9 @@ for (const viewport of [
     }) => {
       await onboardedOn(page, MONDAY);
       // Minutes with three digits: where both fields don't fit side by side, they never try to.
-      expect((await page.request.put(`/api/days/${MONDAY_ISO}`, { data: { zone2Done: true, zone2Minutes: 120 } })).ok()).toBe(true);
+      expect(
+        (await page.request.put(`/api/days/${MONDAY_ISO}`, { headers: APP_HEADERS, data: { zone2Done: true, zone2Minutes: 120 } })).ok(),
+      ).toBe(true);
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
@@ -979,7 +984,9 @@ for (const viewport of [
       await watchOps(context);
       await onboardedOn(page, MONDAY);
       // Last Friday's ride (no machine recorded: the bike), so the day starts on a machine of the owner's history.
-      expect((await page.request.put("/api/days/2026-10-23", { data: { zone2Done: true, zone2Minutes: 30 } })).ok()).toBe(true);
+      expect(
+        (await page.request.put("/api/days/2026-10-23", { headers: APP_HEADERS, data: { zone2Done: true, zone2Minutes: 30 } })).ok(),
+      ).toBe(true);
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
@@ -1293,7 +1300,7 @@ for (const viewport of [
     }) => {
       await onboardedOn(page, MONDAY);
       // A weight for the day, so that Fuel has a target to count what was eaten against.
-      expect((await page.request.put(`/api/days/${MONDAY_ISO}`, { data: { weightLb: 199 } })).ok()).toBe(true);
+      expect((await page.request.put(`/api/days/${MONDAY_ISO}`, { headers: APP_HEADERS, data: { weightLb: 199 } })).ok()).toBe(true);
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       const journal = page.getByRole("textbox", { name: "Journal" });
@@ -1313,6 +1320,7 @@ for (const viewport of [
       // one reads the server again, as it does coming back to the foreground. The answer takes a
       // moment, and the typing goes on meanwhile: it lands with the field in use.
       const put = await page.request.put(`/api/days/${MONDAY_ISO}`, {
+        headers: APP_HEADERS,
         data: { journal: "Written on the laptop", calories: 1800, caffeine: true },
       });
       expect(put.ok()).toBe(true);
@@ -1364,6 +1372,7 @@ for (const viewport of [
     }) => {
       await onboardedOn(page, MONDAY);
       const res = await page.request.put(`/api/days/${MONDAY_ISO}`, {
+        headers: APP_HEADERS,
         data: { weightLb: 199, calories: 2140, proteinG: 200, carbsG: 200, fatG: 60 },
       });
       expect(res.ok()).toBe(true);

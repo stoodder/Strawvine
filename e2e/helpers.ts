@@ -318,7 +318,8 @@ export const toastMessage = (page: Page, text: string | RegExp) =>
  */
 export async function seedHistory(page: Page, opts?: { through?: string; weeks?: number }) {
   await seedHistoryVia(async (method, path, body) => {
-    const res = await page.request.fetch(path, { method, ...(body !== undefined ? { data: body } : {}) });
+    // As this build sends it (SPEC §8, Outdated builds): without the level, a write involving rehab is refused.
+    const res = await page.request.fetch(path, { method, headers: APP_HEADERS, ...(body !== undefined ? { data: body } : {}) });
     if (!res.ok()) throw new Error(`${method} ${path} → ${res.status()} ${await res.text()}`);
     return res.status() === 204 ? null : res.json();
   }, opts);

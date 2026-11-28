@@ -7,7 +7,18 @@
  * sets left offers "Finish — mark the rest not today", which skips only what is untouched.
  */
 import type { Page } from "@playwright/test";
-import { expect, expectSynced, MONDAY, MONDAY_ISO, notifications, onboardedOn, serverData, test, toastMessage } from "./helpers";
+import {
+  APP_HEADERS,
+  expect,
+  expectSynced,
+  MONDAY,
+  MONDAY_ISO,
+  notifications,
+  onboardedOn,
+  serverData,
+  test,
+  toastMessage,
+} from "./helpers";
 
 const FLAGS_KEY = "strawvine:flags";
 const NEXT_MONDAY = new Date(2026, 10, 2, 10, 0, 0);
@@ -35,7 +46,7 @@ async function seedLastMonday(page: Page) {
   const call = async (method: string, path: string, data?: unknown) => {
     const res = await page.request.fetch(path, {
       method,
-      headers: { "cache-control": "no-cache" },
+      headers: { "cache-control": "no-cache", ...APP_HEADERS },
       ...(data !== undefined ? { data } : {}),
     });
     expect(res.ok(), `${method} ${path} → ${res.status()}`).toBe(true);
@@ -226,5 +237,101 @@ test.describe("with the training day", () => {
     expect(skippedOf(ids.dips)).toBe(true);
     expect(skippedOf(ids.plank)).toBe(true);
     expect(skippedOf(ids.hollow)).toBe(true);
+  });
+  test("Finish — mark the rest not today has an Undo: the flags and the finish back, on the session as it is", async ({ page }) => {
+    const ids = await seedLastMonday(page);
+    await openNextMonday(page);
+    await page.getByRole("button", { name: /^Rows set 1:/ }).click();
+    await page.getByRole("button", { name: "Finish strength", exact: true }).click();
+    await page.getByRole("button", { name: "Finish — mark the rest not today" }).click();
+    await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
+    await expect(toastMessage(page, "Strength finished · the rest not today")).toBeVisible();
+    await expectSynced(page);
+    await notifications(page).getByRole("button", { name: "Undo" }).last().click();
+    await expect(page.getByRole("button", { name: "Finish strength", exact: true })).toBeFocused();
+    await expectSynced(page);
+    const saved = (await nextMonday(page))!;
+    expect(saved.completedAt).toBeNull();
+    expect(saved.blocks.find((b) => b.kind === "primary")?.skipped).toBeUndefined();
+    expect(saved.blocks.flatMap((b) => b.exercises).some((e) => e.skipped)).toBe(false);
+    // What was logged stays.
+    expect(saved.blocks.flatMap((b) => b.exercises).find((e) => e.exerciseId === ids.rows)!.sets[0]!.done).toBe(true);
+  });
+
+  test("main lift skipped, nothing logged: Finish offers no marking the rest — that would be a Strength done with nothing in it", async ({
+    page,
+  }) => {
+    await seedLastMonday(page);
+    await openNextMonday(page);
+    await page
+      .getByRole("button", { name: /^Skip .* today$/ })
+      .first()
+      .click();
+    const finish = page.getByRole("button", { name: "Finish strength", exact: true });
+    await expect(finish).toBeEnabled();
+    await finish.click();
+    await expect(page.getByText(/Nothing is logged yet — not lifting today\? Skip Strength instead\./)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Finish — mark the rest not today" })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Keep (going|logging)$/ }).click();
+    await expectSynced(page);
+    const saved = (await nextMonday(page))!;
+    expect(saved.completedAt).toBeNull();
+    expect(
+      saved.blocks
+        .filter((b) => b.kind === "accessory")
+        .flatMap((b) => b.exercises)
+        .some((e) => e.skipped),
+    ).toBe(false);
+  });
+
+  test("Core skipped on another tab while the notes are typed in: the page's height holds until the field is left", async ({
+    page,
+    context,
+  }) => {
+    await seedLastMonday(page);
+    await openNextMonday(page);
+    const notes = page.getByRole("textbox", { name: "Session notes" });
+    await notes.scrollIntoViewIfNeeded();
+    await notes.click();
+    await page.keyboard.type("a", { delay: 20 });
+    await notes.blur();
+    await expectSynced(page);
+    await expect.poll(async () => (await nextMonday(page))?.notes).toBe("a");
+
+    const other = await context.newPage();
+    await other.clock.setSystemTime(NEXT_MONDAY);
+    await other.goto("/train");
+    const skipCore = other.locator('[data-subsection="core"] [data-skip-scope="core"]');
+    await expect(skipCore).toBeVisible();
+
+    await notes.click();
+    await page.keyboard.type("b", { delay: 20 });
+    const coreBefore = await sub(page, "core").evaluate((el) => el.getBoundingClientRect().height);
+    const pageBefore = await page.evaluate(() => document.documentElement.scrollHeight);
+
+    await skipCore.click();
+    await expect(other.locator('[data-skipped-row="core"]')).toBeVisible();
+    await expectSynced(other);
+    // This tab takes the other's edit in (the shared outbox) — and types on, past its own debounced save.
+    await expect
+      .poll(async () => (await nextMonday(page))?.blocks.some((b) => b.section === "core" && b.exercises.every((e) => e.skipped)))
+      .toBe(true);
+    await page.waitForTimeout(1200);
+    await page.keyboard.type("c", { delay: 20 });
+    await page.waitForTimeout(1200);
+    await expect(notes).toBeFocused();
+    expect(
+      await sub(page, "core").evaluate((el) => el.getBoundingClientRect().height),
+      "Core's height while the notes are typed in",
+    ).toBeCloseTo(coreBefore, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(pageBefore);
+    await expect(sub(page, "core").locator("[data-skipped-row]")).toHaveCount(0);
+
+    // Left: the page catches up.
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(sub(page, "core").locator("[data-skipped-row]")).toBeVisible();
+    await expectSynced(page);
+    expect((await nextMonday(page))!.notes).toBe("abc");
+    await other.close();
   });
 });
