@@ -11,8 +11,9 @@
  * DONE, NOT TODAY) and, while nothing in it is logged, "0/3 · Skip". A subsection or the section
  * skipped shows one muted line (what it held) and Bring back. Accessories and Core each end in
  * their own "+ Exercise" (adding into that subsection), Reorder at Accessories' foot — not on a
- * record (a finished session, a past day), where an empty subsection isn't shown at all. Whether a
- * part shows as Not today holds while a field is typed in (`useHeldSkip`).
+ * record (`recordLayout`: a past day, or a finished session from the day's next fold moment on), where
+ * an empty subsection isn't shown at all. Whether a part shows as Not today holds while a field is
+ * typed in (`useHeldSkip`).
  *
  * It holds no state and saves nothing: the screen derives the main lift (`MainLiftView`) and owns
  * the sheets, the commit and focus; the controls here call `mainActions` / `blockActions`.
@@ -155,6 +156,12 @@ export interface StrengthSectionProps extends SectionProps {
   core: CoreView;
   /** Not today and Bring back. */
   skips: StrengthSkips;
+  /**
+   * The section reads as a record: no "+ Exercise" or Reorder, an empty subsection not shown. Default:
+   * the day is one (`day.isRecord`). The screen holds a finish made on the page back until the day's
+   * next fold moment, so finishing moves nothing under it.
+   */
+  recordLayout?: boolean;
   /** What follows strength's own content (Finish strength, Reset to plan). */
   children?: ReactNode;
   /**
@@ -347,8 +354,11 @@ export function StrengthSection({
   folded: sectionFolded,
   children,
   foldEnd: markFoldEnd = true,
+  recordLayout,
 }: StrengthSectionProps) {
   const { today, isToday, isPreview, isRecord, weekday } = day;
+  /** What the section offers and shows empty goes by this (`recordLayout`); the rows' tones by `isRecord`. */
+  const asRecord = recordLayout ?? isRecord;
   const { letters, exName, exWeighted, folded } = list;
   const {
     block: primaryBlock,
@@ -394,8 +404,8 @@ export function StrengthSection({
   const foldEnd = markFoldEnd ? <div data-fold-end="" /> : null;
   const coreBlocks = core.blocks;
   // A record (a finished session, a past day, a preview) adds nothing: an empty subsection has nothing to show.
-  const showCore = !isRecord || coreBlocks.length > 0 || coreSkip.shown;
-  const showAccessories = !isRecord || accessories.blocks.length > 0 || accSkip.shown || accessories.newProgramDay;
+  const showCore = !asRecord || coreBlocks.length > 0 || coreSkip.shown;
+  const showAccessories = !asRecord || accessories.blocks.length > 0 || accSkip.shown || accessories.newProgramDay;
 
   const body = (
     <>
@@ -706,14 +716,14 @@ export function StrengthSection({
                   </p>
                 )}
                 <ExerciseBlockList blocks={accessories.blocks} ctx={list} actions={blockActions} hintFor={hintFor} />
-                {!accessories.blocks.length && !isRecord && (
+                {!accessories.blocks.length && !asRecord && (
                   <p className="mb-2 text-sm text-mute">
                     {isPreview
                       ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
                       : `Add the accessories for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
                   </p>
                 )}
-                {!isRecord && (
+                {!asRecord && (
                   <SubFoot
                     label="Accessories"
                     onAdd={accessories.onAdd}
@@ -743,7 +753,7 @@ export function StrengthSection({
             ) : (
               <>
                 <ExerciseBlockList blocks={coreBlocks} ctx={list} actions={blockActions} hintFor={hintFor} />
-                {!coreBlocks.length && !isRecord && (
+                {!coreBlocks.length && !asRecord && (
                   // Core work already in Accessories moves here from its options or the order sheet.
                   <p className="mb-2 text-sm text-mute" data-core-empty="">
                     Move core work here from{" "}
@@ -753,7 +763,7 @@ export function StrengthSection({
                     <span className="sr-only">an exercise's options</span> or Reorder
                   </p>
                 )}
-                {!isRecord && (
+                {!asRecord && (
                   <SubFoot label="Core" onAdd={core.onAdd} blocksFull={accessories.blocksFull} fullId={`${hintId}-core-full`} />
                 )}
               </>

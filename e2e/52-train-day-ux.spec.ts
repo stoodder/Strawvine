@@ -4,8 +4,9 @@
  * action is always "Skip", the state NOT TODAY only once skipped); the Finish guardrail's words
  * ("8 sets left: …", "Finish, skip the rest" / "Keep going", on one line each at 320); finishing
  * Strength turns it into the head's lit check with a quiet "Strength complete · Reopen" row that
- * never pushes the next section down; a finished or past day offers no "+ Exercise" or Reorder; a
- * past day says what wasn't done; a rest day says what was added; no "← Today" chip and no
+ * never pushes the next section down, and finishing moves nothing on the page — what a finished day
+ * no longer offers ("+ Exercise", Reorder, an empty Core) goes at the day's next fold moment; a
+ * past day offers none of it; a past day says what wasn't done; a rest day says what was added; no "← Today" chip and no
  * footnote under Add to the day; a folded section takes little room.
  *
  * With E2E_SHOTS_DIR set, the last group saves screenshots at 390 and 320 (deviceScaleFactor 2):
@@ -216,6 +217,58 @@ async function seedLastFriday(page: Page) {
   await call(page, "PUT", "/api/days/2026-10-22", { zone2Done: true, zone2Minutes: 30, zone2Machine: "row" });
 }
 
+/**
+ * The Monday with every strength set logged and nothing in Core (Core empty: its "+ Exercise" and the
+ * empty-state line are all it shows), Fran done, the knee rehab planned and Zone 2 to do.
+ */
+async function seedMondayAllLogged(page: Page) {
+  await settingsWith(page, (s) => ({ ...s, rehab: { programs: [KNEE] } }));
+  const { exercises } = await serverData(page);
+  const bench = exercises.find((e) => e.name === "Bench press")!.id;
+  const incline = await exercise(page, "Incline DB press", "accessory", "reps", true);
+  const fly = await exercise(page, "Cable fly", "accessory", "reps", true);
+  await call(page, "PUT", `/api/days/${MONDAY_ISO}`, { metconDone: true, metconBenchmark: "Fran", metconScore: "4:12" });
+  await call(page, "PUT", `/api/sessions/${MONDAY_ISO}`, {
+    date: MONDAY_ISO,
+    label: "Push",
+    cycle: 1,
+    week: 1,
+    deload: false,
+    primaryMaxLb: 225,
+    blocks: [
+      {
+        id: "main",
+        kind: "primary",
+        exercises: [
+          {
+            exerciseId: bench,
+            measure: "reps",
+            sets: [done(open("m1", 6, 170)), done(open("m2", 8, 160)), done(open("m3", 10, 150)), done(open("m4", 12, 140, true))],
+          },
+        ],
+      },
+      { id: "inc", kind: "accessory", exercises: [{ exerciseId: incline, measure: "reps", sets: sets("i", 3, 10, 50, 3) }] },
+      { id: "fly", kind: "accessory", exercises: [{ exerciseId: fly, measure: "reps", sets: sets("f", 3, 12, 25, 3) }] },
+      ...(await rehabBlocks(page)),
+    ],
+    notes: "",
+    completedAt: null,
+    planSig: null,
+  });
+}
+
+/** Where the Finish area and what is under it sit on the page (not on the screen: the page may scroll). */
+const placesOnPage = (page: Page) =>
+  page.evaluate(() => {
+    const top = (el: Element | null) => (el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null);
+    return {
+      finish: top(document.querySelector("#strength [data-finish-button], #strength [data-recap]")),
+      rehab: top(document.getElementById("rehab")),
+      zone2: top(document.getElementById("zone2")),
+      end: top(document.querySelector("[data-fold-end]")),
+    };
+  });
+
 /** Leave the day and come back: the moment done sections fold. */
 async function reopenDay(page: Page) {
   await page.getByRole("button", { name: "Previous day" }).click();
@@ -323,10 +376,65 @@ test.describe("the day on Train, kept clean", () => {
     // Nothing below moves: the row takes the Finish button's room and its line's.
     const after = await gap("#strength [data-recap]");
     expect(Math.abs(after - before), "the next section stays where it was").toBeLessThanOrEqual(1);
-    // Finished: nothing to add, no Reorder.
+    // Finished: nothing more to add, no Reorder — from the day's next fold moment (the app back in the foreground).
+    await expect(strength.getByRole("button", { name: "Add exercise to Accessories" })).toHaveCount(1);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
     await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
     expect(await pageOverflow(page)).toBeNull();
+  });
+
+  test("Finish strength moves nothing on the page: + Exercise, Reorder and the empty Core go at the next fold moment, past days never show them", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await onboardedOn(page, MONDAY);
+    await seedMondayAllLogged(page);
+    await page.goto("/train");
+    await expect(section(page, "metcon")).toHaveAttribute("data-state", "done");
+    await noCelebration(page);
+    const strength = section(page, "strength");
+    // Mid-day, every set in: Core empty (its "+ Exercise" and the line saying where core work comes from).
+    await expect(subsection(page, "core")).toBeVisible();
+    await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
+    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(1);
+    const finish = strength.getByRole("button", { name: "Finish strength" });
+    await finish.scrollIntoViewIfNeeded();
+    const before = await placesOnPage(page);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await finish.click();
+    await expect(page.getByRole("heading", { level: 3, name: "Strength complete" })).toBeFocused();
+    await expect(strength).toHaveAttribute("data-state", "done");
+    // Nothing on the page moved: not the Finish area, not anything under it (W3 R8: hiding the empty Core and the
+    // controls at once moved it all up 188 px), and nothing above it went from under the thumb.
+    const after = await placesOnPage(page);
+    for (const key of ["finish", "rehab", "zone2", "end"] as const)
+      expect(Math.abs(after[key]! - before[key]!), `${key} stays where it was on the page`).toBeLessThanOrEqual(1);
+    await expect(subsection(page, "core")).toBeVisible();
+    await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
+    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(1);
+    // The screen didn't scroll for it beyond bringing the recap clear of the dock.
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(200);
+
+    // The app back in the foreground: a fold moment. Now it reads as the record.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(subsection(page, "core")).toHaveCount(0);
+    await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
+    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
+    // Reopen: today's work again, at once.
+    await strength.getByRole("button", { name: "Reopen" }).click();
+    await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
+    // Finished again, the day opened again later: the record from the start.
+    await strength.getByRole("button", { name: "Finish strength" }).click();
+    await expect(page.getByRole("heading", { level: 3, name: "Strength complete" })).toBeVisible();
+    await reopenDay(page);
+    await expect(section(page, "strength").getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
+    await expect(subsection(page, "core")).toHaveCount(0);
+    // A past day: never, finished or not.
+    await page.clock.setSystemTime(TUESDAY);
+    await page.goto(`/train/${MONDAY_ISO}`);
+    await expect(section(page, "strength")).toBeVisible();
+    await expect(section(page, "strength").getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
   });
 
   test("a finished past day: DAY COMPLETE, the AMRAP in gold in the head, no + Exercise or Reorder, folded sections close together", async ({

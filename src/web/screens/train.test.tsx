@@ -1395,3 +1395,49 @@ describe("done exercises fold to a summary row", () => {
     expect(finishInDock()).toBeNull();
   });
 });
+
+describe("finishing strength moves nothing under it", () => {
+  const foreground = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  const addTo = (sub: string) => screen.queryByRole("button", { name: `Add exercise to ${sub}` });
+  const core = () => document.querySelector('[data-subsection="core"]');
+
+  it("+ Exercise, Reorder and the empty Core stay until the day's next fold moment — then go; Reopen brings them back at once", async () => {
+    const user = userEvent.setup();
+    watchViewport(true);
+    store.data = { ...base(), sessions: [allLogged(planned())] };
+    renderTrain();
+    expect(addTo("Accessories")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
+    expect(core()).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Finish strength" }));
+    expect(today().completedAt).not.toBeNull();
+    expect(await screen.findByRole("heading", { name: "Strength complete" })).toBeTruthy();
+    // Finished on the page: nothing under the Finish area goes from under the thumb.
+    expect(addTo("Accessories")).not.toBeNull();
+    expect(addTo("Core")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
+    expect(core()).not.toBeNull();
+    // Back in the foreground (a fold moment): the record it is.
+    foreground();
+    expect(addTo("Accessories")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(core()).toBeNull();
+    // Reopened, it is today's work again — at once.
+    await user.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(addTo("Accessories")).not.toBeNull();
+    expect(core()).not.toBeNull();
+  });
+
+  it("a day opened finished reads as a record from the start, and so does a past day, finished or not", () => {
+    store.data = { ...base(), sessions: [{ ...allLogged(planned()), completedAt: `${TODAY}T18:00:00.000Z` }] };
+    renderTrain();
+    expect(addTo("Accessories")).toBeNull();
+    expect(core()).toBeNull();
+    reload();
+    const lastMonday = "2026-11-09";
+    store.data = { ...base(), sessions: [planned(lastMonday)] };
+    renderTrain(`/train/${lastMonday}`);
+    expect(addTo("Accessories")).toBeNull();
+    expect(core()).toBeNull();
+  });
+});

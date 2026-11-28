@@ -158,6 +158,14 @@ import { useTitle } from "../components/useTitle";
 /** How far ahead the planned sessions can be previewed (read-only). */
 const PREVIEW_DAYS = 14;
 
+/**
+ * Strength finished, as a fold (`useFolds`): what finishing takes off the page — the "+ Exercise" and
+ * Reorder controls, an empty subsection, the progression hints — goes at the day's next fold moment
+ * (the day opened, the app back in the foreground), as done blocks fold, so a finish made on the page
+ * moves nothing under it. View state only.
+ */
+const STRENGTH_FINISHED = "strength:finished";
+
 /** Strength read in its subsections, Accessories then Core (pre-fill files blocks into them too: SPEC §6.5). */
 const CORE = { core: true } as const;
 
@@ -431,7 +439,14 @@ export function TrainScreen() {
   const folds = useFolds(date, [
     ...view.blocks.map((b): BlockState => ({ id: b.id, done: !isPreview && blockComplete(b) })),
     ...sections.filter((x) => x.key === "metcon" || x.key === "zone2").map((x) => logSectionFold(x.key as "metcon" | "zone2", x.status)),
+    { id: STRENGTH_FINISHED, done: !isPreview && !!session.completedAt },
   ]);
+  /**
+   * Strength reads as a record — nothing more to add, no empty subsection, no hints: a past day
+   * always; today once it is finished and the day has had a fold moment since (`STRENGTH_FINISHED`).
+   * Reopened, it is today's work again at once.
+   */
+  const strengthRecord = !isToday || (!!session.completedAt && folds.folded(STRENGTH_FINISHED));
   /** When a block was last folded or opened by hand: the dock's Finish stays as it is for a moment after (FinishPanel). */
   const [foldedByHandAt, setFoldedByHandAt] = useState(0);
   /** Fold a done block, or open it — in one step; the toggle is where it was, on the block's other face. */
@@ -1391,7 +1406,7 @@ export function TrainScreen() {
   /** An accessory's progression hint, while it still says something and isn't dismissed for the day. */
   const hintFor = (e: BlockExercise) => {
     const hint =
-      isPreview || session.deload || session.completedAt
+      isPreview || session.deload || (session.completedAt && strengthRecord)
         ? null
         : accessoryHint(e.exerciseId, date, data.sessions, prefs.accessoryIncrementLb, {
             weighted: exWeighted(e.exerciseId),
@@ -1602,6 +1617,7 @@ export function TrainScreen() {
       anchor="strength"
       counts={shownCounts}
       volume={volume}
+      recordLayout={strengthRecord}
       core={{ blocks: coreBlocks, onAdd: () => setAdding({ mode: "new", into: "core" }) }}
       skips={{
         strength: skippable(scopeState(view, "strength")),
