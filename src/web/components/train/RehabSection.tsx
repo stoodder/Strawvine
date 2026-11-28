@@ -102,8 +102,12 @@ export function RehabSection({
         meta={
           meta && (
             <>
-              {/* The name opens Program › Rehab (its full block: days, length, carry). */}
-              <Link to="/program#rehab" className="text-fg-2">
+              {/* The name opens Program › Rehab (its full block: days, length, carry): underlined, as the jump lists' links
+                  are, so it reads as a link in its line without relying on colour. */}
+              <Link
+                to="/program#rehab"
+                className="text-fg-2 underline decoration-white/25 decoration-1 underline-offset-[3px] hover:decoration-accent"
+              >
                 {meta.name}
               </Link>
               {meta.week && ` · ${meta.week}`}

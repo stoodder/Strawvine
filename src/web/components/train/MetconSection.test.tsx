@@ -334,3 +334,23 @@ describe("MetconSection", () => {
     expect(notes()).toBeTruthy();
   });
 });
+
+describe("Metcon on Train and the celebrations", () => {
+  const holding = () => !!document.querySelector("[data-celebration-hold]");
+
+  it("written in, it holds celebrations while it stays open — as Today's open editor did — and lets them go once folded", async () => {
+    const user = userEvent.setup();
+    setup();
+    // Merely open (nothing written here): nothing is held.
+    expect(holding()).toBe(false);
+    await user.type(field("Benchmark name"), "Fran");
+    await user.click(field("Benchmark score"));
+    await user.type(field("Benchmark score"), "4:12");
+    await user.tab();
+    // Done by what was entered, still open: a PR it earned waits.
+    expect(section().dataset.state).toBe("done");
+    expect(holding()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Fold Metcon" }));
+    expect(holding()).toBe(false);
+  });
+});

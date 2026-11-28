@@ -766,7 +766,8 @@ accessory increment, rest timers — are one global set, not part of a plan.
   volume, PRs or hints.
 - **Skip the main lift** (e.g. an injury): the main-lift block is marked skipped for that session. Its sets count toward
   nothing (set counts, volume, AMRAP PRs — not even as a baseline), so the session can be finished without being asked
-  about unlogged sets. Skipping isn't a plan change.
+  about unlogged sets. Skipping isn't a plan change. A main lift that is all the day's Strength holds makes Strength
+  Not today when skipped (below): no Finish, and Bring back undoes it.
 - **Strength's subsections.** On Train (§6.7) Strength holds **Main lift**, **Accessories** and **Core**, each a label
   row with its state and count ("2/6", DONE, NOT TODAY). Accessories and Core each end in their own **+ Exercise**,
   adding into that subsection (Core's add sheet lists core exercises first, barbell last, and creates new ones as
@@ -1076,7 +1077,8 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
   save, with an Undo toast ("Metcon: not today · Undo") that sets only that field back, and only while it is still
   skipped; the muted line says the checklist item is still open ("CrossFit · open on Today", a past day's "… · left
   open"). They fold only when their day is opened, or by hand — never as the app comes back to the foreground. A
-  preview shows their heads only.
+  Metcon written in on the page holds celebrations while it stays open, as Today's open editor did: a benchmark PR it
+  earned shows once it is folded or the page is left. A preview shows their heads only.
 - **Strength** is §6.5's: Main lift, Accessories and Core, Finish strength. **Rehab** is §6.8's.
 - **Add to the day**, after the last section: one quiet chip for each section the day doesn't have, in the day's order —
   Metcon, Strength, Rehab (only while a block is in force), Zone 2 — replacing the old rest-day empty state. Metcon,

@@ -646,7 +646,13 @@ export function TrainScreen() {
         : undefined,
     );
     if (primaryBlock.id === amrap?.blockId) setAmrap(null);
-    if (focus) focusWhenReady(mainControl(skip ? "unskip" : "skip"));
+    // Skipped, the main lift alone of Strength makes Strength Not today: its row goes, and focus goes to Strength's Bring back.
+    if (focus)
+      focusWhenReady(() =>
+        skip
+          ? (mainControl("unskip")() ?? document.querySelector<HTMLElement>('[data-bring-back-section="strength"]'))
+          : mainControl("skip")(),
+      );
   };
 
   /**
@@ -1518,6 +1524,11 @@ export function TrainScreen() {
     if (removing) focusWhenReady(() => addChip("strength"));
   };
 
+  /**
+   * Reset to plan / Discard / Remove strength is offered on a saved session nothing of strength is logged in — held
+   * while a field is typed in: a note typed on an unsaved day saves it, and the button must not appear above the notes.
+   */
+  const resetShown = useHeldWhile(!!saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt, typing, date);
   const finishAndReset = (
     <div className="mt-10 flex flex-col items-center gap-4">
       <FinishPanel
@@ -1539,7 +1550,7 @@ export function TrainScreen() {
         }}
         onReopen={() => commit({ ...session, completedAt: null })}
       />
-      {saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt && (
+      {resetShown && (
         <button type="button" className="label min-h-11 px-3 text-mute" onClick={resetOrRemoveStrength}>
           {earlyDone ? "Discard session" : removesStrength ? "Remove strength" : "Reset to plan"}
         </button>
@@ -2397,8 +2408,19 @@ export function TrainScreen() {
                 onClick={() => {
                   setSkipped(actions, true);
                   setActions(null);
-                  // The options button that opened this sheet is gone with the row it was on.
-                  focusWhenReady(exControl(actions, "unskip"));
+                  // The options button that opened this sheet is gone with the row it was on: on to its Bring back —
+                  // or, the last of its part skipped (the part is Not today now), the part's.
+                  const part = actionsBlock.kind === "rehab" ? null : blockGroup(actionsBlock, structure);
+                  focusWhenReady(
+                    () =>
+                      exControl(actions, "unskip")() ??
+                      (part
+                        ? (document.querySelector<HTMLElement>(`[data-bring-back="${part}"]`) ??
+                          document.querySelector<HTMLElement>('[data-bring-back-section="strength"]'))
+                        : document.querySelector<HTMLElement>(
+                            `[data-rehab-section="${CSS.escape(actionsBlock.rehab ?? "")}"] [data-bring-back-section]`,
+                          )),
+                  );
                 }}
               >
                 <SkipForward size={16} className="shrink-0 text-mute" />
