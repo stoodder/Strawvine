@@ -16,6 +16,7 @@ weekly layout and targets are all user-editable data.
 - Zone 2 — 30 min, 5 days/week, on the bike or another machine (§3.5)
 - Steps — 15,000/day
 - Powerbuilding — 5 days/week (main compound lift → bodybuilding accessories → core couplet)
+- Knee rehab — a rehab block of its own: 6 weeks, Mon/Wed/Fri (§6.8)
 - Nutrition — the current focus; macros + calories logged daily as totals (meals tracked elsewhere)
 - Bodyweight — logged every morning
 
@@ -35,22 +36,34 @@ weekly layout and targets are all user-editable data.
 
 All fields are optional and can be edited at any time during the day (or later).
 
-| Area             | Fields                                                                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Morning check-in | body weight (lb), sleep score, HRV (ms), sleep duration, energy (1–5), soreness (1–5); optional resting HR (bpm) and VO2 max (mL/kg/min) (§3.3)                                                    |
-| Nutrition        | calories, protein, carbs, fat; optional micronutrients; "Also today": alcohol, nicotine, THC, caffeine (tracking only, §3.4)                                                                       |
-| Steps            | daily count                                                                                                                                                                                        |
-| Zone 2           | done + duration (default 30 min) + the machine (Bike, Row, Elliptical, Ski, or a name of the owner's own); optional machine kcal reading — a reading only, never part of intake or the TDEE (§3.5) |
-| Metcon           | done, optional notes, optional benchmark name (autocompleted from past ones) + score                                                                                                               |
-| Lifting          | the session (see §6)                                                                                                                                                                               |
-| Journal          | free-form text for the day                                                                                                                                                                         |
+| Area             | Fields                                                                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Morning check-in | body weight (lb), sleep score, HRV (ms), sleep duration, energy (1–5), soreness (1–5); optional resting HR (bpm) and VO2 max (mL/kg/min) (§3.3)                                                                            |
+| Nutrition        | calories, protein, carbs, fat; optional micronutrients; "Also today": alcohol, nicotine, THC, caffeine (tracking only, §3.4)                                                                                               |
+| Steps            | daily count                                                                                                                                                                                                                |
+| Zone 2           | done + duration (default 30 min) + the machine (Bike, Row, Elliptical, Ski, or a name of the owner's own); optional machine kcal reading — a reading only, never part of intake or the TDEE (§3.5). Logged on Train (§6.7) |
+| Metcon           | done, optional notes, optional benchmark name (autocompleted from past ones) + score. Logged on Train (§6.7)                                                                                                               |
+| Lifting          | the session (see §6): Strength, logged on Train                                                                                                                                                                            |
+| Rehab            | a rehab block's session (§6.8), logged on Train; outside the checklist and the streak                                                                                                                                      |
+| Journal          | free-form text for the day                                                                                                                                                                                                 |
 
 - The **steps target**, **Zone 2's minutes and days** and the **metcon days** are part of the training plan (§6.4),
   edited on Program › Targets & days: each day is measured by those of the plan in force on it, so a new
   cycle with other targets never changes how an earlier day reads.
 - The day log also stores `metconSkipped` and `zone2Skipped` (default false): a metcon or Zone 2 marked "Not today" on
-  purpose. They are for the new Train (behind its `trainDay` flag, not yet launched); nothing writes them yet. They
-  don't close the checklist item, so streaks are unchanged.
+  purpose, on Train (§6.7). They don't close the checklist item, so streaks are unchanged.
+- **Today: one place to edit each thing.** Metcon and Zone 2 are logged on Train only, in the day's sections (§6.7).
+  On Today's checklist their rows are links, as the Lift row is: the status dot and the day's summary ("Fran · 4:12",
+  "CrossFit"; "Rowing · 320 kcal", "Cycling"), the whole row leading to its section on Train — `/train#metcon`,
+  `/train#zone2`, `/train#strength`, and `/train/2026-11-02#…` on a past day. Train opens a folded section arrived at
+  this way, and its heading takes focus. Today has no Metcon or Zone 2 editor and no check of their own; the
+  checklist's items, order, done rules and ring are unchanged. The morning check-in, nutrition and steps keep their
+  editors on Today.
+- **The rehab row.** On a day a rehab block plans or holds rehab (as Train shows it, §6.7), a quiet row under the
+  checklist reads "Rehab · Knee rehab · Week 2 · 2/9 sets ›" — or Done, Not today, Not set up, "… · not done" on a past
+  day — and links to its section on Train (`#rehab`; a second block's `#rehab-2`). It has the dashed dot of the "Next"
+  row, never filled: it is no checklist item, counts toward neither closing the day nor the streak (§7), and says so
+  to a screen reader. A day without rehab reads exactly as before.
 - The day ends at **midnight local time**.
 - Raw entries are the source of truth; **all derived numbers are recomputed** from them, so editing
   any past day ripples forward correctly.
@@ -62,22 +75,24 @@ All fields are optional and can be edited at any time during the day (or later).
   - Signals (how many lines a signal takes depends on what it says), and the Fuel frame: whether there is a target at
     all, the target / TDEE / trend line, the calibration (their text decides their height, and "left" must be left of
     the target shown);
-  - in the checklist, only whether a row has its second summary line and the steps bar. Everything a row says is the
-    day as it is — done or not (to a screen reader too), its value, the text of the lines it has; a line that is there
-    stays, empty if need be.
+  - in the checklist, only whether a row has its second summary line and the steps bar, and under it whether a rehab
+    row is there. Everything a row says is the day as it is — done or not (to a screen reader too), its value, the
+    text of the lines it has; a line that is there stays, empty if need be.
+  - Train holds the same way (§6.7): whether the rail is there, which chips Add to the day offers, whether the notes
+    are there, whether a section or part shows as Not today.
 - What is held catches up when no field has focus any more (the keyboard goes down, or focus moves to something that
   isn't a field — then only after that tap has landed), on coming back to the app, and at once for another day. What is
   typed, the editors, what was eaten against the target, the ring and the dots are always live. Inside an editor, what
   comes and goes with a saved value sits under the fields (Nutrition's "Use N from macros" is the last thing in its
-  editor; a metcon's best-so-far and recent names are under its notes), and the range of a refused reading hangs under
+  editor; on Train, a metcon's best-so-far and recent names are under its notes), and the range of a refused reading hangs under
   its field without taking room. Nothing is saved later or differently for any of it: view state only.
 - **A number typed is not lost with its field.** A number field commits when it is left (or Enter). If the app is
   hidden first (backgrounded, closed), or the field goes away while it has focus (its editor closed, another day
   shown), what is typed is committed then, once — but only a readable number inside the field's range that differs
   from the saved one: never an emptied field, a number out of range, or one that leaving the field would round to a
   limit. A sheet's own numbers (the set editor) are saved by its buttons only: closing it abandons what was typed.
-- **A check sets what the finger meant.** A row's done check on Today's checklist decides its value when the finger
-  lands, from the day as it is live then, and writes it only if the day doesn't say so already: a value saved as its
+- **A check sets what the finger meant.** The done check of Train's Metcon and Zone 2 sections (§6.7) decides its
+  value when the finger lands, from the day as it is live then, and writes it only if the day doesn't say so already: a value saved as its
   field is left (which can tick the row by itself) is never undone by the check that follows. Unticking Zone 2 leaves
   its minutes; ticking it fills the plan's minutes only when none are entered.
 
@@ -188,15 +203,16 @@ tile.
 
 ### 3.5 Zone 2: machine and kcal
 
-- The Zone 2 editor takes the machine's calorie reading (`zone2Kcal`, whole kcal, 0–3000) beside the duration, captioned
+- The Zone 2 editor — the body of Train's Zone 2 section (§6.7), the one place Zone 2 is edited — takes the machine's
+  calorie reading (`zone2Kcal`, whole kcal, 0–3000) beside the duration, captioned
   "Machine reading · not added to intake". Optional; out of range it is refused like the recovery readings (§3.3), the
   range said under the field ("0–3000 kcal").
 - It is **a reading only**: it is not the day's calories and is excluded from intake, the TDEE estimate (§4), energy
   balance, calorie and macro targets, the fuel bars (§3.1), adherence, the check-in's intake average and every insight.
-  Nothing reads it but the Zone 2 row, the check-in's Zone 2 total and the machine's rules below (a reading is Zone 2
+  Nothing reads it but the Zone 2 row and section, the check-in's Zone 2 total and the machine's rules below (a reading is Zone 2
   logged).
-- It doesn't close anything: the Zone 2 item is still done by "done" (the dot, or entering a duration), never by the
-  reading alone.
+- It doesn't close anything: the Zone 2 item is still done by "done" (the section's check, or entering a duration),
+  never by the reading alone.
 - **The machine.** Zone 2 can be done on any machine. Under the duration and the reading the editor has one line,
   "Machine · Rowing ▾": a native select offering Bike · Row · Elliptical · Ski · the owner's own names · Other….
   The line is a 44 px target and truncates a long name; neither a name nor the options ever change its size. The
@@ -225,8 +241,9 @@ tile.
   are ranked by days used, then by most recent.
 - **A machine alone is not Zone 2.** It doesn't tick the Zone 2 item, close a day, keep a streak, earn an achievement
   or count in the check-in, and it isn't Zone 2 logged for the rules above.
-- **The Zone 2 row** on Today names the activity, with the reading once logged: "Rowing · 320 kcal". Only the name
-  truncates; the reading always shows.
+- **The Zone 2 row** on Today (a link to the section, §3) names the activity, with the reading once logged: "Rowing ·
+  320 kcal"; the section's meta line too ("Rowing · 35 min · 320 kcal"). Only the name truncates; the reading always
+  shows.
 - **The weekly check-in** (§4.6) adds the week's total reading under the Zone 2 count ("940 kcal"). Its shared text
   names the week's activities after the count, each once, most days first, then most recent, over the same days as
   the count's "done", then that total: "Zone 2 3/5 (Rowing, Cycling · 940 kcal on the machines)" — "on the machine"
@@ -339,6 +356,13 @@ logged, §3.5), and next week's recommended calories & macros (with "Held at you
 while the minimum is holding the target up, §4.4). The Zone 2 kcal total covers the same days as the count's
 "done": planned days with Zone 2 done; a reading on a day not done, or on an unplanned day, isn't in it.
 
+In a week a rehab block (§6.8) was in force on one of its days, the card also counts **rehab**: the sessions each
+block in force planned that week, and those done — done as its section reads it (every set not skipped logged); one
+done on another day of the block that week (moved) counts for a planned one, never past them (`rehabWeekCounts`,
+`src/shared/rehab.ts`). It shows as a Rehab tile beside the other counts, and the shared text adds "· Rehab 2/3" to
+their line. In a week no block was in force there is no rehab at all — the check-in, shared text included, reads
+exactly as it did before rehab existed. Rehab stays outside the checklist and the streak.
+
 The card opens with a one-line **verdict**: the week's trend change against the plan (`weeklyRate` / `weeklyVerdict`,
 `src/shared/insights.ts`). Said in words with an icon (a check, a dashed circle, a warning triangle), never by colour
 alone:
@@ -379,7 +403,7 @@ plan" however far past the held rate it went, and only the safety limit makes it
   `FLAT_MAX_LB`, `FASTER_THAN_PLAN_SHARE`), not training rules.
 
 Under the verdict the tiles are grouped: Body (TDEE, trend weight), Fuel (intake, protein), Activity (steps; lifts /
-metcon / Zone 2 counts), Recovery (sleep · HRV, resting HR, VO2 max).
+metcon / Zone 2 counts, and Rehab in a week with rehab), Recovery (sleep · HRV, resting HR, VO2 max).
 
 ### 4.7 Progress views
 
@@ -454,7 +478,8 @@ targets as read-only progress; targets are edited on Goals).
   best, so one oddly scored day (a load logged for Fran) never blocks later PRs. A parseable score that beats every
   comparable earlier best is a **benchmark PR** ("Fran PR · 3:45 · previous 4:02", previous = the best it beat, of its
   own kind when there is one); a result with nothing comparable before it only sets the baseline. The metcon editor
-  shows the previous best.
+  (Train's Metcon section, §6.7) shows the previous best; a score that beats it says "New best" once — under the notes
+  while the section is open, in its folded summary otherwise — in gold only for a metcon done.
 
 ## 6. Lifting
 
@@ -508,6 +533,8 @@ optional note.
 | Wed | Legs           | Back squat                                             |
 | Thu | Push           | Strict press                                           |
 | Fri | Carries & pull | — (sandbag cleans/carries, farmer's carries, pull-ups) |
+
+Rehab blocks are no part of a plan: they run on their own timeline (§6.8).
 
 #### Plans over time
 
@@ -573,7 +600,8 @@ accessory increment, rest timers — are one global set, not part of a plan.
 
 - Exercises and their sets can be grouped into **supersets** (covers core couplets and any pairing).
   - A superset's exercises are done in order (A1, A2, …): "Log next round" logs the next open set of each, in that
-    order, then the accessory rest starts. Letters follow the page (the first superset is A).
+    order, then the accessory rest starts ("Log next round", a quiet mono action under the members, as "+ set" is).
+    Letters follow the page — Accessories, then Core, then Rehab (the first superset is A).
   - **Superset sheet** (from the "Superset A" header, or the exercise options' "Manage Superset A" / "Superset with
     another exercise"): the members in order, each with Move up / Move down and a visible **Remove** (from the
     superset), then **Add from this workout** (another accessory of the session moves in at the end, with all its sets,
@@ -589,9 +617,13 @@ accessory increment, rest timers — are one global set, not part of a plan.
     be undone: from the exercise's options with the toast's Undo; in the superset sheet with the sheet's own Undo (its
     toast follows once the sheet closes). Undo puts it back at its old position (A1 again), wherever it is by then; if
     it no longer can (the superset filled up or is gone, or the exercise was removed), the toast says so. Removing an
-    exercise from the workout is separate ("Remove — also from future Mondays" on a Monday).
-  - **Reorder** (the Accessories header) moves the accessory blocks — a superset as one — up or down. The main lift
-    always comes first, holds the main lift alone and never joins a superset.
+    exercise from the workout is separate ("Remove — also from future Mondays" on a Monday); its Undo puts the
+    exercise — or its block — back where it was, on the session as it is when tapped.
+  - **Reorder** (at Accessories' foot, "Workout order") lists the blocks under ACCESSORIES and CORE and moves them — a
+    superset as one — up or down; moving the last accessory down crosses to the top of Core, Core's first up to the end
+    of Accessories, each move announced ("Rows moved to Core, position 1", "· now Superset B" when a letter changes).
+    A rehab section has its own ("Rehab order"), within that block. The main lift always comes first, holds the main
+    lift alone and never joins a superset.
   - Moves are buttons (keyboard and screen-reader friendly; each move is announced with the new position), not drag:
     a swipe down closes the sheet (from its handle or title, or from content scrolled to its top; content otherwise
     scrolls by touch both ways) and no gesture is hidden in a set (see set rows, below). Limits as the server's: 6 exercises per superset (nothing
@@ -620,19 +652,18 @@ accessory increment, rest timers — are one global set, not part of a plan.
     at the right logs or unlogs it. Main-lift rows carry the big numerals, accessory rows are the same row, compact.
     Mid-session, open rows are bright and logged ones recede behind their check, showing what was logged; on a
     finished session or a day that isn't today the logged rows are the page's content and read a step brighter. "+ Set"
-    ends each exercise's rows (that row is also the gap to the next exercise). A read-only preview shows the same rows
-    without controls.
+    ends each exercise's rows (that row is also the gap to the next exercise). A read-only preview shows the plan, one
+    line per exercise (§6.7).
   - The check logs a set at its targets in one tap — except an open AMRAP, which opens its rep counter, and a set of a
     weighted accessory with no load yet (none entered or targeted), which opens the set editor instead (the sheet says
     so: "No load yet — set it to log this set"), so a weighted set is never logged without a load by accident.
   - A check leaves no toast — the same check undoes it — and unlogging the set that started the current rest stops
     that rest. Undo toasts are for edits with no other undo: an editor save that changed a value, deleting a set,
     logging the remaining sets / a round, skip, remove, superset edits.
-  - **Finish** is at the end of the page. Once every set is logged it is also offered from the bottom dock ("Finish ·
-    7/7 sets", in the accent, nearest the nav) while the page's own button is off screen — never both at once (but for
-    the moment after a block is folded or opened by hand, see "Done exercises fold"). With
-    sets still open the dock is left to the workout (the rest pill, an Undo) and the page's button asks the
-    unlogged-sets question first; then the recap.
+  - **Finish strength** is at the end of Strength. Once every set is logged it is also offered from the bottom dock
+    ("Finish strength · 7/7 sets", in the accent, nearest the nav) while the page's own button is off screen — never
+    both at once (but for the moment after a block is folded or opened by hand, see "Done exercises fold"). With sets
+    still open the dock is left to the workout (the rest pill, an Undo) and the page's button asks first (below).
   - **Done exercises fold.** A block — the main lift, an exercise, or a superset as a whole — is _done_ when every
     one of its sets is logged, by the counts Finish goes by (`blockComplete`: what is skipped today counts for
     nothing, so a superset with a skipped member is done when the others are; a block with nothing logged, or
@@ -648,7 +679,7 @@ accessory increment, rest timers — are one global set, not part of a plan.
       unlogged open); when the app **comes back to the foreground** (the phone unlocked between sets), unless a sheet
       is open; and **by hand** — a tap on the folded row opens the block with everything it had (its rows, "+ set", the
       options, the superset's sheet), a tap on the open block's header toggle folds it. A preview shows the plan and
-      never folds. An exercise skipped today is not done: it stays its own row with Unskip.
+      never folds. An exercise skipped today is not done: it stays its own row, "Not today · Bring back".
     - Back in the foreground the page is **held in place**: the first block at or below the top of the screen that
       isn't done — the one being worked on — is where it was (done blocks, folded or open, don't count; past the last
       block, what follows the exercises does). The page scrolls up by what folded away above it, in the same step;
@@ -679,10 +710,11 @@ accessory increment, rest timers — are one global set, not part of a plan.
       keeps it); a reload — and another device — starts from "done blocks folded".
   - Train's header always links to Program: the week in words ("Week 1 of 5"; on screens under 360 px "Week 1",
     "Deload", "Cycle 2 · Week 1"), or before the first cycle when it starts ("Starts Mon Nov 2"). Before the first
-    cycle a lifting day says "Your program starts Monday, Nov 2" in place of its main lift; once the cycle runs, a
-    lift without a max asks for it.
+    cycle (and in a pause, §6.4) a day holds no Strength unless a session was saved on it, and one that was says "Your
+    program starts Monday, Nov 2" in place of its main lift; once the cycle runs, a lift without a max asks for it.
   - **Exercise options** (⋯) list actions by how often they're used: log as planned, the sets (edit, delete), the
-    superset's actions, skip today, edit exercise, remove.
+    superset's actions, move to Core / Accessories, skip today, edit exercise, remove ("Remove from this session" in
+    rehab).
   - Volume counts weight × reps of rep-measured sets only; time and distance never count. A set's load is the one it
     was logged with (never a target it still holds), so a set logged without a load adds 0.
 - **Edit exercise:** every exercise can be edited — from its row in Program → Exercise library, or from its options in a
@@ -735,6 +767,46 @@ accessory increment, rest timers — are one global set, not part of a plan.
 - **Skip the main lift** (e.g. an injury): the main-lift block is marked skipped for that session. Its sets count toward
   nothing (set counts, volume, AMRAP PRs — not even as a baseline), so the session can be finished without being asked
   about unlogged sets. Skipping isn't a plan change.
+- **Strength's subsections.** On Train (§6.7) Strength holds **Main lift**, **Accessories** and **Core**, each a label
+  row with its state and count ("2/6", DONE, NOT TODAY). Accessories and Core each end in their own **+ Exercise**,
+  adding into that subsection (Core's add sheet lists core exercises first, barbell last, and creates new ones as
+  core); **Reorder** sits at Accessories' foot. Core with nothing in it says "Move core work here from ⋯ or Reorder".
+  - **Move to Core / Move to Accessories** (an exercise's options, the superset sheet) moves the block — a superset as a
+    whole (`moveToSection`), with an Undo that puts back its place and its stored `section` on the session as it is
+    then. A superset never spans subsections: an exercise may join a superset of either, and then belongs to that
+    superset's subsection.
+  - Superset letters, moves and the rest pill's "next set" follow page order: main lift, Accessories, Core, Rehab.
+  - **Pre-fill carries each block's subsection.** From a session saved before subsections existed (no block has a
+    `section`), a block made only of core-category exercises lands in Core, with no migration. Core carries forward
+    like accessories.
+  - **A record** — a day that isn't today, or a finished Strength from the day's next fold moment on (the day opened,
+    the app back in the foreground) — offers no + Exercise or Reorder and hides an empty subsection. Finishing on the
+    page doesn't take them away under the thumb: they go at that moment, as done blocks fold. Reopen brings them back
+    at once.
+- **Not today** is stored as the existing skip flags: every exercise of the part `skipped: true` (Strength whole: the
+  main block's `skipped` and every accessory and core exercise's). It is offered as **Skip** on today on Strength, on
+  Accessories and on Core while nothing in that part is logged (Strength only while unfinished). A part skipped shows
+  one muted line naming what it held and **Bring back**; Strength skipped shows no body and no Finish. Its toast
+  ("Core: not today · Undo") and a Bring back while the toast is up restore exactly the earlier flags of that part on
+  the live session; after the toast, Bring back clears every flag in the part. On the day a skipped exercise or main
+  lift reads "Not today · Bring back". Whether a part shows as Not today holds while a field is typed in (§6.7).
+- **Finish strength**: the button and the dock's pill say what they finish ("Finish strength · 10/10 sets"). Finish
+  needs a logged strength set — rehab sets never count — unless the main lift was skipped and something else of
+  Strength isn't. Once a set is logged the line under it counts what is left ("8 sets to go"; the line is always
+  there, so logging never changes the height). With sets left Finish asks first, by part: "11 sets left: Main lift 1,
+  Accessories 4, Core 6." with **Finish, skip the rest** / **Keep going** (stacked: neither wraps at 320 px).
+  Finish, skip the rest marks every strength exercise with nothing logged Not today (the main lift through its block;
+  partly logged ones stay) and finishes, with an Undo toast ("Strength finished · the rest not today") that restores
+  the flags and clears `completedAt` if it is still the one it set. Plain Finish when marking would skip nothing; with
+  nothing logged there is no marking finish (the question says "Nothing is logged yet — not lifting today? Skip
+  Strength instead."). Finished, Strength is its head's lit check, the moved volume and any AMRAP beaten or new max in
+  gold in its meta ("9,030 lb moved · AMRAP +2 reps"), and one quiet row, "✓ Strength complete · Reopen", in the room
+  the Finish button and its line took — so nothing below moves. The meta drops the plan's label when it is the page's
+  title, and says "N sets" until something is moved.
+- **Reset to plan, Discard session, Remove strength** (an extra session's) act on strength only: the day's notes and
+  rehab stay (a document left with none of them is deleted). Their toast ("Reset to plan", "Session discarded",
+  "Strength removed") offers an Undo that puts back only strength — its blocks, label and plan fields — on the
+  session as it is when tapped, and declines once strength was logged since.
 - **Swap the main lift** (equipment, timing, a holiday week): one session's main lift can be another lift while the
   day stays the day. From the main lift's header (**swap**, a word at every width, beside "skip" / "skip rest"; under
   400 px these controls drop their icons, and the lift's name gives way — truncated with an ellipsis, its full name
@@ -753,7 +825,7 @@ accessory increment, rest timers — are one global set, not part of a plan.
     that max (one flow, with the swap's Undo — the max stays: it is a max like any). Closing the max sheet without
     one goes back to the swap sheet, nothing changed;
   - at the foot, **"Another exercise"** ("Skip Deadlift and add one, with your own loads") is for a lift that tracks
-    no max (a dumbbell or machine press): the main lift is skipped for today (the usual skip, Unskip to undo) and
+    no max (a dumbbell or machine press): the main lift is skipped for today (the usual skip, Bring back to undo) and
     "Add exercise" opens, so the lift is done as an exercise of its own with hand-entered loads. Nothing new is
     stored.
   Picking a lift with a max swaps at once (`swapMainLift`, `src/shared/swap.ts`):
@@ -772,7 +844,7 @@ accessory increment, rest timers — are one global set, not part of a plan.
     `planSig` — while the main block is still the swapped one with nothing logged ("Can't undo: a set of Back squat is
     logged" otherwise). A swap that was the only change to an unsaved day leaves the plan's live draft again;
   - **"Back to the planned lift"** calculates the day's planned lift as the plan has it now, and the session follows
-    the plan again (its plan signature too). "Reset to plan" still drops the whole session.
+    the plan again (its plan signature too). "Reset to plan" rebuilds the whole of strength from the plan.
   - **Stored as nothing new.** A swap is read from the session itself: its main block holds another lift than the one
     its plan signature (`planSig`, written when the session was built from the plan) names — `mainLiftSwap` in
     `src/shared/session.ts`. No field marks it, because the data that tells is data every build already keeps and
@@ -829,7 +901,7 @@ accessory increment, rest timers — are one global set, not part of a plan.
     check-in, achievements and cycle completions count the session as Friday's; PRs, maxes and insights go by
     exercise, so its sets are that lift's; pre-fill of the next Friday carries Friday's accessories, never the added
     lift (one session's only).
-- **Do this session today:** any upcoming day's plan (e.g. tomorrow's, for travel or a rest-day Sunday) can be done
+- **Do this strength session today:** any upcoming day's plan (e.g. tomorrow's, for travel or a rest-day Sunday) can be done
   today: its main lift for that program day and week plus the accessories carried into it, under its own label, saved
   under today's date with `plannedFor` = the source day. Pre-fill, the plan-changed check and recalculation follow the
   source day (a Monday plan done on a Sunday is a Monday session for next Monday's pre-fill), and that day no longer
@@ -864,14 +936,16 @@ accessory increment, rest timers — are one global set, not part of a plan.
   - The 30-block limit includes rehab blocks. The server refuses an unknown kind or section with a 400.
   - The session's optional `rehabCleared` lists rehab blocks (ids, at most 100) it holds nothing of on purpose: every
     exercise of one was removed from it. No live draft is shown for them (§6.8: set up, empty); an id goes once the
-    session holds a block of it again, and the field when it is empty. Reset to plan and "Do this session today" keep
+    session holds a block of it again, and the field when it is empty. Reset to plan and "Do this strength session today" keep
     it. Absent = none (every session saved before it existed). A build that doesn't know it may drop it: the draft
     comes back, nothing logged is lost.
-  - Core and rehab come with the new Train (§3). Without it Core reads as plain accessories (stored order, superset
-    letters, moves), and pre-fill neither files blocks under Core nor writes `section`.
-  - Train's and Today's lift counts, Finish, Reset to plan and "Do this session today" are strength-only (main lift,
+  - Every Train reads Strength in its subsections and asks pre-fill for them (`{ core: true }`). The domain's default
+    without it — Core read as plain accessories (stored order, superset letters, moves), pre-fill neither filing blocks
+    under Core nor writing `section` — is what a build from before Core computes; it stays for the merge and the golden
+    tests (§8).
+  - Train's and Today's lift counts, Finish, Reset to plan and "Do this strength session today" are strength-only (main lift,
     Accessories, Core: `strengthCounts`, `isStrengthStarted`); rehab blocks are kept through Reset to plan, "Back to
-    today's plan" and "Do this session today". A document of notes only (no block, not finished, not moved, not an
+    today's plan" and "Do this strength session today". A document of notes only (no block, not finished, not moved, not an
     extra session) holds no Strength.
 
 ### 6.6 Program screen
@@ -920,6 +994,7 @@ Settings, through the same save path:
   harmless another way: it leaves an Undo toast, and while the screen stays open switching it back on restores its
   name, main lift and AMRAP setting.
 - **Targets & days** (§3, §6.4) — the steps target, Zone 2's default minutes, and the metcon and Zone 2 days.
+- **Rehab** (§6.8) — the rehab blocks: the one in force, one scheduled after it, the earlier ones, a new one.
 - **Cycle weeks** (§6.2; at least 1, at most 16; removing a week leaves an Undo), **Rules** (working weight %,
   rounding, AMRAP last set, auto progression and lb per extra rep, deload accessory load, accessory increment, rest
   timers), **Rep-max table** (§6.2) and the **Exercise library** (§6.5).
@@ -932,9 +1007,11 @@ Settings, through the same save path:
   before it starts: no plan-changed flag on this week's sessions, no change to this week's checklist. The Rules then
   say "Same for every cycle." (they, the rep-max table and the library are not part of a plan).
 
-Settings keeps the preferences (nutrition, display, sync, data) and a **Training** section of two rows linking to
-Program (the targets and training days are part of the plan): **Steps, Zone 2 & metcon** (to `/program#targets`) and
-**Training program** (to `/program`). Old links to the sections that moved (`/settings#program`,
+The jump list under Program's title names every section: Now, Layout, Targets, Rehab, Weeks, Rules, Rep-max, Library.
+
+Settings keeps the preferences (nutrition, display, sync, data) and a **Training** section of three rows linking to
+Program (the targets and training days are part of the plan): **Steps, Zone 2 & metcon** (to `/program#targets`),
+**Rehab** (to `/program#rehab`) and **Training program** (to `/program`). Old links to the sections that moved (`/settings#program`,
 `/settings#training`, `/settings#targets`, `/settings#schedule`) redirect to Program (`#training` → `#rules`, `#targets`
 and `#schedule` → `#targets`).
 
@@ -945,26 +1022,166 @@ back only its own fields; focus then returns to the control that was undone.
 Program, Settings, Goals and Progress share one header (`ScreenHeader`): an eyebrow row (with the back control where
 there is one), the title in the same size and at the same height as Today's and Train's, an optional tagline.
 
+### 6.7 The training day
+
+Train shows a day as its **sections**, in a fixed order: **Metcon → Strength → Rehab** (one per rehab block, by
+start) **→ Zone 2**. They are derived on every read (`daySections`, `src/shared/sections.ts`) from the plan in force
+(§6.4), the rehab blocks (§6.8), the day log and the day's session; nothing of it is stored but the existing skip
+flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only through `sections.ts`.
+
+- **Which sections a day has.** One the plan has on the day (Metcon's and Zone 2's days, a lifting day, a rehab block
+  planned that day), one the day holds (data wins: a metcon's notes or score, a Zone 2 duration or reading, a saved
+  session holding strength, a rehab block of the session that is in force or has a logged set), or one added for the
+  day (below). A machine alone doesn't hold Zone 2 (§3.5). A session holding only rehab — or only notes — holds no
+  Strength (`holdsStrength`); before the first cycle, and in a pause (§6.4), a day's draft holds no strength. A day's
+  own session holding strength beats a plan done early ("Log a session anyway"). An unplanned Metcon or Zone 2 the
+  page has shown because of what was in it stays for the life of the page (view state), even if that is cleared;
+  its own Remove takes it out.
+- **Statuses**: To do, In progress (something logged or entered that isn't done — even with a Not today flag: data
+  wins), Done, Not today, Not done (a past day), Planned (a preview), Not set up (rehab with no exercises yet: never
+  "Not done", and left out of day complete). Metcon and Zone 2 are done when checked. Strength is done only when
+  finished (`completedAt`: the one meaning it has is "strength finished"), or when its plan was finished on another day
+  ("Done Sunday"). Rehab is done when every set of it not skipped is logged.
+- **The day is complete** when every section is Done or Not today and at least one is Done (rehab not set up is
+  left out). Derived, never stored; no part of the checklist, a streak or an achievement (§7). On today it is
+  announced politely, one sweep of light runs along the rail and the title glows; with reduced motion there is no
+  sweep. No modal, and nothing moves.
+- **The page, top to bottom**: the date bar (‹ date ›, the program link; it is also the way back to today — no
+  "← Today" chip); the title (the plan's label when Strength is planned on the day, else the weekday — an extra session
+  too); the **day line**; the chips (the swap suggestion, "Planned for …" / Revert, "Plan done … · view", "Do this
+  strength session today", the recalculation); the **rail**; the numbered sections; **Add to the day**; the notes.
+- **The day line** is one line of fixed height, cut short, never wrapped. It says where the day is, never how far (the
+  rail counts): today the section it is at ("Strength in progress", "Next: Metcon"), else what was Not today ("Rehab not
+  today"); a past day what wasn't done ("Not done: Metcon, Zone 2"), or "Nothing logged"; DAY COMPLETE (lime) and
+  "· Rehab not today"; "Rest day · nothing planned"; "Rest day · Zone 2 added" when only added sections are there;
+  PREVIEW · "4 sections planned"; "Rehab · not set up yet" when that is all.
+- **The rail** (two or more sections): one node per section, each a link to it (`#metcon`, `#strength`, `#rehab`,
+  `#rehab-2`, `#zone2`) that scrolls it in and focuses its heading; a folded Metcon or Zone 2 opens as it is tapped
+  (view state). Arriving at `/train#zone2` (Today's rows link there, §3) does the same. Node states: a lit check
+  (done), a ring filling with the sets (in progress, "5/16"), an open ring (to do), hatched (Not today), a dash (Not
+  done), a dashed ring (Planned); under each, the name and a short status — "Done Sun" for a plan done early, a done
+  Zone 2's minutes, a preview's "14 sets" / "30 min", rehab's "Not set up". The words are the link's content ("Strength,
+  in progress, 5 of 16 sets"; with two rehab blocks the block's name). The line between two nodes is lit when the first
+  is settled and the second has begun. Reduced motion: fills and sweeps change at once.
+- **Section heads**: a mono index ("01"; lime on the current section — the first in progress, else the first to do;
+  numbering follows what is shown; a day of one section has no index and no glow), the name, one truncated meta line,
+  and at the right the state — a count only where there is no progress hairline, a lit check when done, NOT TODAY /
+  NOT DONE — then **Skip** (a quiet mono action, "0/9 · Skip") on today while nothing of it is logged. Once skipped the
+  section shows one muted line (what it held) and **Bring back**. A past day has no Skip anywhere; a folded section
+  and the one after it sit closer (2.25rem).
+- **Metcon and Zone 2** sections are their editors (§3.5, §5), the one place they are edited: the check sits in the
+  head's check column — decided as the finger lands, on the live day (§3) — and Zone 2's ticks with the plan's minutes
+  when none are entered. The meta goes from the plan to the summary ("Fran · 4:12 · New best", "Rowing · 35 min ·
+  320 kcal"; only the machine name truncates). Not today writes `metconSkipped` / `zone2Skipped` through the day's
+  save, with an Undo toast ("Metcon: not today · Undo") that sets only that field back, and only while it is still
+  skipped; the muted line says the checklist item is still open ("CrossFit · open on Today", a past day's "… · left
+  open"). They fold only when their day is opened, or by hand — never as the app comes back to the foreground. A
+  preview shows their heads only.
+- **Strength** is §6.5's: Main lift, Accessories and Core, Finish strength. **Rehab** is §6.8's.
+- **Add to the day**, after the last section: one quiet chip for each section the day doesn't have, in the day's order —
+  Metcon, Strength, Rehab (only while a block is in force), Zone 2 — replacing the old rest-day empty state. Metcon,
+  Zone 2 and Rehab are added as **view state** (per device, for the life of the page) until something is logged in
+  them: "Added for today" ("Added" on a past day) with **Remove**, which puts focus back on its chip; an added Rehab
+  shows the block's live draft. Strength saves the extra session ("Extra session"), and its reset reads "Remove
+  strength". Focus goes to the new section's heading. The chips' accessible description says "Logged like a planned
+  section. It doesn't change the plan or the streak." (nothing is printed under them).
+- **A past day** reads Not done / Not set up, offers no Skip; its Metcon and Zone 2 can still be ticked.
+- **A preview** (a future day): Planned heads, no checks, nothing saved, no Add to the day, no notes. Strength and
+  Rehab are drawn as the plan, one line per exercise ("Sandbag clean / 5 × 5 · 150 lb"; the main lift "170 × 6 · … ·
+  140 × 12 AMRAP"; superset tags A1/A2) with the carry-over note; a rehab section's meta says where it starts from
+  ("Knee rehab · Week 2 · from Wed's session").
+- **A plan done early** (no session of the day's own holding strength): Strength is Done, "Push · Done Sunday", with
+  "View Sunday" and "Log a session anyway" (a session of the day's own, titled by the weekday; its rehab stays).
+- **Notes** come at the end whenever the day has a section or holds notes.
+- **Folding**: blocks of Strength and Rehab as in §6.5; Metcon and Zone 2 as above. One `data-fold-end` after the last
+  section, so what follows moves as one. Finish strength, Reset and the dock's Finish stay in Strength.
+- **Typing stays put** (§3) on Train too: while a field has focus, whether the rail is there, which chips Add to the
+  day offers, whether the notes are there and whether a section or part shows as Not today (a skip or Bring back saved
+  elsewhere) wait — this device's own taps show at once; the day line never changes height.
+
 ### 6.8 Rehab blocks
 
 A rehab block is a protocol on its own timeline ("Knee rehab · 6 weeks · Mon/Wed/Fri"), independent of the strength
-plans (§6.4): a pause, a new cycle or a moved start never moves it. What it does — its part of a training day, its
-draft, its place on Program — is coming with the new Train (§3); until then nothing shows or writes one, and only its
-storage is settled:
+plans (§6.4): a pause, a new cycle or a moved start never moves it.
 
 - **Stored** in the settings document as `settings.rehab.programs` (at most 100, ordered by start). Each has an `id`, a
   `name`, a `start` (any weekday), `weeks` (1–52), `days` (seven flags, index 0 = Sun, as the plans' schedules),
   `carry` (`last` | `weekday`: which earlier session a day's rehab starts from) and an optional `end` (its last day,
   inclusive: ended early). Absent = no rehab blocks: settings stored before it existed validate as they are.
-- A block is **in force** on d when start ≤ d ≤ min(start + 7·weeks − 1, end), and planned on d when it is in force and
-  `days` has d's weekday. A session's rehab blocks name the rehab block they were logged for (`rehab`, §6.5).
+- A block is **in force** on d when start ≤ d ≤ min(start + 7·weeks − 1, end), and **planned** on d when it is in force
+  and `days` has d's weekday; its week on d is ⌊(d − start)/7⌋ + 1. A session's rehab blocks name the rehab block they
+  were logged for (`rehab`, §6.5).
 - Read and edit them only through `src/shared/rehab.ts`, never the fields.
+
+**The timeline.** Blocks don't overlap: a block that would is refused, saying why ("Knee rehab runs until Dec 13: end
+it or start this one after.", "Hip rehab starts Nov 30."). Edits that would leave a logged session outside the block
+are refused too.
+
+- **+ A week** moves the last day a week later (an early end stays early, a week later), and says what it will do
+  first; refused against the next block ("Can't add a week: Hip rehab starts Nov 30.") or past 52 weeks.
+- **End today**: the last day is today when rehab of it is logged today, else yesterday — so with nothing done its
+  section leaves Train at once — and today's unlogged rehab blocks of it go from today's session. On its first day it
+  is removed when nothing is logged under it, else ended the day before its start (in force on no day, so the sessions
+  still name a block the settings hold); a block with nothing logged at all is removed.
+- **Cancel** (only while nothing is logged under it) removes the block, and today's unlogged rehab blocks of it.
+- End today and Cancel work on the block as the settings hold it when tapped; their Undo puts back the block and, on
+  today's session as it is then, only the rehab blocks they took.
+- **A new block** starts on the first day on or after today no block holds (the day after the one in force ends;
+  after End today, the free days before the next block), moved on to the first of its weekdays; when rehab is logged
+  today the hint adds "or tomorrow, if you end it today".
+
+**What a day's rehab starts from (the draft).** A day a block is planned on, whose session holds none of that block's
+rehab (and hasn't cleared it, below), shows a **live draft** carried from an earlier session of the block
+(`rehabTemplate`, `withRehabDraft`): with carry **last** (the default), the latest session with a logged set of it,
+else the latest; with **weekday**, the same weekday first, then as last. It carries as accessories do — reps as
+targets, loads as logged, an exercise skipped last time from its last real performance, targets reset on a measure
+change — with no deload scaling and no progression hint (rehab progresses by its protocol). A first session starts
+empty. The draft follows the sessions it comes from until an edit of its own saves it: other edits of the day (a
+strength set, the notes) never save it. Undo of a draft's first edit returns it to a live draft. Removing the last
+exercise of a block's rehab leaves it set up, empty: the session lists the block in `rehabCleared` (§6.5) and no draft
+is shown for it, until "+ Exercise" or the Undo. An exercise added by hand pre-fills from its last rehab performance,
+else its last accessory one, else 3 × the default.
+
+**Outside the strength cycle.** Rehab never completes a session (`completedAt` means "strength finished"), never closes
+the lift item, a streak day or a cycle, and has no AMRAP or PR. Rehab blocks are never copied into strength pre-fill, a
+rehab-only session is never a strength template, and rehab performances feed neither added exercises nor hints of
+strength. Lifetime volume sums every block, rehab included. The weekly check-in counts rehab sessions (§4.6); Today
+shows a quiet row (§3).
+
+**Rehab on Train** (§6.7): one numbered section per block in force or planned on the day — "Rehab", its meta "Knee
+rehab · Week 2 of 6" (the name links to Program › Rehab) — with the count and hairline once something is logged, and
+Skip (Not today, its toast "Rehab: not today · Undo") while nothing is. Its blocks work as accessories (§6.5): set rows,
+supersets with "Log next round" starting the accessory rest, folds, "+ set"; no load hints and no load prompt. Its own
+"+ Exercise" adds into it, and its Reorder ("Rehab order") moves only that block's blocks. Its remove reads "Remove
+from this session". With no exercises it is **not set up**: a line saying so, "+ Exercise", and "Start from <earlier
+block>'s last session" when an earlier block has a logged session. After Finish strength the rest pill still names the
+next rehab set. A past day's added rehab says "Added".
+
+**Program › Rehab** (§6.6), between Targets & days and Cycle weeks (in the jump list too):
+
+- The block in force: its name (editable), where it is ("Week 2 of 6 · Oct 19 – Nov 29", "4 of 18 sessions logged"), a
+  week rail, its **days**, its **length** (− / + and the day it ends; − at the current week says "Ends this week at the
+  earliest — End today stops it now."), its **start**, and what each session starts from (**the last session** —
+  "Wednesday starts from Monday's session." — or **the same weekday**); **+ A week** with what it would do, **End
+  today**, and **Cancel it** while nothing is logged under it.
+- A block scheduled after it shows as one row ("Hip rehab · from Mon Nov 30 · 4 wks · Tue/Thu ›") that opens into the
+  same card on a tap (view state).
+- **Earlier rehab blocks**, read-only: name, dates, sessions logged.
+- **New rehab block** (with none at all: an empty state, "Set up a rehab block", that starts a knee protocol — Mon /
+  Wed / Fri, six weeks, from today): its form saves nothing until **Start it**.
+- Every change leaves an Undo (`components/settings/undo.ts`) that works on the settings as they are when it is tapped,
+  puts back only that block's own field, and declines — saying why — when that field changed again since; consecutive
+  changes of one field fold into one toast. Settings › Training links here ("Rehab").
 
 ## 7. Gamification & feedback
 
 - **Close the day**: today's checklist (morning check-in — done by the weigh-in alone — nutrition, steps target,
-  zone 2, metcon, lift as scheduled or moved — see "Do this session today"; a session whose main lift was swapped, or
-  had one added (Friday's), closes its day's lift like any other) — closing every item extends the streak.
+  zone 2, metcon, lift as scheduled or moved — see "Do this strength session today"; a session whose main lift was swapped, or
+  had one added (Friday's), closes its day's lift like any other) — closing every item extends the streak. The
+  checklist is unchanged by the training day (§6.7): its Metcon and Zone 2 rows are links into Train (§3), and a
+  Metcon or Zone 2 marked Not today stays open, so it doesn't close the day. Rehab is outside it: a rehab-only session
+  neither plans nor completes the lift item, the rehab row under the checklist is no item, and rehab never keeps or
+  breaks a streak. The training day being complete (§6.7) is no celebration and closes nothing.
   Every day's checklist is the one of the plan in force on that day (§6.4): its steps target, metcon and Zone 2 days,
   lifting days. A new cycle with other targets or days never changes whether an earlier day closed.
 - Today's header places the day in the program in words (`cycleLabel`, `src/shared/program.ts`): "Week 2 of 5",
@@ -1088,7 +1305,7 @@ storage is settled:
     elsewhere is still one exercise; the same lift twice on purpose stays twice, and so does a lift in strength and in
     rehab;
   - a rehab block never pairs with a strength block, even holding the same exercises. Core or Accessories is not part
-    of the pairing — an older build pre-fills the core couplet without `section`, the new Train with it, and the two
+    of the pairing — an older build pre-fills the core couplet without `section`, Train with it, and the two
     copies of the day pair up — and `section` merges as a field of the block;
   - order (a superset's members, the workout's blocks) follows the device that reordered: this device's order when it
     changed it, else the server's — so a reorder on one device and logging on the other both survive. Something only one
@@ -1196,8 +1413,4 @@ storage is settled:
   stops working — drops its known-device mark (it's treated like any unknown device at sign-in) and wipes everything the
   app stored on it, after sending what it can (it keeps going while changes get through, shows how many remain, and
   reports how many unsynced changes were discarded).
-- **Settings › Previews**, at the foot of Settings: per-device toggles for features built but not launched (the new
-  Train, rehab), each "Only on this device · still being built", kept in the device's storage and never synced. A
-  link with `?flags=name` turns one on and `?flags=-name` off (merged into what the device has); a toast says what
-  changed. The row and the flags are removed at launch.
 - Pure, unit-tested domain modules for all calculations.

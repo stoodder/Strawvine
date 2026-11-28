@@ -36,7 +36,18 @@
   starts through `program.ts` (`movePlanStart`, …), never by writing `start` / `end` / `cycleStartDate` by hand: an
   earlier plan's `end` is what keeps a delayed plan's gap a pause instead of a phantom cycle.
 - Train: which finished exercises show folded is view state (`components/train/folds.ts`), never saved; nothing folds or
-  moves while the page is in use, and no tap is ever intercepted.
+  moves while the page is in use, and no tap is ever intercepted. What finishing strength takes off the page waits for
+  the same fold moment (`strength:finished`).
+- The training day (SPEC §6.7–6.8): read day sections (their presence, status, day complete) only through
+  `src/shared/sections.ts` and rehab blocks only through `src/shared/rehab.ts`, never `settings.rehab`. `completedAt`
+  means "strength finished" — rehab never completes a session. Rehab is outside the checklist and the streak (and so
+  is "day complete"). Skips are the existing per-exercise `skipped` flags plus the day's `metconSkipped` /
+  `zone2Skipped`; nothing else is stored for a section. A day's rehab is a live draft, never saved until an edit of
+  its own (other edits of the day leave it out); removing its last exercise records `rehabCleared`, not an empty draft.
+- Metcon and Zone 2 are edited on Train only; Today's rows link there (`/train#metcon`). Don't add an editor or a
+  check for them back to Today.
+- Outdated builds: every request carries `BUILD_LEVEL` (`src/shared/buildLevel.ts`). Raise it, with its minimum
+  (`MIN_REHAB_BUILD_LEVEL` or a new one), in the change that makes older clients unsafe for some write.
 - The field being typed in stays put (e2e/40): a keystroke never changes the page's height except by the field's own
   growth (`fitToContent` in `components/TextArea.tsx` measures inside a wrapper that keeps its height) and never
   re-wraps its row (no `flex-wrap` around a field that sizes to its content), and what a saved value changes must not

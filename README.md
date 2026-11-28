@@ -3,14 +3,19 @@
 A futuristic training journal — training, fuel and recovery in one calm, fast, installable web app.
 Built to be dogfooded daily by one athlete; see [`docs/SPEC.md`](docs/SPEC.md) for the full product spec.
 
-- **Today** — close the day: morning check-in (weight, sleep, recovery), nutrition vs. calorie/macro targets, steps, zone 2, metcon, lift.
-- **Train** — the main lift calculated from your max (90% of the N-rep max, rounded to 5 lb), AMRAP last set with one-tap
-  max progression, accessories & supersets carried over from last week, rest timer, plate math.
+- **Today** — close the day: morning check-in (weight, sleep, recovery), nutrition vs. calorie/macro targets, steps; the
+  zone 2, metcon and lift rows link to their place on Train, and a quiet rehab row (outside the checklist) shows the
+  day's rehab.
+- **Train** — the training day as numbered sections (metcon, strength, rehab, zone 2) with a rail over them: the main
+  lift calculated from your max (90% of the N-rep max, rounded to 5 lb), AMRAP last set with one-tap max progression,
+  accessories, core & supersets carried over from last week, "not today" for any part, Finish strength, rehab blocks
+  carried from their last session, rest timer, plate math.
 - **Progress** — weekly check-in, weighted-average weight trend, measured TDEE vs. intake, max history.
 - **Goals** — goal weight with projected date range, strength targets, streak heatmap, achievements.
 - **Program** (from Train) — the plan: where the cycle is now (move it a week later or earlier in one tap), weekly
-  layout, cycle weeks, rep schemes, percentages, deload, rest timers, rep-max table and the exercise library.
-- **Settings** — the preferences: daily targets, schedule, nutrition, display, sync and data.
+  layout, targets & days, rehab blocks, cycle weeks, rep schemes, percentages, deload, rest timers, rep-max table and
+  the exercise library.
+- **Settings** — the preferences: nutrition, display, sync and data, with links to the plan's targets and rehab.
 
 ## How the numbers work
 
@@ -92,7 +97,7 @@ nullable column and need not be reverted.
 Rolling back past migration 0009 (day sections: the Zone 2 machine, Not today on metcon / Zone 2) works the same way
 again: an older server refuses a day patch naming `zone2Machine`, `metconSkipped` or `zone2Skipped` (and whatever was
 combined with it) and a version 6 export; the migration only adds a nullable column and two booleans with a default,
-and need not be reverted. A session saved with `section` (Core, written only with the `trainDay` flag on) is stored by
+and need not be reverted. A session saved with `section` (Core, written by Train since the training day launched) is stored by
 an older server without it — the block stays an accessory block with all its sets. So the release that brings 0009 can
 be rolled back. From the release that writes rehab (`kind: "rehab"` blocks, `settings.rehab`) onward it can't: an
 older server refuses (400) every save of a day holding a rehab block, its settings save drops the rehab blocks
@@ -180,8 +185,8 @@ refused shows **Update the app** in the dock, which reloads into the new version
 
 Deploying:
 
-- The gate ships one release before anything writes rehab blocks (it ships with wave 2; the new Train writes them in
-  the next one), so rolling the rehab-writing release back still lands on a server with the gate. Never roll back past
+- The gate shipped one release before anything wrote rehab blocks (Train writes them since the training day launched),
+  so rolling the rehab-writing release back still lands on a server with the gate. Never roll back past
   the release that brought it (see _Migrations must be backward compatible_).
 - The boot log says the levels: `Strawvine listening on :3000 (build 1795884795, level 1; rehab writes from level 1)`.
   Each refusal logs `Outdated build refused {"method":"PUT","route":"/api/sessions/:date","level":0,"min":1}` (no data).
