@@ -13,7 +13,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { formatContrast, measureTextContrast } from "../scripts/lib/contrast.mjs";
-import { expect, hideAmbientGlow, MONDAY, onboardedOn, seedHistory, test } from "./helpers";
+import { APP_HEADERS, expect, hideAmbientGlow, MONDAY, onboardedOn, seedHistory, serverData, test } from "./helpers";
 
 /** An axe rule result (axe-core's `Result`, without depending on axe-core directly). */
 type Result = Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"][number];
@@ -76,6 +76,22 @@ async function expectEnhancedContrast(page: Page, where: string) {
   await expectUndecidedPass(page, results.incomplete, "color-contrast-enhanced", where, true);
 }
 
+/** Knee rehab (M/W/F from Mon Oct 19: Mon Oct 26 is in its week 2), so Today, Train and Program › Rehab show it. */
+async function seedRehab(page: Page) {
+  const { settings } = await serverData(page);
+  const days = [false, true, false, true, false, true, false];
+  const knee = { id: "knee", name: "Knee rehab", start: "2026-10-19", weeks: 6, days, carry: "last" };
+  const res = await page.request.put("/api/settings", { headers: APP_HEADERS, data: { ...settings, rehab: { programs: [knee] } } });
+  expect(res.ok()).toBe(true);
+}
+
+/** The training day's screens with a rehab block: Today's rehab row, Train's Rehab section and rail, Program › Rehab. */
+const REHAB_SCREENS = [
+  ["Today with the rehab row", "/", "[data-rehab-row]"],
+  ["Train with its Rehab section", "/train#rehab", '[id="rehab"]'],
+  ["Program › Rehab", "/program#rehab", '[id="rehab"]'],
+] as const;
+
 const SCREENS = [
   ["Today", "/"],
   ["Train", "/train"],
@@ -102,12 +118,21 @@ test.describe("axe: no serious or critical violations", () => {
       await expectNoSeriousViolations(page, name);
     });
 
-  // The checklist is an accordion (one editor open at a time): each editor on its own.
+  for (const [name, path, there] of REHAB_SCREENS)
+    test(name, async ({ page }) => {
+      await seedRehab(page);
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.locator(there).first()).toBeVisible();
+      await expectNoSeriousViolations(page, name);
+    });
+
+  // The checklist is an accordion (one editor open at a time): each editor on its own. Metcon and Zone 2 are edited
+  // on Train (its sections are on the Train screen above).
   for (const [row, field] of [
     ["Morning check-in", "Morning weight"],
     ["Nutrition", "Calories"],
     ["Steps", "Steps"],
-    ["Zone 2", "Zone 2 minutes"],
   ] as const)
     test(`Today with the ${row} editor open`, async ({ page }) => {
       await page.goto("/");
@@ -139,7 +164,7 @@ test.describe("axe: no serious or critical violations", () => {
 
   test("Train: add exercise sheet and the AMRAP sheet", async ({ page }) => {
     await page.goto("/train");
-    await page.getByRole("button", { name: "Exercise", exact: true }).click();
+    await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
     const add = page.getByRole("dialog");
     await expect(add.getByRole("textbox", { name: "Search or create exercise" })).toBeVisible();
     await expectNoSeriousViolations(page, "the add exercise sheet", { minChecked: 0 });
@@ -166,6 +191,16 @@ test.describe("high contrast: 7:1 text (color-contrast-enhanced)", () => {
       await page.goto(path);
       await expect(page.locator("html")).toHaveAttribute("data-contrast", "high");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectNoSeriousViolations(page, `${name} (high contrast)`);
+      await expectEnhancedContrast(page, `${name} (high contrast)`);
+    });
+
+  for (const [name, path, there] of REHAB_SCREENS)
+    test(name, async ({ page }) => {
+      await seedRehab(page);
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("data-contrast", "high");
+      await expect(page.locator(there).first()).toBeVisible();
       await expectNoSeriousViolations(page, `${name} (high contrast)`);
       await expectEnhancedContrast(page, `${name} (high contrast)`);
     });

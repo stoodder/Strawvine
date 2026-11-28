@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function create(page: Page, name: string, measure: string) {
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const sheet = page.getByRole("dialog", { name: "Add exercise" });
   await sheet.getByRole("textbox", { name: "Search or create exercise" }).fill(name);
   await sheet.getByRole("button", { name: measure, exact: true }).click();
@@ -99,11 +99,13 @@ test("an exercise made unweighted logs no load and gets no hint from its old loa
       .blocks.flatMap((b) => b.exercises)
       .find((e) => e.exerciseId === id)!.sets;
   };
-  await expect.poll(async () => (await ringRow()).map((s) => [s.done, s.weight])).toEqual([
-    [true, 25],
-    [true, null],
-    [false, null],
-  ]);
+  await expect
+    .poll(async () => (await ringRow()).map((s) => [s.done, s.weight]))
+    .toEqual([
+      [true, 25],
+      [true, null],
+      [false, null],
+    ]);
 
   // Next week: pre-filled without a load, and no progression hint from the old 25 lb.
   await nextMonday(page);

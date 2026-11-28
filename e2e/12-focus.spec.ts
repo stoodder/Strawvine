@@ -11,16 +11,19 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
 });
 
-test("Skip today moves focus to the exercise's Unskip button", async ({ page }) => {
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+test("Skip today moves focus to the exercise's Bring back — or, the last of its part, the part's", async ({ page }) => {
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: /^Pull-up/ }).click();
   await expect(sheet).toHaveCount(0);
 
   await page.getByRole("button", { name: "Pull-up options" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Skip today/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Skip today/ })
+    .click();
   // Focus is still on the sheet's button until the sheet has closed: wait for where it lands.
-  await expect.poll(() => expectFocusNotOnBody(page, "Skip today"), { timeout: 10_000 }).toContain("Unskip Pull-up");
+  await expect.poll(() => expectFocusNotOnBody(page, "Skip today"), { timeout: 10_000 }).toMatch(/Bring back (Pull-up|Accessories)/);
 });
 
 test("AMRAP log, apply and Finish keep focus off <body>", async ({ page }) => {
@@ -39,8 +42,8 @@ test("AMRAP log, apply and Finish keep focus off <body>", async ({ page }) => {
   await expect(amrap).toHaveCount(0);
   await expectFocusNotOnBody(page, "applying the AMRAP bump");
 
-  await page.getByRole("button", { name: "Finish session" }).click();
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish strength", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
   const focused = await expectFocusNotOnBody(page, "Finish");
-  expect(focused).toContain("Session complete");
+  expect(focused).toContain("Strength complete");
 });

@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Create an unweighted rep accessory (a tap logs its sets) and add it to today's session. */
 async function create(page: Page, name: string) {
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const sheet = page.getByRole("dialog", { name: "Add exercise" });
   await sheet.getByRole("textbox", { name: "Search or create exercise" }).fill(name);
   await sheet.getByRole("group", { name: "Load" }).getByRole("button", { name: "Unweighted", exact: true }).click();
@@ -80,7 +80,8 @@ test("superset existing exercises, reorder, move a block, take one out, log a ro
   // The workout order: Rows before the superset (the main lift stays first).
   await page.getByRole("button", { name: "Reorder workout" }).click();
   const order = page.getByRole("dialog", { name: "Workout order" });
-  await expect(order.getByRole("listitem")).toHaveText([/^Main lift\s*Bench press/, /^Superset A: Dips.*Curls/, /^Rows$/]);
+  await expect(order.getByText("Stays first")).toBeVisible();
+  await expect(order.locator('[data-order-group="accessories"]').getByRole("listitem")).toHaveText([/^Superset A: Dips.*Curls/, /^Rows$/]);
   await order.getByRole("button", { name: "Move Rows up in workout" }).click();
   await expect(order.getByRole("status")).toHaveText("Rows moved up · 1 of 2");
   await expect(order.getByRole("button", { name: "Move Rows up in workout" })).toHaveAttribute("aria-disabled", "true");
@@ -177,7 +178,10 @@ async function supersetOf(page: Page, ...others: string[]) {
     .getByRole("dialog", { name: "Rows" })
     .getByRole("button", { name: /^Superset with another exercise/ })
     .click();
-  await page.getByRole("dialog", { name: "New superset" }).getByRole("button", { name: `Superset Rows with ${others[0]}` }).click();
+  await page
+    .getByRole("dialog", { name: "New superset" })
+    .getByRole("button", { name: `Superset Rows with ${others[0]}` })
+    .click();
   const sheet = page.getByRole("dialog", { name: "Superset A" });
   for (const o of others.slice(1)) await sheet.getByRole("button", { name: `Add ${o} to Superset A` }).click();
   await expect(members(sheet)).toHaveText(["Rows", ...others].map((n, i) => new RegExp(`^A${i + 1}: ${n}`)));

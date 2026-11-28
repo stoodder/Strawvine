@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function create(page: import("@playwright/test").Page, name: string, measure: string, weighted: boolean) {
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const sheet = page.getByRole("dialog", { name: "Add exercise" });
   await sheet.getByRole("textbox", { name: "Search or create exercise" }).fill(name);
   await sheet.getByRole("button", { name: measure, exact: true }).click();

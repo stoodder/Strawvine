@@ -1,21 +1,31 @@
 /**
- * Zone 2 on any machine (SPEC §3.5): one line in Today's Zone 2 editor, under the minutes and the reading —
+ * Zone 2 on any machine (SPEC §3.5): one line in the Zone 2 editor (Train's Zone 2 section, where Today's Zone 2 row
+ * leads), under the minutes and the reading —
  * "Machine · Rowing ▾", a native select (Bike · Row · Elliptical · Ski · the owner's own names · Other…). The day
  * starts on the last machine used (derived, nothing stored for it); a machine chosen is written at once, even with
- * nothing else logged, and counts for nothing by itself; a first Zone 2 value saved without one (the dot, an older
- * build) gets the last one used, on the device and on the server. Named in the Zone 2 row ("Rowing · 320 kcal") and
- * the shared check-in. Fits a 320 px phone.
+ * nothing else logged, and counts for nothing by itself; a first Zone 2 value saved without one (the check, an older
+ * build) gets the last one used, on the device and on the server. Named in Today's Zone 2 row ("Rowing · 320 kcal")
+ * and the shared check-in. Fits a 320 px phone.
  */
 import type { Locator, Page } from "@playwright/test";
 import { expect, expectSynced, fillNumber, MONDAY, MONDAY_ISO, onboardedOn, pageOverflow, serverData, test } from "./helpers";
 
-/** The Zone 2 row's text button (the dot beside it is "Zone 2 complete"). */
-const zone2Row = (page: Page) => page.locator("button[aria-controls]").filter({ hasText: /^Zone 2/ });
-const editor = (page: Page) => page.getByRole("group", { name: "Zone 2 details" });
+/** Today's Zone 2 row: a link to the Zone 2 section on Train, its editor. */
+const zone2Row = (page: Page) => page.getByRole("link", { name: /^Zone 2/ });
+const editor = (page: Page) => page.locator("#zone2");
 const machine = (page: Page) => editor(page).getByRole("combobox", { name: "Machine" });
 const nameField = (page: Page) => editor(page).getByRole("textbox", { name: "Machine name" });
 const options = (page: Page) => machine(page).locator("option").allTextContents();
-const dot = (page: Page) => page.getByRole("button", { name: "Zone 2 complete" });
+const dot = (page: Page) => editor(page).getByRole("button", { name: "Zone 2 complete" });
+/** What the machine's line says, as drawn beside the select. */
+const lineSays = (page: Page) => machine(page).locator("xpath=..").locator("span[aria-hidden]");
+/** Today (or a past day) and on through its Zone 2 row to the editor on Train. */
+async function openZone2(page: Page, day = "/") {
+  await page.goto(day);
+  await zone2Row(page).click();
+  await expect(page).toHaveURL(/#zone2$/);
+  await expect(machine(page)).toBeVisible();
+}
 const serverDay = async (page: Page, date: string) => (await serverData(page)).days.find((d) => d.date === date);
 /** Days are put one at a time through the API, as a phone that logged them before. */
 const put = async (page: Page, date: string, body: Record<string, unknown>) =>
@@ -24,7 +34,7 @@ const put = async (page: Page, date: string, body: Record<string, unknown>) =>
 const TUESDAY = new Date(2026, 9, 27, 10, 0, 0);
 const WEDNESDAY = new Date(2026, 9, 28, 10, 0, 0);
 
-test("the machine is chosen on Today, written at once, remembered, filled in when not chosen, and named", async ({ page }) => {
+test("the machine is chosen in the Zone 2 editor, written at once, remembered, filled in when not chosen, and named", async ({ page }) => {
   await page.addInitScript(() => {
     // The share sheet, as a phone has it: what is shared is kept for the test to read.
     Object.assign(navigator, {
@@ -50,11 +60,10 @@ test("the machine is chosen on Today, written at once, remembered, filled in whe
   await expect(zone2Row(page)).toContainText("Elliptical");
 
   // Monday: one line under the minutes and the reading, on the elliptical as last time.
-  await zone2Row(page).click();
+  await openZone2(page);
   expect(await options(page)).toEqual(["Bike", "Row", "Elliptical", "Ski", "Other…"]);
   await expect(machine(page)).toHaveValue("elliptical");
-  // What the line says, as drawn beside the select.
-  await expect(machine(page).locator("xpath=..").locator("span[aria-hidden]")).toHaveText(["Machine ·", "Elliptical"]);
+  await expect(lineSays(page)).toHaveText(["Machine ·", "Elliptical"]);
   const minutesBox = (await editor(page).getByRole("textbox", { name: "Zone 2 minutes" }).boundingBox())!;
   const lineBox = (await machine(page).boundingBox())!;
   expect(lineBox.y, "the machine's line is under the minutes").toBeGreaterThan(minutesBox.y + minutesBox.height);
@@ -62,14 +71,14 @@ test("the machine is chosen on Today, written at once, remembered, filled in whe
 
   // Chosen with nothing else logged: written at once, and counted for nothing (the item isn't done).
   await machine(page).selectOption({ label: "Row" });
-  await expect(zone2Row(page)).toContainText("Rowing");
+  await expect(lineSays(page)).toHaveText(["Machine ·", "Rowing"]);
   await expectSynced(page);
   expect(await serverDay(page, MONDAY_ISO)).toMatchObject({ zone2Machine: "row", zone2Done: false, zone2Minutes: null, zone2Kcal: null });
   await expect(dot(page)).toHaveAttribute("aria-pressed", "false");
-  // The choice survives a reload.
-  await page.reload();
+  // The choice survives a reload, and Today's row names it.
+  await page.goto("/");
   await expect(zone2Row(page)).toContainText("Rowing");
-  await zone2Row(page).click();
+  await openZone2(page);
   await expect(machine(page)).toHaveValue("row");
 
   // The day's values are values only: the day has its machine.
@@ -77,13 +86,13 @@ test("the machine is chosen on Today, written at once, remembered, filled in whe
   await fillNumber(page, "Zone 2 machine calories", "320");
   await expectSynced(page);
   expect(await serverDay(page, MONDAY_ISO)).toMatchObject({ zone2Done: true, zone2Minutes: 30, zone2Kcal: 320, zone2Machine: "row" });
+  await page.goto("/");
   await expect(zone2Row(page)).toContainText("Rowing · 320 kcal");
   await expect(zone2Row(page)).toContainText("30 min");
 
   // Tuesday starts on the rower. Other…: a name field under the line; the line still says the rower until a name is given.
   await page.clock.setSystemTime(TUESDAY);
-  await page.goto("/");
-  await zone2Row(page).click();
+  await openZone2(page);
   await expect(machine(page)).toHaveValue("row");
   await machine(page).selectOption({ label: "Other…" });
   await expect(nameField(page)).toBeFocused();
@@ -91,17 +100,15 @@ test("the machine is chosen on Today, written at once, remembered, filled in whe
   await page.keyboard.type("Assault bike");
   await page.keyboard.press("Enter");
   await expect(machine(page)).toHaveValue("Assault bike");
-  await expect(zone2Row(page)).toContainText("Assault bike");
-  // The editor closed, then the dot: the day is logged on the machine named.
-  await zone2Row(page).click();
+  await expect(lineSays(page)).toHaveText(["Machine ·", "Assault bike"]);
+  // Then the check: the day is logged on the machine named.
   await dot(page).click();
   await expectSynced(page);
   expect(await serverDay(page, "2026-10-27")).toMatchObject({ zone2Done: true, zone2Minutes: 30, zone2Machine: "Assault bike" });
 
   // Wednesday: the owner's own machine is offered, and the one to start on.
   await page.clock.setSystemTime(WEDNESDAY);
-  await page.goto("/");
-  await zone2Row(page).click();
+  await openZone2(page);
   expect(await options(page)).toEqual(["Bike", "Row", "Elliptical", "Ski", "Assault bike", "Other…"]);
   await expect(machine(page)).toHaveValue("Assault bike");
   await expect(nameField(page)).toHaveCount(0);
@@ -135,8 +142,8 @@ test("the machine is chosen on Today, written at once, remembered, filled in whe
   expect(await serverDay(page, "2026-10-29")).toMatchObject({ zone2Machine: "Assault bike" });
 
   // A past day: its own machine; another chosen there is written at once.
-  await page.goto("/day/2026-10-23");
-  await zone2Row(page).click();
+  await openZone2(page, "/day/2026-10-23");
+  await expect(page).toHaveURL(/\/train\/2026-10-23#zone2$/);
   await expect(machine(page)).toHaveValue("elliptical");
   await machine(page).selectOption({ label: "Bike" });
   await expectSynced(page);

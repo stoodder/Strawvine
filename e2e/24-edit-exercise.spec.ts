@@ -6,7 +6,18 @@
  * without rewriting it — logging a set writes it — and changing back restores its own targets.
  */
 import type { Page } from "@playwright/test";
-import { expect, expectSynced, foldedRow, MONDAY, MONDAY_ISO, onboardedOn, openExerciseEditor, openFolded, serverData, test } from "./helpers";
+import {
+  expect,
+  expectSynced,
+  foldedRow,
+  MONDAY,
+  MONDAY_ISO,
+  onboardedOn,
+  openExerciseEditor,
+  openFolded,
+  serverData,
+  test,
+} from "./helpers";
 
 /** The Monday after the suite's first one: week 2, Push again. */
 const NEXT_MONDAY = new Date(2026, 10, 2, 10, 0, 0);
@@ -19,7 +30,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Create an accessory counted in reps: weighted (the create card's default for reps), or not. */
 async function create(page: Page, name: string, load: "Weighted" | "Unweighted" = "Weighted") {
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const sheet = page.getByRole("dialog", { name: "Add exercise" });
   await sheet.getByRole("textbox", { name: "Search or create exercise" }).fill(name);
   const loadGroup = sheet.getByRole("group", { name: "Load" });

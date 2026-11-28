@@ -793,7 +793,9 @@ for (const viewport of [
       await expect(bar).toHaveCount(0);
     });
 
-    test("Today: what a saved value brings sits under every field — micronutrients open, the metcon's notes", async ({ page }) => {
+    test("What a saved value brings sits under every field — Today's micronutrients open, the metcon's notes on Train", async ({
+      page,
+    }) => {
       await onboardedOn(page, MONDAY);
       await seedHistory(page);
       // Calories equal to what the macros make (no chip yet), and a micronutrient logged: its block is open.
@@ -847,11 +849,12 @@ for (const viewport of [
       // And going: the calories the macros make, typed by hand.
       await fiber.blur();
 
-      // Metcon: the name, then the notes. The best so far (and, before, the recent names) are under the notes.
-      const metcon = page.locator("button[aria-controls]").filter({ hasText: /^Metcon/ });
-      await metcon.tap();
-      await metcon.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
-      const details = page.getByRole("group", { name: "Metcon details" });
+      // Metcon (edited on Train, where Today's row leads): the name, then the notes. The best so far (and, before, the
+      // recent names) are under the notes.
+      await page.getByRole("link", { name: /^Metcon/ }).tap();
+      await expect(page).toHaveURL(/\/train#metcon$/);
+      const details = page.locator("#metcon");
+      await details.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
       const name = details.locator('input[aria-label="Benchmark name"]');
       const notes = details.getByRole("textbox", { name: "Metcon notes" });
       await expect(notes).toBeVisible();
@@ -878,7 +881,7 @@ for (const viewport of [
       expect((await best.boundingBox())!.y).toBeGreaterThan(notesAfter.bottom - 1);
     });
 
-    test("Today: the 'saved' tick coming and going moves no text area — journal, metcon notes", async ({ page }) => {
+    test("Today: the 'saved' tick coming and going moves no text area — the journal", async ({ page }) => {
       await onboardedOn(page, MONDAY);
       await withoutScrollAnchoring(page);
       const journal = page.getByRole("textbox", { name: "Journal" });
@@ -898,22 +901,9 @@ for (const viewport of [
       expect(await watching, "where the journal was, frame by frame, as its tick came and went").toHaveLength(1);
       await journal.blur();
       await expectSynced(page);
-
-      const metcon = page.locator("button[aria-controls]").filter({ hasText: /^Metcon/ });
-      await metcon.tap();
-      const notes = page.getByRole("group", { name: "Metcon details" }).getByRole("textbox", { name: "Metcon notes" });
-      await expect(notes).toBeVisible();
-      await page.waitForTimeout(700);
-      await notes.tap();
-      for (const ch of "amrap") await press(page, ch);
-      const watchingNotes = placesOver(notes, 3400);
-      await page.waitForTimeout(1100);
-      await expect(metcon.getByText("saved")).toBeVisible();
-      for (const ch of " 20") await press(page, ch);
-      expect(await watchingNotes, "where the metcon notes were as the row's tick came and went").toHaveLength(1);
     });
 
-    test("Today: Zone 2 — typing a machine reading moves no field, however long the numbers; a refused one hangs under its field", async ({
+    test("Train: Zone 2 — typing a machine reading moves no field, however long the numbers; a refused one hangs under its field", async ({
       page,
     }) => {
       await onboardedOn(page, MONDAY);
@@ -921,16 +911,15 @@ for (const viewport of [
       expect(
         (await page.request.put(`/api/days/${MONDAY_ISO}`, { headers: APP_HEADERS, data: { zone2Done: true, zone2Minutes: 120 } })).ok(),
       ).toBe(true);
-      await page.reload();
+      // Done, the section opens folded; arriving at #zone2 (as Today's row does) opens it.
+      await page.goto("/train#zone2");
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
-      const row = page.locator("button[aria-controls]").filter({ hasText: /^Zone 2/ });
-      await row.tap();
-      await row.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
-      const editor = page.getByRole("group", { name: "Zone 2 details" });
+      const editor = page.locator("#zone2");
       const minutes = editor.getByRole("textbox", { name: "Zone 2 minutes" });
       const kcal = editor.getByRole("textbox", { name: "Zone 2 machine calories" });
       await expect(kcal).toBeVisible();
+      await editor.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
       await page.waitForTimeout(700);
       await kcal.tap();
       await expect(kcal).toBeFocused();
@@ -976,7 +965,7 @@ for (const viewport of [
       await expect(kcal).toHaveValue("310");
     });
 
-    test("Today: Zone 2's machine — chosen, Other… named key by key, the first value: nothing above the minutes moves, no field moves", async ({
+    test("Train: Zone 2's machine — chosen, Other… named key by key, the first value: nothing above the minutes moves, no field moves", async ({
       page,
       context,
     }) => {
@@ -986,13 +975,14 @@ for (const viewport of [
       expect(
         (await page.request.put("/api/days/2026-10-23", { headers: APP_HEADERS, data: { zone2Done: true, zone2Minutes: 30 } })).ok(),
       ).toBe(true);
-      await page.reload();
+      await page.goto("/train#zone2");
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
-      const row = page.locator("button[aria-controls]").filter({ hasText: /^Zone 2/ });
-      await row.tap();
+      // The section: its head and its editor (the machine's line in it).
+      const row = page.locator("#zone2");
+      const editor = row;
+      await expect(editor.getByRole("combobox", { name: "Machine" })).toBeVisible();
       await row.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
-      const editor = page.getByRole("group", { name: "Zone 2 details" });
       const machine = editor.getByRole("combobox", { name: "Machine" });
       const minutes = editor.getByRole("textbox", { name: "Zone 2 minutes" });
       const kcal = editor.getByRole("textbox", { name: "Zone 2 machine calories" });
@@ -1071,12 +1061,11 @@ for (const viewport of [
       });
     });
 
-    test("Today: a Zone 2 machine's name typed and not yet left is saved — once — when the app is hidden", async ({ page, context }) => {
+    test("Train: a Zone 2 machine's name typed and not yet left is saved — once — when the app is hidden", async ({ page, context }) => {
       await watchOps(context);
       await onboardedOn(page, MONDAY);
-      const row = page.locator("button[aria-controls]").filter({ hasText: /^Zone 2/ });
-      await row.tap();
-      const editor = page.getByRole("group", { name: "Zone 2 details" });
+      await page.goto("/train#zone2");
+      const editor = page.locator("#zone2");
       const machine = editor.getByRole("combobox", { name: "Machine" });
       await machine.selectOption({ label: "Other…" });
       const name = editor.getByRole("textbox", { name: "Machine name" });
@@ -1203,7 +1192,7 @@ for (const viewport of [
       await expect(editor).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Edit Bench press set 2: 172\.5/ })).toBeVisible();
 
-      await page.getByRole("button", { name: "Exercise", exact: true }).tap();
+      await page.getByRole("button", { name: "Add exercise to Accessories" }).tap();
       const add = page.getByRole("dialog", { name: "Add exercise" });
       const search = add.getByRole("textbox", { name: "Search or create exercise" });
       await expect(search).toBeFocused();

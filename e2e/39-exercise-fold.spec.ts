@@ -169,7 +169,7 @@ const foreground = (page: Page) => page.evaluate(() => void document.dispatchEve
 const check = (page: Page, name: string, n: number) => page.getByRole("button", { name: new RegExp(`^${name} set ${n}:`) });
 const rows = (page: Page, name: string) => page.getByRole("list", { name: `${name} sets` });
 const restTimer = (page: Page) => page.getByRole("group", { name: "Rest timer" });
-const dockFinish = (page: Page) => notifications(page).getByRole("button", { name: /^Finish · / });
+const dockFinish = (page: Page) => notifications(page).getByRole("button", { name: /^Finish strength · / });
 
 /** Scroll the page so that `target`'s centre is at viewport y — where a thumb would be. */
 async function placeAt(page: Page, target: Locator, y: number) {
@@ -293,8 +293,8 @@ for (const [width, height] of [
       // And the page's own Finish button, 900 ms after a completing tap: it answers (the AMRAP is still open, so it asks).
       await check(page, "Hanging leg raise", 2).tap();
       await expect(check(page, "Hanging leg raise", 2)).toHaveAttribute("aria-pressed", "false");
-      await tapThenTap(page, check(page, "Hanging leg raise", 2), page.getByRole("button", { name: "Finish session" }), 900);
-      await expect(page.getByRole("group", { name: /Finish with 1 set unlogged\?/ })).toBeVisible();
+      await tapThenTap(page, check(page, "Hanging leg raise", 2), page.getByRole("button", { name: "Finish strength", exact: true }), 900);
+      await expect(page.getByRole("group", { name: /^1 set left: Main lift 1\./ })).toBeVisible();
 
       // Three exercises done on this page, and not one folded.
       await expect(page.locator("[data-folded]")).toHaveCount(0);
@@ -357,7 +357,7 @@ for (const [width, height] of [
       await placeAt(page, check(page, "Hanging leg raise", 2), Math.round(height * 0.45));
       await check(page, "Hanging leg raise", 2).tap();
       await expect(check(page, "Hanging leg raise", 2)).toHaveAttribute("aria-pressed", "true");
-      const pageFinish = page.getByRole("button", { name: "Finish session" });
+      const pageFinish = page.getByRole("button", { name: "Finish strength", exact: true });
       const onScreen = () =>
         pageFinish.evaluate((el) => {
           const r = el.getBoundingClientRect();
@@ -405,7 +405,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await seed(page, { main: "all", inc: "all", lat: "all", core: "one-left" });
     await openTrain(page);
-    const pageFinish = page.getByRole("button", { name: "Finish session" });
+    const pageFinish = page.getByRole("button", { name: "Finish strength", exact: true });
     /** Whether the page's own Finish button is on screen (above the nav). */
     const onScreen = () =>
       pageFinish.evaluate((el) => {
@@ -427,7 +427,7 @@ for (const [width, height] of [
     // For a second and a half after the last set's tap the pill is what is at that spot — nothing takes its place.
     const under: string[] = [];
     for (const until = Date.now() + 1500; Date.now() < until; await page.waitForTimeout(50)) under.push((await controlAt(page, at)) ?? "");
-    expect([...new Set(under)]).toEqual(["Finish · 15/15 sets"]);
+    expect([...new Set(under)]).toEqual(["Finish strength · 15/15 sets"]);
 
     // Folding the superset by hand, near the top of the screen, makes the page short enough for its own Finish button to be on screen …
     let rest = Math.round((await restTimer(page).boundingBox())!.y);
@@ -437,7 +437,7 @@ for (const [width, height] of [
     expect(await onScreen(), "the page's Finish button after the fold").toBe(true);
     // … and still the dock is as it was for a tap that follows: the pill there, the rest pill above it where it was.
     await page.waitForTimeout(300);
-    expect(await controlAt(page, at)).toBe("Finish · 15/15 sets");
+    expect(await controlAt(page, at)).toBe("Finish strength · 15/15 sets");
     expect(Math.round((await restTimer(page).boundingBox())!.y)).toBe(rest);
     // Only once that moment has passed does the dock leave Finish to the page's button.
     await expect(dockFinish(page)).toHaveCount(0, { timeout: 5000 });
@@ -453,7 +453,7 @@ for (const [width, height] of [
     expect(Math.round((await restTimer(page).boundingBox())!.y)).toBe(rest);
     expect(await controlAt(page, restAt)).not.toMatch(/^Finish/);
     await page.touchscreen.tap(restAt.x, restAt.y);
-    await expect(page.getByRole("heading", { name: "Session complete" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Strength complete" })).toHaveCount(0);
     await expect(dockFinish(page)).toBeVisible({ timeout: 5000 });
 
     // And a tap aimed at the dock's Finish right after a fold by hand finishes the session.
@@ -462,7 +462,7 @@ for (const [width, height] of [
     await expect(folded(page, "Superset A")).toBeVisible();
     await page.waitForTimeout(250);
     await page.touchscreen.tap(at.x, at.y);
-    await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
     await expectSynced(page);
     expect((await serverData(page)).sessions.find((s) => s.date === MONDAY_ISO)!.completedAt).not.toBeNull();
   });
@@ -688,7 +688,7 @@ test("a finished session opens as a recap at 320 px: a fraction of its open leng
   await openTrain(page);
   const names = ["Bench press", "Dumbbell incline press", "Lateral raise", "Superset A"];
   for (const name of names) await expect(folded(page, name)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
   expect(await pageOverflow(page)).toBeNull();
 
   /** The height of the exercises: from the main lift's first row to the end of the last accessory. */

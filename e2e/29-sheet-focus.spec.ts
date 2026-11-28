@@ -117,7 +117,7 @@ async function keyboard(page: Page, kb: { height: number; offsetTop: number } | 
 
 async function openAndCheck(page: Page, label: string) {
   const stop = await recordFrames(page, 900);
-  await page.getByRole("button", { name: "Exercise", exact: true }).tap();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).tap();
   const sheet = page.getByRole("dialog", { name: "Add exercise" });
   const search = sheet.getByRole("textbox", { name: "Search or create exercise" });
   // The field takes focus on open (so a phone's keyboard comes up for the search)…
@@ -176,7 +176,7 @@ test("Add exercise: the search field stays on screen through the open and with a
   await onboardedOn(page, MONDAY);
   await page.getByRole("link", { name: "Train" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
-  await page.getByRole("button", { name: "Exercise", exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).scrollIntoViewIfNeeded();
   const scrolled = await page.evaluate(() => window.scrollY);
 
   await openAndCheck(page, "first open");
@@ -219,7 +219,7 @@ test("a sheet that opens while another's keyboard is going down stays on the bot
   await onboardedOn(page, MONDAY);
   await page.getByRole("link", { name: "Train" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const first = page.getByRole("dialog", { name: "Add exercise" });
   await first.getByRole("textbox", { name: "Search or create exercise" }).fill("Rows");
   await first.getByRole("button", { name: /Create & add/ }).click();

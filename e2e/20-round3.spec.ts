@@ -4,21 +4,34 @@
  * version conflict between two devices editing the same session.
  */
 import type { Page } from "@playwright/test";
-import { dismissCelebrations, expect, expectFocusNotOnBody, expectSynced, keepAnimationsOnTheRealTimeline, MONDAY, MONDAY_ISO, onboardedOn, serverData, test, toastMessage } from "./helpers";
+import {
+  dismissCelebrations,
+  expect,
+  expectFocusNotOnBody,
+  expectSynced,
+  keepAnimationsOnTheRealTimeline,
+  MONDAY,
+  MONDAY_ISO,
+  onboardedOn,
+  serverData,
+  test,
+  toastMessage,
+} from "./helpers";
 
 const SUNDAY_ISO = "2026-10-25";
 
 /** Log the main lift's set `n` (1-based) on Train. */
 const logSet = (page: Page, n: number) => page.getByRole("button", { name: new RegExp(`^Bench press set ${n}:`) }).click();
-const primary = (s: { blocks: Array<{ kind: string; skipped?: boolean; exercises: Array<{ sets: Array<{ done: boolean }> }> }> } | undefined) =>
-  s?.blocks.find((b) => b.kind === "primary");
+const primary = (
+  s: { blocks: Array<{ kind: string; skipped?: boolean; exercises: Array<{ sets: Array<{ done: boolean }> }> }> } | undefined,
+) => s?.blocks.find((b) => b.kind === "primary");
 
 test("Do this session today: a previewed day's session moves to today", async ({ page }) => {
   await onboardedOn(page);
   // Sunday: preview Monday's session and do it today instead.
   await page.goto(`/train/${MONDAY_ISO}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
-  await page.getByRole("button", { name: "Do this session today" }).click();
+  await page.getByRole("button", { name: "Do this strength session today" }).click();
 
   await expect(page).toHaveURL(/\/train\/?$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
@@ -31,17 +44,36 @@ test("Do this session today: a previewed day's session moves to today", async ({
     .toEqual({ label: "Push", plannedFor: MONDAY_ISO });
 });
 
-test("skip the main lift: no unlogged-set question, the session still finishes", async ({ page }) => {
+test("skip the main lift: alone it makes Strength Not today; beside a logged accessory the session finishes, nothing asked", async ({
+  page,
+}) => {
   await onboardedOn(page, MONDAY);
   await page.getByRole("link", { name: "Train" }).click();
+  const strength = page.locator("#strength");
+  // The day's Strength is its main lift alone: skipped, Strength is Not today — no Finish, no question; Bring back.
   await page.getByRole("button", { name: "Skip Bench press today" }).click();
   await expect(toastMessage(page, "Main lift skipped today")).toBeVisible();
   await expectFocusNotOnBody(page, "skipping the main lift");
   await expect(page.getByRole("button", { name: /^Bench press set 1:/ })).toHaveCount(0);
+  await expect(strength).toHaveAttribute("data-state", "skipped");
+  await expect(page.getByRole("button", { name: "Finish strength", exact: true })).toHaveCount(0);
+  await strength.getByRole("button", { name: "Bring back Strength" }).click();
+  await expect(page.getByRole("button", { name: /^Bench press set 1:/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Finish session" }).click();
-  await expect(page.getByText(/unlogged\?/)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  // With an accessory logged, the main lift skipped counts for nothing: Finish asks nothing.
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Pull-up/ })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const pullUps = page.getByRole("button", { name: /^Pull-up set \d+:/ });
+  const n = await pullUps.count();
+  for (let i = 1; i <= n; i++) await page.getByRole("button", { name: new RegExp(`^Pull-up set ${i}:`) }).click();
+  await page.getByRole("button", { name: "Skip Bench press today" }).click();
+  await page.getByRole("button", { name: "Finish strength", exact: true }).click();
+  await expect(page.getByText(/sets left/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
   await expect
     .poll(async () => {
       const s = (await serverData(page)).sessions.find((x) => x.date === MONDAY_ISO);
@@ -125,7 +157,9 @@ test("two devices edit the same session: the stale one merges and both changes r
 
     await expect(toastMessage(b, "Merged changes from another device")).toBeVisible({ timeout: 15_000 });
     await expect
-      .poll(async () => primary((await serverData(page)).sessions.find((x) => x.date === MONDAY_ISO))?.exercises[0]?.sets.map((s) => s.done))
+      .poll(async () =>
+        primary((await serverData(page)).sessions.find((x) => x.date === MONDAY_ISO))?.exercises[0]?.sets.map((s) => s.done),
+      )
       .toEqual([true, true, true, false]);
   } finally {
     await other.close();

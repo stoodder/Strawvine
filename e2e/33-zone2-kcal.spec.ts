@@ -1,6 +1,7 @@
 /**
- * The Zone 2 machine kcal reading (SPEC §3.5): logged in the Zone 2 editor beside the duration,
- * summarised in the Zone 2 row and totalled in the weekly check-in — and never part of the day's
+ * The Zone 2 machine kcal reading (SPEC §3.5): logged in the Zone 2 editor (Train's Zone 2 section, which
+ * Today's row links to) beside the duration, summarised in Today's Zone 2 row and totalled in the weekly
+ * check-in — and never part of the day's
  * calories: Today's targets, intake, macros and TDEE read exactly as before. Out of range it is
  * refused. Nothing overflows a 320 px phone with the editor open (its machine's line included).
  */
@@ -11,8 +12,8 @@ import { dismissCelebrations, expect, expectSynced, fillNumber, login, pageOverf
 const FRIDAY = new Date(2026, 9, 30, 10, 0, 0);
 const TODAY = "2026-10-30";
 
-/** The Zone 2 row's text button (the dot beside it is "Zone 2 complete"). */
-const zone2Row = (page: Page) => page.getByRole("button", { name: /^Zone 2(?! complete)/ });
+/** Today's Zone 2 row: a link to the Zone 2 section on Train. */
+const zone2Row = (page: Page) => page.getByRole("link", { name: /^Zone 2/ });
 const section = (page: Page, name: string) => page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) });
 /** A Stat tile (label, value, unit, sub) by its label. */
 const stat = (scope: Locator, label: string) => scope.getByText(label, { exact: true }).locator("xpath=..");
@@ -42,9 +43,10 @@ test("Zone 2 machine kcal is logged beside the duration and leaves Today's calor
   const fuelBefore = await fuel.innerText();
   const nutritionBefore = await page.getByRole("button", { name: /^Nutrition/ }).innerText();
 
-  // The editor: the duration, the machine's reading next to it, then the machine (Tuesday's ride, put without one —
-  // as an older build does — and given the default by the server: the bike).
+  // The editor (on Train, where Today's row leads): the duration, the machine's reading next to it, then the machine
+  // (Tuesday's ride, put without one — as an older build does — and given the default by the server: the bike).
   await zone2Row(page).click();
+  await expect(page).toHaveURL(/\/train#zone2$/);
   const machine = page.getByRole("combobox", { name: "Machine" });
   await expect(machine).toHaveValue("bike");
   const kcal = page.getByRole("textbox", { name: "Zone 2 machine calories", exact: true });
@@ -72,17 +74,20 @@ test("Zone 2 machine kcal is logged beside the duration and leaves Today's calor
     expect(box!.x + box!.width).toBeLessThanOrEqual(320 - 16 + 0.5);
   await fillNumber(page, "Zone 2 machine calories", "320");
   await expect(kcal).not.toHaveAttribute("aria-invalid", "true");
-  await zone2Row(page).click(); // close the editor
+  await page.locator("#zone2 [data-section-heading]").focus(); // leave the field
   await expectSynced(page);
+  // Done by its duration: the section's check says so.
+  await expect(page.getByRole("button", { name: "Zone 2 complete" })).toHaveAttribute("aria-pressed", "true");
 
   const day = (await serverData(page)).days.find((d) => d.date === TODAY);
   // The machine shown (the last one used) went with the day's first Zone 2 value.
   expect(day).toMatchObject({ zone2Done: true, zone2Minutes: 30, zone2Kcal: 320, zone2Machine: "bike", calories: 1800, proteinG: 150 });
 
-  // The row: done, with the minutes and the reading.
+  // Today's row: done, with the minutes and the reading.
+  await page.goto("/");
   await expect(zone2Row(page)).toContainText("Cycling · 320 kcal");
   await expect(zone2Row(page)).toContainText("30 min");
-  await expect(page.getByRole("button", { name: "Zone 2 complete" })).toHaveAttribute("aria-pressed", "true");
+  await expect(zone2Row(page)).toContainText("Zone 2, done");
   expect(await pageOverflow(page)).toBeNull();
 
   // Today's calories, targets, macros and TDEE: exactly as before — and after a reload.

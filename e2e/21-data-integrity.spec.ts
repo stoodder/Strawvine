@@ -5,7 +5,7 @@
  *   (a) an edit made while a save is in flight, during a 409 merge, keeps the other device's sets;
  *   (b) reverting a moved session from a stale device doesn't delete the session the other device
  *       has logged into since — a calm conflict message, the session kept;
- *   (c) "Do this session today" credits the day it was planned for (its Lift item is done, Train
+ *   (c) "Do this strength session today" credits the day it was planned for (its Lift item is done, Train
  *       says "Done Sun · Push"), and the rest day that received it shows a Lift item;
  *   (d) the day sections' data (the Zone 2 machine, Not today, rehab blocks, Core) goes through
  *       an export (Settings › Export JSON) and a restore (`restore.js`) unchanged, and a v5 export
@@ -119,7 +119,7 @@ test("(b) reverting from a stale device keeps a session the other device has log
   await onboardedOn(page); // Sunday
   // Device A moves Monday's Push to today (Sunday).
   await page.goto(`/train/${MONDAY_ISO}`);
-  await page.getByRole("button", { name: "Do this session today" }).click();
+  await page.getByRole("button", { name: "Do this strength session today" }).click();
   await expect(page).toHaveURL(/\/train\/?$/);
   await expectSynced(page);
   await expect.poll(async () => (await sessionOn(page, SUNDAY_ISO))?.date).toBe(SUNDAY_ISO);
@@ -157,7 +157,7 @@ test("(c) a session done early credits the day it was planned for; the rest day 
 
   // Do Monday's Push today and finish it.
   await page.goto(`/train/${MONDAY_ISO}`);
-  await page.getByRole("button", { name: "Do this session today" }).click();
+  await page.getByRole("button", { name: "Do this strength session today" }).click();
   await expect(page).toHaveURL(/\/train\/?$/);
   const count = await page.getByRole("button", { name: /^Bench press set \d+:/ }).count();
   for (let i = 1; i < count; i++) await setButton(page, i).click();
@@ -165,8 +165,8 @@ test("(c) a session done early credits the day it was planned for; the rest day 
   const amrap = page.getByRole("dialog", { name: /AMRAP/ });
   await amrap.getByRole("button", { name: /^Log \d+ reps$/ }).click();
   await expect(amrap).toHaveCount(0);
-  await page.getByRole("button", { name: "Finish session" }).click();
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish strength", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
   await expectSynced(page);
   await expect.poll(async () => !!(await sessionOn(page, SUNDAY_ISO))?.completedAt).toBe(true);
 
@@ -179,7 +179,7 @@ test("(c) a session done early credits the day it was planned for; the rest day 
   await page.goto("/");
   await expect(page.getByRole("link", { name: /^Lift\s*, done/ })).toBeVisible();
   await page.getByRole("link", { name: "Train" }).click();
-  await expect(page.getByText(/Done Sun · Push/)).toBeVisible();
+  await expect(page.locator("#strength")).toContainText("Push · Done Sunday");
   await expect(page.getByRole("link", { name: "View Sunday's Push session" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Log a session anyway|Start a session anyway/ })).toBeVisible();
 });

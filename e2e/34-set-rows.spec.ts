@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Add Pull-up (in the library, unweighted: three sets of 10 reps) to today's session. */
 async function addPullUp(page: Page) {
-  await page.getByRole("button", { name: "Exercise", exact: true }).tap();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).tap();
   const sheet = page.getByRole("dialog", { name: "Add exercise" });
   await sheet.getByRole("button", { name: /^Pull-up/ }).tap();
   await expect(sheet).toHaveCount(0);
@@ -134,7 +134,7 @@ test("the check logs and unlogs a set, the values edit it — main lift and acce
 test("rows of every kind keep their visible text in their names (axe), open and logged", async ({ page }) => {
   /** Create a weighted accessory measured in `measure` and add it to today's session. */
   const create = async (name: string, measure: "Reps" | "Time" | "Distance") => {
-    await page.getByRole("button", { name: "Exercise", exact: true }).tap();
+    await page.getByRole("button", { name: "Add exercise to Accessories" }).tap();
     const sheet = page.getByRole("dialog", { name: "Add exercise" });
     await sheet.getByRole("textbox", { name: "Search or create exercise" }).fill(name);
     await sheet.getByRole("button", { name: measure, exact: true }).tap();
@@ -170,10 +170,12 @@ test("rows of every kind keep their visible text in their names (axe), open and 
   await check(page, "Bench press", 1).tap();
   await expect(check(page, "Bench press", 1)).toHaveAttribute("aria-pressed", "true");
   // Sets are still open: Finish isn't in the dock.
-  await expect(notifications(page).getByRole("button", { name: /^Finish · / })).toHaveCount(0);
+  await expect(notifications(page).getByRole("button", { name: /^Finish strength · / })).toHaveCount(0);
 
   await page.waitForTimeout(600); // entrances
-  const results = await new AxeBuilder({ page }).withRules(["label-content-name-mismatch", "nested-interactive", "aria-allowed-attr", "list", "listitem"]).analyze();
+  const results = await new AxeBuilder({ page })
+    .withRules(["label-content-name-mismatch", "nested-interactive", "aria-allowed-attr", "list", "listitem"])
+    .analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
 
@@ -194,7 +196,9 @@ test("the header says the week in plain words and links to the program — the s
   expect(await sameRow()).toBe(true);
 });
 
-test("320 px: the AMRAP row keeps its values and pencil on one line, 16 px clear of the check; “+ set” stays beside the plates", async ({ page }) => {
+test("320 px: the AMRAP row keeps its values and pencil on one line, 16 px clear of the check; “+ set” stays beside the plates", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const amrap = page.getByRole("button", { name: /^Edit Bench press set 4: .*AMRAP/ });
   await expect(amrap).toBeVisible();
@@ -230,9 +234,11 @@ test("320 px: the AMRAP row keeps its values and pencil on one line, 16 px clear
   expect(addSet.width).toBeGreaterThanOrEqual(44);
 });
 
-test("Finish: asked from the page while sets are open; from the dock once every set is logged and the page's button is off screen", async ({ page }) => {
-  const finish = notifications(page).getByRole("button", { name: /^Finish · / });
-  const inline = page.getByRole("button", { name: "Finish session" });
+test("Finish: asked from the page while sets are open; from the dock once every set is logged and the page's button is off screen", async ({
+  page,
+}) => {
+  const finish = notifications(page).getByRole("button", { name: /^Finish strength · / });
+  const inline = page.getByRole("button", { name: "Finish strength", exact: true });
   await addPullUp(page);
   await expect(finish).toHaveCount(0); // nothing logged yet
   await check(page, "Bench press", 1).tap();
@@ -243,9 +249,9 @@ test("Finish: asked from the page while sets are open; from the dock once every 
   await inline.scrollIntoViewIfNeeded();
   await expect(inline).toBeEnabled();
   await inline.tap();
-  const question = page.getByRole("group", { name: /Finish with 6 sets unlogged\?/ });
+  const question = page.getByRole("group", { name: "6 sets left: Main lift 3, Accessories 3." });
   await expect(question).toBeInViewport({ ratio: 1 });
-  await question.getByRole("button", { name: "Keep logging" }).tap();
+  await question.getByRole("button", { name: "Keep going" }).tap();
   await expect(inline).toBeVisible();
   await expect(finish).toHaveCount(0);
 
@@ -262,7 +268,7 @@ test("Finish: asked from the page while sets are open; from the dock once every 
 
   // Every set is logged. At the top of the page its own Finish button is off screen: the dock offers it, in the accent.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(finish).toHaveAccessibleName("Finish · 7/7 sets");
+  await expect(finish).toHaveAccessibleName("Finish strength · 7/7 sets");
   await expect(finish).toBeInViewport({ ratio: 1 });
   await expect(inline).not.toBeInViewport();
   expect(await finish.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
@@ -278,7 +284,7 @@ test("Finish: asked from the page while sets are open; from the dock once every 
   // One press finishes — nothing is unlogged, so nothing is asked — and the recap comes into view.
   await finish.tap();
   await expect(page.getByText(/unlogged\?/)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Strength complete" })).toBeInViewport();
   await expect(finish).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Rest timer" })).toHaveCount(0);
   await expectSynced(page);
@@ -303,6 +309,7 @@ test("exercise options list actions by frequency: log, sets, superset, skip, edi
     "Edit set 3: 10 reps",
     "Delete set 3",
     expect.stringMatching(/^Superset with another exercise/),
+    expect.stringMatching(/^Move to Core/),
     expect.stringMatching(/^Skip today/),
     expect.stringMatching(/^Edit exercise/),
     expect.stringMatching(/^Remove — also from future Mondays/),
@@ -334,6 +341,7 @@ test("exercise options list actions by frequency: log, sets, superset, skip, edi
     expect.stringMatching(/^Log all of Superset A/),
     expect.stringMatching(/^Manage Superset A/),
     expect.stringMatching(/^Remove from superset/),
+    expect.stringMatching(/^Move to Core/),
     expect.stringMatching(/^Skip today/),
     expect.stringMatching(/^Edit exercise/),
     expect.stringMatching(/^Remove — also from future Mondays/),

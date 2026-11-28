@@ -198,7 +198,9 @@ test.describe("the day on Train", () => {
     await expect(dayLine(page)).toHaveText("Strength in progress");
     // The rail: one node per section, linking to it, its state in words.
     const links = rail(page).getByRole("link");
-    expect(await links.evaluateAll((els) => els.map((el) => [el.getAttribute("href"), el.getAttribute("aria-label")]))).toEqual([
+    expect(
+      await links.evaluateAll((els) => els.map((el) => [el.getAttribute("href"), el.querySelector(".sr-only")?.textContent ?? null])),
+    ).toEqual([
       ["#metcon", "Metcon, done"],
       ["#strength", "Strength, in progress, 5 of 16 sets"],
       ["#rehab", "Rehab, to do, 0 of 11 sets"],
@@ -343,7 +345,7 @@ test.describe("the day on Train", () => {
     expect(
       await rail(page)
         .getByRole("link")
-        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+        .evaluateAll((els) => els.map((el) => el.querySelector(".sr-only")?.textContent ?? null)),
     ).toEqual(["Metcon, not done", expect.stringMatching(/^Strength, not done/), "Rehab, not set up", "Zone 2, not done"]);
     await expect(section(page, "metcon")).toHaveAttribute("data-state", "missed");
     await expect(section(page, "metcon")).toContainText("Not done");
@@ -365,7 +367,7 @@ test.describe("the day on Train", () => {
     await expect.poll(() => headings(page)).toEqual(["Metcon", "Strength", "Rehab", "Zone 2"]);
     const labels = await rail(page)
       .getByRole("link")
-      .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+      .evaluateAll((els) => els.map((el) => el.querySelector(".sr-only")?.textContent ?? null));
     expect(labels[0]).toBe("Metcon, planned");
     expect(labels[3]).toBe("Zone 2, planned, 30 minutes planned");
     for (const id of ["metcon", "strength", "rehab", "zone2"]) await expect(section(page, id)).toHaveAttribute("data-state", "planned");
@@ -481,7 +483,7 @@ test.describe("the day on Train: what a section is, kept straight", () => {
     await expectSynced(page);
     expect((await sessionOn(page, WEDNESDAY_ISO))?.label).toBe("Extra session");
     await expect(section(page, "strength")).not.toHaveAttribute("data-state", "done");
-    await expect(rail(page).getByRole("link", { name: /^Strength/ })).not.toHaveAttribute("aria-label", /^Strength, done/);
+    await expect(rail(page).getByRole("link", { name: /^Strength/ })).not.toHaveAccessibleName(/^Strength, done/);
     await expect(page.getByRole("heading", { level: 1, name: "Wednesday" })).toBeVisible();
   });
 

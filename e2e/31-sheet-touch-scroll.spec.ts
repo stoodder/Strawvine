@@ -41,7 +41,7 @@ test("the exercise options sheet scrolls by touch both ways; a swipe down closes
   await onboardedOn(page, MONDAY);
   await page.getByRole("link", { name: "Train" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
-  await page.getByRole("button", { name: "Exercise", exact: true }).click();
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const add = page.getByRole("dialog", { name: "Add exercise" });
   await add.getByRole("textbox", { name: "Search or create exercise" }).fill("Rows");
   await add.getByRole("button", { name: /Create & add/ }).click();

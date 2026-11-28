@@ -45,7 +45,7 @@ for (const width of [195, 320]) {
     const fillTheDock = async (page: Page, { everySet = false } = {}) => {
       await page.goto("/train");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
-      await page.getByRole("button", { name: "Exercise", exact: true }).click();
+      await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
       await page
         .getByRole("dialog")
         .getByRole("button", { name: /^Pull-up/ })
@@ -76,7 +76,7 @@ for (const width of [195, 320]) {
       await fillTheDock(page);
       expect(await outside(dock(page)), `the dock at ${width} px`).toEqual([]);
       // Sets are still open: the dock is left to the workout, and never takes half the screen.
-      await expect(notifications(page).getByRole("button", { name: /^Finish · / })).toHaveCount(0);
+      await expect(notifications(page).getByRole("button", { name: /^Finish strength · / })).toHaveCount(0);
       const stack = (await dock(page).boundingBox())!;
       const nav = (await page.getByRole("navigation", { name: "Primary" }).boundingBox())!;
       const viewport = page.viewportSize()!;
@@ -84,7 +84,10 @@ for (const width of [195, 320]) {
       if (width === 320)
         expect((viewport.height - stack.y) / viewport.height, "share of the screen under the dock's top edge").toBeLessThanOrEqual(0.45);
       expect(stack.y + stack.height, "the dock sits above the nav").toBeLessThanOrEqual(nav.y + 0.5);
-      for (const control of [page.getByRole("button", { name: "Dismiss rest timer" }), notifications(page).getByRole("button", { name: "Undo" })]) {
+      for (const control of [
+        page.getByRole("button", { name: "Dismiss rest timer" }),
+        notifications(page).getByRole("button", { name: "Undo" }),
+      ]) {
         const box = (await control.boundingBox())!;
         expect(box.x, "dock control left edge").toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, "dock control right edge").toBeLessThanOrEqual(width + 0.5);
@@ -99,7 +102,7 @@ for (const width of [195, 320]) {
       expect(await outside(dock(page)), `the dock at ${width} px`).toEqual([]);
       // Finish sits nearest the nav, under the toast: it doesn't move when the toast or the rest pill go.
       // At 200% zoom the screen is too short for all three: Finish leaves the dock (it's still on the page).
-      const finish = notifications(page).getByRole("button", { name: /^Finish · 4\/4 sets$/ });
+      const finish = notifications(page).getByRole("button", { name: /^Finish strength · 4\/4 sets$/ });
       const undo = notifications(page).getByRole("button", { name: "Undo" });
       await expect(undo).toBeVisible();
       if (width === 195) await expect(finish).toBeHidden();
@@ -124,7 +127,7 @@ for (const width of [195, 320]) {
       await page.goto("/train");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
 
-      await page.getByRole("button", { name: "Exercise", exact: true }).click();
+      await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
       const add = page.getByRole("dialog");
       await expect(add.getByRole("textbox", { name: "Search or create exercise" })).toBeVisible();
       await page.waitForTimeout(400);

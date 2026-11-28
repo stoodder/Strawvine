@@ -123,7 +123,7 @@ for (const width of [195, 320, 375]) {
       await seedRealData(page);
     });
 
-    test("every screen, and Today's editors", async ({ page }) => {
+    test("every screen, Today's editors, and the Metcon editor on Train", async ({ page }) => {
       const progressViews = ["body", "fuel", "activity", "strength"].map((view) => `/progress?view=${view}`);
       for (const path of ["/", "/train", "/progress", ...progressViews, "/goals", "/settings", "/program", "/train/2026-10-19"]) {
         await page.goto(path);
@@ -132,7 +132,7 @@ for (const width of [195, 320, 375]) {
         expect(await pageOverflow(page), `${path} at ${width} px`).toBeNull();
       }
       await page.goto("/");
-      for (const row of ["Nutrition", "Steps", "Metcon"]) {
+      for (const row of ["Morning check-in", "Nutrition", "Steps"]) {
         await page
           .locator("button[aria-controls]")
           .filter({ hasText: new RegExp(`^${row}`) })
@@ -141,6 +141,11 @@ for (const width of [195, 320, 375]) {
         await page.waitForTimeout(400);
         expect(await pageOverflow(page), `Today with ${row} open at ${width} px`).toBeNull();
       }
+      // The metcon (a long benchmark name, notes with a URL) is edited on Train: its row there, its section opened.
+      await page.getByRole("link", { name: /^Metcon/ }).click();
+      await expect(page.locator("#metcon").getByRole("textbox", { name: "Metcon notes" })).toBeVisible();
+      await page.waitForTimeout(400);
+      expect(await pageOverflow(page), `Train's Metcon open at ${width} px`).toBeNull();
       // The swipe that used to pan the page: nothing moves sideways.
       await page.goto("/train");
       await expect(page.getByRole("button", { name: `${UNBREAKABLE} options` })).toBeVisible();
@@ -169,7 +174,7 @@ for (const width of [195, 320, 375]) {
       await page.keyboard.press("Escape");
       await expect(superset).toHaveCount(0);
 
-      await page.getByRole("button", { name: "Exercise", exact: true }).click();
+      await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
       const add = page.getByRole("dialog");
       const search = add.getByRole("textbox", { name: "Search or create exercise" });
       await expect(search).toBeVisible();

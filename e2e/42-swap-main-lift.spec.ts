@@ -77,7 +77,7 @@ async function seed(page: Page) {
   await call("PUT", "/api/sessions/2026-10-21", session("2026-10-21", "Legs", lunge.id, 50));
 }
 
-const mainLift = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Main lift" }) });
+const mainLift = (page: Page) => page.locator('[data-subsection="main lift"]');
 const swapSheet = (page: Page) => page.getByRole("dialog", { name: "Swap the main lift" });
 const saved = async (page: Page, date: string) => (await serverData(page)).sessions.find((s) => s.date === date);
 const mainOf = (s: Session) => s.blocks.find((b) => b.kind === "primary")!.exercises[0]!;
@@ -100,8 +100,8 @@ async function logAndFinish(page: Page, lift: string) {
     await open.first().click();
     await expect(open).toHaveCount(n - 1);
   }
-  await page.getByRole("button", { name: "Finish session" }).click();
-  await expect(page.getByRole("heading", { name: "Session complete" })).toBeVisible();
+  await page.getByRole("button", { name: "Finish strength", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expectSynced(page);
 }
@@ -274,13 +274,15 @@ test("a lift without a max: its row opens the max sheet, and the swap follows th
 
 test("'Another exercise': the main lift is skipped and a dumbbell press added with hand-entered loads", async ({ page }) => {
   await page.getByRole("button", { name: "Swap Deadlift for another lift" }).click();
-  await swapSheet(page).getByRole("button", { name: /^Another exercise/ }).click();
+  await swapSheet(page)
+    .getByRole("button", { name: /^Another exercise/ })
+    .click();
   const add = page.getByRole("dialog", { name: "Add exercise" });
   await expect(swapSheet(page)).toHaveCount(0);
   await add.getByRole("textbox", { name: "Search or create exercise" }).fill("DB shoulder press");
   await add.getByRole("button", { name: /Create & add/ }).click();
   await expect(add).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Unskip Deadlift" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bring back Deadlift" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^DB shoulder press set 1:/ })).toBeVisible();
   await expectSynced(page);
   const s = (await saved(page, TUE))!;
