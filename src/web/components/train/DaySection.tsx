@@ -2,13 +2,14 @@
  * One section of the training day (design A.2 / A.4 / A.11): a numbered head, then its body.
  * Pure: it shows what its props say.
  *
- * Head: a mono index ("02", lime with a faint glow on the current section), the name as a light
- * title, a meta line under it that truncates and never wraps (its full text is the section's
- * accessible description), and at the right, on the title's line: an optional control (`action`,
- * "Remove"), then **Skip** (`onSkip`: a quiet button, so that it never reads as the state), then
- * the state — the caller's check (`check`, Metcon and Zone 2), or what the state says: a count
- * ("5/16"), a lit check once done, NOT TODAY or NOT DONE (mono labels: a state, not a control).
- * The check sits in the same right-hand column as every set's check.
+ * Head: a mono index ("02", lime with a faint glow on the current section; none when the day has
+ * one section), the name as a light title, a meta line under it that truncates and never wraps
+ * (its full text is the section's accessible description), and at the right, on the title's line:
+ * an optional control (`action`, "Remove"), then what the state says — a count ("0/9", only while
+ * there is no hairline: progress is said once), a lit check once done, NOT TODAY or NOT DONE (mono
+ * labels: a state) — then **Skip** (`onSkip`: the quiet mono action of the main lift's SKIP, after
+ * a "·" when a count shows), then the caller's check (`check`, Metcon and Zone 2). The check sits
+ * in the same right-hand column as every set's check.
  *
  * Under the head, an optional hairline fills with `progress` (and `sweep` runs one pass of light
  * along it when the section completes). A section that is Not today shows one muted line (what it
@@ -27,15 +28,15 @@ export type SectionState = "todo" | "active" | "done" | "skipped" | "missed" | "
 export interface DaySectionProps {
   /** The anchor id ("strength"). */
   id: string;
-  /** 1-based position in the day: shown as "01". */
-  index: number;
+  /** 1-based position in the day: shown as "01". None (a day of one section): no index column. */
+  index?: number;
   title: string;
   /** The line under the title ("Push · 3,630 lb moved"): one line, truncated. Put numbers in `text-fg-2`. */
   meta?: ReactNode;
   state: SectionState;
   /** The section the day is at: a lime index. */
   current?: boolean;
-  /** Logged / planned sets: "5/16" at the right while there is no check (and read out in words). */
+  /** Logged / planned sets: "5/16" at the right while there is no check and no hairline (always read out in words). */
   count?: { done: number; total: number; unit?: string };
   /** 0…1: the hairline under the head, filled this far. Omit for no hairline. */
   progress?: number;
@@ -43,7 +44,7 @@ export interface DaySectionProps {
   check?: ReactNode;
   /** A control before the state ("Remove" on an added section). */
   action?: ReactNode;
-  /** Shows **Skip**, which makes it Not today (pass it only on today or the day's draft, while nothing in it is logged). */
+  /** Shows **Skip**, which makes it Not today (pass it only on today, while nothing in it is logged). */
   onSkip?: () => void;
   /** A Not-today section's Bring back. */
   onBringBack?: () => void;
@@ -65,6 +66,13 @@ function stateText(state: SectionState, count: DaySectionProps["count"]): { show
     return { shown: `${count.done}/${count.total}`, said: `${count.done} of ${count.total} ${count.unit ?? "sets"}` };
   return null;
 }
+
+/** The mono "·" between a head's state and its Skip. */
+const Dot = () => (
+  <span aria-hidden className="label px-1.5">
+    ·
+  </span>
+);
 
 /** The small mono button of a section head ("Bring back"). */
 function HeadButton({
@@ -128,6 +136,10 @@ export function DaySection({
   const p = progress === undefined ? undefined : Math.max(0, Math.min(1, progress || 0));
   const skipped = state === "skipped";
   const showBody = !folded && !skipped && children != null;
+  /** A count says progress; with the hairline there, the line says it (the words stay for a screen reader). */
+  const countSaid = !!said && !!count && (state === "active" || state === "todo");
+  const shownState = said && !(countSaid && p !== undefined) ? said : null;
+  const numbered = index !== undefined;
 
   return (
     <section
@@ -135,49 +147,81 @@ export function DaySection({
       aria-labelledby={headingId}
       aria-describedby={meta ? metaId : undefined}
       data-state={state}
+      data-day-section=""
+      data-folded={folded ? "" : undefined}
       className={clsx("mt-(--section-gap) scroll-mt-[calc(env(safe-area-inset-top)+1.25rem)]", className)}
     >
       {/* The meta runs under the state column too, so on a narrow phone it keeps the whole width.
           The state column's 44px controls are centred on the 32px title line without making it taller. */}
-      <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-3">
-        <span
-          aria-hidden
-          data-index=""
-          className={clsx(
-            "col-start-1 row-span-2 row-start-1 pt-1 font-mono text-xs tracking-[0.08em]",
-            current ? "glow-text text-accent" : "text-mute",
-          )}
-        >
-          {String(index).padStart(2, "0")}
-        </span>
+      <div className={clsx("grid gap-x-3", numbered ? "grid-cols-[1.5rem_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto]")}>
+        {numbered && (
+          <span
+            aria-hidden
+            data-index=""
+            className={clsx(
+              "col-start-1 row-span-2 row-start-1 pt-1 font-mono text-xs tracking-[0.08em]",
+              current ? "glow-text text-accent" : "text-mute",
+            )}
+          >
+            {String(index).padStart(2, "0")}
+          </span>
+        )}
         <h2
           id={headingId}
           tabIndex={-1}
           data-section-heading=""
-          className="col-start-2 row-start-1 min-w-0 text-2xl leading-8 font-light tracking-[-0.015em]"
+          className={clsx(
+            numbered ? "col-start-2" : "col-start-1",
+            "row-start-1 min-w-0 text-2xl leading-8 font-light tracking-[-0.015em]",
+          )}
         >
           {title}
         </h2>
         {meta && (
-          <p id={metaId} className="col-span-2 col-start-2 row-start-2 mt-0.5 truncate text-[0.8125rem] leading-[1.125rem] text-mute">
+          <p
+            id={metaId}
+            className={clsx(
+              numbered ? "col-start-2" : "col-start-1",
+              "col-span-2 row-start-2 mt-0.5 truncate text-[0.8125rem] leading-[1.125rem] text-mute",
+            )}
+          >
             {meta}
           </p>
         )}
         {(action || onSkip || check || said || state === "done") && (
-          <div className="col-start-3 row-start-1 -my-1.5 flex items-center">
+          <div className={clsx(numbered ? "col-start-3" : "col-start-2", "row-start-1 -my-1.5 flex items-center")}>
             {action}
+            {check || state === "done" ? null : shownState ? (
+              <span className="label inline-flex min-h-11 items-center whitespace-nowrap">
+                {shownState.shown === shownState.said ? (
+                  shownState.shown
+                ) : (
+                  <>
+                    <span aria-hidden>{shownState.shown}</span>
+                    <span className="sr-only">{shownState.said}</span>
+                  </>
+                )}
+              </span>
+            ) : countSaid ? (
+              <span className="sr-only">{said!.said}</span>
+            ) : null}
             {onSkip && (
-              // A quiet button, in words — unlike NOT TODAY, the state it leads to, in the head's mono labels.
-              // Visibly a pill, 44px to the touch (`chip`'s hit area).
-              <button
-                type="button"
-                onClick={onSkip}
-                aria-label={`Skip ${title}`}
-                data-skip-section={id}
-                className={clsx("chip shrink-0 bg-white/[0.04] text-fg-2", check && "mr-1")}
-              >
-                Skip
-              </button>
+              // The quiet mono action of the main lift's SKIP; NOT TODAY, the state it leads to, shows only once skipped.
+              <>
+                {shownState && <Dot />}
+                <button
+                  type="button"
+                  onClick={onSkip}
+                  aria-label={`Skip ${title}`}
+                  data-skip-section={id}
+                  className={clsx(
+                    "tap label inline-flex min-h-11 shrink-0 items-center px-2 whitespace-nowrap text-mute",
+                    !check && "-mr-2",
+                  )}
+                >
+                  Skip
+                </button>
+              </>
             )}
             {check ? (
               <CheckCell>{check}</CheckCell>
@@ -188,24 +232,13 @@ export function DaySection({
                 </span>
                 <span className="sr-only">Done</span>
               </CheckCell>
-            ) : said && !onSkip ? (
-              <span className="label inline-flex min-h-11 items-center whitespace-nowrap">
-                {said.shown === said.said ? (
-                  said.shown
-                ) : (
-                  <>
-                    <span aria-hidden>{said.shown}</span>
-                    <span className="sr-only">{said.said}</span>
-                  </>
-                )}
-              </span>
             ) : null}
           </div>
         )}
       </div>
 
       {p !== undefined && (
-        <div aria-hidden data-hairline="" className="relative mt-3.5 ml-9 h-px bg-(--hairline)">
+        <div aria-hidden data-hairline="" className={clsx("relative mt-3.5 h-px bg-(--hairline)", numbered && "ml-9")}>
           <span
             className="glow-line progress-fill absolute inset-x-0 -top-px h-0.5 rounded-full"
             style={{ "--progress": p } as CSSProperties}

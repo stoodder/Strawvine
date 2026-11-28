@@ -9,9 +9,11 @@
  *
  * On the training day (flag `trainDay`, SPEC §6.7) the line under the title is the **day line**
  * (`dayLine`, from `describeDay`): one line that is always there and never wraps, so its height
- * never changes — "1 of 4 done · Strength in progress", "Rest day · nothing planned", "DAY COMPLETE
- * · 3 of 4 · Rehab not today", "PREVIEW · 4 sections planned". The day's rail (`rail`) follows the
- * chips; a complete day's title glows (`complete`).
+ * never changes — "Strength in progress", "Next: Metcon", "Not done: Metcon, Zone 2", "Rest day ·
+ * Zone 2 added", "DAY COMPLETE · Rehab not today", "PREVIEW · 4 sections planned". It says where
+ * the day is, not how far: the rail counts. The day becoming complete on today is announced
+ * (politely). The day's rail (`rail`) follows the chips; a complete day's title glows
+ * (`complete`). The date bar is the way back to today: no "← Today" chip.
  */
 import clsx from "clsx";
 import { useId, useState, type ReactNode } from "react";
@@ -45,48 +47,49 @@ export interface DayLineView {
   text: string;
 }
 
+/** Each section's name once, in the day's order. */
+const words = (list: ReadonlyArray<Pick<DaySectionInfo, "key">>) =>
+  list.map((s) => SECTION_TITLE[s.key]).filter((w, i, all) => all.indexOf(w) === i);
 /** "Metcon", "Metcon and Rehab", "Metcon, Rehab and Zone 2". */
 const names = (list: ReadonlyArray<Pick<DaySectionInfo, "key">>) => {
-  const words = list.map((s) => SECTION_TITLE[s.key]).filter((w, i, all) => all.indexOf(w) === i);
-  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  const ws = words(list);
+  return ws.length < 2 ? (ws[0] ?? "") : `${ws.slice(0, -1).join(", ")} and ${ws.at(-1)}`;
 };
 
 /**
- * What the day line says about the day's sections (`daySections`), derived and never stored:
+ * What the day line says about the day's sections (`daySections`), derived and never stored. It
+ * says where the day is, never how far (the rail counts):
  * - no section: "Rest day · nothing planned";
  * - a preview: PREVIEW · "4 sections planned";
- * - complete (`dayComplete`): DAY COMPLETE · "3 of 4" and what was Not today ("Rehab not today");
- * - a past day: "2 of 4 done" and what wasn't ("Zone 2 not done");
- * - today: "1 of 4 done" and the section the day is at ("Strength in progress", "Next: Metcon"),
- *   else what was Not today.
+ * - complete (`dayComplete`): DAY COMPLETE, and what was Not today ("Rehab not today");
+ * - nothing planned, only sections added: "Rest day · Zone 2 added";
+ * - a past day: what wasn't done ("Not done: Metcon, Strength, Zone 2"), or "Nothing logged" when
+ *   nothing was (`past`; inferred from a section only a past day has — Not done, Not set up);
+ * - today: the section the day is at ("Strength in progress", "Next: Metcon"), else what was Not
+ *   today.
  * Rehab not set up yet (no exercises) isn't counted, as day complete leaves it out.
  */
 export function describeDay(
   sections: ReadonlyArray<DaySectionInfo>,
-  opts: { preview: boolean; complete: boolean; current: DaySectionInfo | null },
+  opts: { preview: boolean; complete: boolean; current: DaySectionInfo | null; past?: boolean },
 ): DayLineView {
   if (!sections.length) return { ...(opts.preview && { badge: "Preview" }), text: "Rest day · nothing planned" };
   if (opts.preview) return { badge: "Preview", text: `${sections.length} ${sections.length === 1 ? "section" : "sections"} planned` };
   const counted = sections.filter((s) => !s.empty);
   if (!counted.length) return { text: `${names(sections)} · not set up yet` };
-  const done = counted.filter((s) => s.status === "done").length;
   const skipped = counted.filter((s) => s.status === "skipped");
-  const of = `${done} of ${counted.length}`;
-  if (opts.complete) return { lead: "Day complete", text: skipped.length ? `${of} · ${names(skipped)} not today` : of };
-  const missed = counted.filter((s) => s.status === "notDone");
+  if (opts.complete) return { lead: "Day complete", text: skipped.length ? `${names(skipped)} not today` : "" };
+  // Nothing planned: what was added doesn't make it a training day.
+  if (sections.every((s) => s.added)) return { text: `Rest day · ${names(sections)} added` };
+  const past = opts.past ?? sections.some((s) => s.status === "notDone" || s.status === "notSetUp");
+  if (past) {
+    const open = counted.filter((s) => s.status !== "done" && s.status !== "skipped");
+    if (counted.every((s) => s.status === "notDone")) return { text: "Nothing logged" };
+    if (open.length) return { text: `Not done: ${words(open).join(", ")}` };
+  }
   const now = opts.current;
-  // Nothing planned: what was added doesn't make it a training day until something of it is done or begun.
-  if (!done && sections.every((s) => s.added) && (!now || now.status !== "progress")) return { text: "Rest day · nothing planned" };
-  const tail = now
-    ? now.status === "progress"
-      ? `${SECTION_TITLE[now.key]} in progress`
-      : `Next: ${SECTION_TITLE[now.key]}`
-    : missed.length
-      ? `${names(missed)} not done`
-      : skipped.length
-        ? `${names(skipped)} not today`
-        : "";
-  return { text: tail ? `${of} done · ${tail}` : `${of} done` };
+  if (now) return { text: now.status === "progress" ? `${SECTION_TITLE[now.key]} in progress` : `Next: ${SECTION_TITLE[now.key]}` };
+  return { text: skipped.length ? `${names(skipped)} not today` : "" };
 }
 
 /** How each of the domain's statuses shows on the rail. */
@@ -116,12 +119,18 @@ export function railNodes(
     zone2: { minutes: number | null; planned: number };
   },
 ): RailNode[] {
+  // Two rehab blocks at once: each node's name says which.
+  const rehabs = sections.filter((s) => s.key === "rehab").length;
   return sections.map((s) => {
     const node: RailNode = { id: opts.anchor(s), name: SECTION_TITLE[s.key], state: RAIL_STATE[s.status], current: s === opts.current };
+    if (s.key === "rehab" && rehabs > 1) node.spokenName = `Rehab, ${s.rehab?.program?.name || "Rehab block"}`;
     const sets = s.key === "strength" || s.key === "rehab";
     if (sets && s.counts.total > 0) node.count = { done: s.counts.done, total: s.counts.total };
-    if (s.status === "notSetUp" || (s.empty && s.status === "todo")) node.status = "Not set up";
-    else if (s.status === "planned") {
+    if (s.status === "notSetUp" || (s.empty && s.status === "todo")) {
+      node.status = "Not set up";
+      // Said as its state: "Rehab, not set up" (not "to do").
+      node.saidState = "not set up";
+    } else if (s.status === "planned") {
       if (sets && s.counts.total > 0) {
         node.status = `${s.counts.total} sets`;
         node.spoken = `${s.counts.total} sets planned`;
@@ -192,6 +201,18 @@ export interface TrainHeaderProps {
   complete?: boolean;
   /** The words of "Do this session today" (the training day: "Do this strength session today"). */
   moveLabel?: string;
+}
+
+/**
+ * Says "Day complete" politely as the day becomes complete on today (the region is there from the
+ * first render, so arriving on a day already complete says nothing).
+ */
+function DayCompleteAnnouncer({ complete }: { complete: boolean }) {
+  return (
+    <p role="status" data-day-complete-status="" className="sr-only">
+      {complete ? "Day complete" : ""}
+    </p>
+  );
 }
 
 export function TrainHeader({
@@ -323,7 +344,7 @@ export function TrainHeader({
             {dayLine.lead && (
               <>
                 <span className="label glow-text text-accent">{dayLine.lead}</span>
-                {" · "}
+                {dayLine.text && " · "}
               </>
             )}
             {dayLine.text}
@@ -420,9 +441,11 @@ export function TrainHeader({
             </Link>
           </p>
         )}
-        {(!isToday || recalc) && (
+        {dayLine && <DayCompleteAnnouncer complete={complete && isToday} />}
+        {/* The training day goes back to today from the date bar: no chip of its own. */}
+        {((!isToday && (!dayLine || canMove)) || recalc) && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-            {!isToday && (
+            {!isToday && !dayLine && (
               <Link to="/train" className="label inline-flex min-h-11 items-center text-accent">
                 ← Today
               </Link>

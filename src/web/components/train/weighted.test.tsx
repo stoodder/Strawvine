@@ -33,6 +33,33 @@ const exercise = (o: Partial<Exercise> & Pick<Exercise, "id" | "name">): Exercis
   ...o,
 });
 
+describe("the add sheet's order", () => {
+  it("opened for Core: core first, then the other accessories, the barbell lifts last", () => {
+    const library = [
+      exercise({ id: 1, name: "Back squat", category: "primary", tracksMax: true }),
+      exercise({ id: 2, name: "Cable row" }),
+      exercise({ id: 3, name: "Plank", category: "core", measure: "seconds", weighted: false }),
+      exercise({ id: 4, name: "Farmer's carry", category: "carry", measure: "meters" }),
+      exercise({ id: 5, name: "Ab wheel", category: "core", weighted: false }),
+    ];
+    render(
+      <AddExerciseSheet
+        open
+        onClose={() => {}}
+        title="Add to Core"
+        exercises={library}
+        recentIds={[4]}
+        prefer="core"
+        onPick={() => {}}
+        onCreate={async () => {}}
+      />,
+      { container: root() },
+    );
+    const names = [...document.querySelectorAll("ul li button > span:first-child")].map((el) => el.textContent);
+    expect(names).toEqual(["Plank", "Ab wheel", "Farmer's carry", "Cable row", "Back squat"]);
+  });
+});
+
 describe("creating an exercise", () => {
   const library = [
     exercise({ id: 1, name: "Pull-up", weighted: false }),
@@ -57,8 +84,7 @@ describe("creating an exercise", () => {
   };
   const search = () => screen.getByRole("textbox", { name: "Search or create exercise" });
   const loadGroup = () => screen.getByRole("group", { name: "Load" });
-  const pressed = (name: "Weighted" | "Unweighted") =>
-    within(loadGroup()).getByRole("button", { name }).getAttribute("aria-pressed");
+  const pressed = (name: "Weighted" | "Unweighted") => within(loadGroup()).getByRole("button", { name }).getAttribute("aria-pressed");
 
   it("offers the load as a choice like the category and measure: weighted for reps", async () => {
     const user = userEvent.setup();
@@ -137,9 +163,11 @@ describe("creating an exercise", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(await screen.findByRole("button", { name: "reopen" }));
     await user.type(search(), "Hammer curl");
-    expect(within(screen.getByRole("group", { name: "Measured in" })).getByRole("button", { name: "Reps" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    expect(
+      within(screen.getByRole("group", { name: "Measured in" }))
+        .getByRole("button", { name: "Reps" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
     expect(pressed("Weighted")).toBe("true");
     await user.click(screen.getByRole("button", { name: /Create & add/ }));
     expect(onCreate).toHaveBeenLastCalledWith({ name: "Hammer curl", category: "accessory", measure: "reps", weighted: true });
@@ -214,7 +242,14 @@ describe("set rows", () => {
           measure="meters"
           weighted={false}
         />
-        <AccessorySetRow preview exerciseName="Carry" index={2} set={set({ id: "s3", targetReps: 40, targetWeight: 70 })} measure="meters" weighted />
+        <AccessorySetRow
+          preview
+          exerciseName="Carry"
+          index={2}
+          set={set({ id: "s3", targetReps: 40, targetWeight: 70 })}
+          measure="meters"
+          weighted
+        />
       </ul>,
       { container: root() },
     );
@@ -304,7 +339,9 @@ describe("set editor", () => {
     const line = within(dialog).getByText(hint);
     expect(line.tagName).toBe("P");
     // Before the steppers.
-    expect(line.compareDocumentPosition(screen.getByRole("button", { name: "Increase seconds" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      line.compareDocumentPosition(screen.getByRole("button", { name: "Increase seconds" })) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Log set", description: hint })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save target" }).hasAttribute("aria-describedby")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Increase load" }));

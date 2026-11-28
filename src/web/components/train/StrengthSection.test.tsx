@@ -14,7 +14,7 @@ import type { Block, BlockExercise, Session, SetEntry } from "../../../shared/sc
 import { scopeState, skipSection, type DaySection as DaySectionInfo } from "../../../shared/sections";
 import { blankSet, strengthCounts } from "../../../shared/session";
 import type { BlockActions, BlockListContext } from "./ExerciseBlockList";
-import { StrengthSection, type StrengthSectionProps, type StrengthSkips } from "./StrengthSection";
+import { StrengthSection, strengthHighlight, type StrengthSectionProps, type StrengthSkips } from "./StrengthSection";
 
 const names: Record<number, string> = { 1: "Bench press", 10: "Rows", 11: "Dips", 20: "Plank", 21: "Hollow hold" };
 const sets = (id: string, n = 2, o: Partial<SetEntry> = {}) =>
@@ -181,23 +181,23 @@ describe("StrengthSection on the training day", () => {
     expect(onReorder).toHaveBeenCalledTimes(1);
   });
 
-  it("Not today on Accessories, Core and Strength while nothing in it is logged — not once something is", () => {
+  it("Skip on Accessories, Core and Strength while nothing in it is logged — not once something is", () => {
     const { p, onSkip } = props(session());
     show(p);
-    fireEvent.click(screen.getByRole("button", { name: "Not today: Core" }));
-    fireEvent.click(screen.getByRole("button", { name: "Not today: Accessories" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip Core" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip Accessories" }));
     fireEvent.click(screen.getByRole("button", { name: "Skip Strength" }));
     expect(onSkip.mock.calls.map((c) => c[0])).toEqual(["core", "accessories", "strength"]);
   });
 
-  it("a set logged in Accessories: its Not today and Strength's go; Core's stays", () => {
+  it("a set logged in Accessories: its Skip and Strength's go; Core's stays", () => {
     const logged: Block = { ...rows, exercises: [ex(10, { sets: sets("10", 2, { done: true, reps: 10 }) })] };
     const s = session([main, logged, dips, couplet]);
     const { p } = props(s, { section: info(s, { status: "progress" }) });
     show(p);
-    expect(screen.queryByRole("button", { name: "Not today: Accessories" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Accessories" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip Strength" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Not today: Core" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Skip Core" })).toBeTruthy();
     expect(within(subsection("accessories")).getByText("2 of 4 sets")).toBeTruthy();
   });
 
@@ -248,7 +248,7 @@ describe("StrengthSection on the training day", () => {
     );
     // Held: Core is still its list (each exercise as skipped, as ever), not the one line that replaces it.
     expect(subsection("core").querySelector("[data-skipped-row]")).toBeNull();
-    expect(within(subsection("core")).getByRole("button", { name: "Unskip Plank" })).toBeTruthy();
+    expect(within(subsection("core")).getByRole("button", { name: "Bring back Plank" })).toBeTruthy();
     act(() => field.blur());
     await waitFor(() => expect(subsection("core").querySelector("[data-skipped-row]")).not.toBeNull());
     field.remove();
@@ -265,5 +265,82 @@ describe("StrengthSection on the training day", () => {
     expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Exercise" })).toBeTruthy();
     expect(document.querySelectorAll("[data-fold-end]")).toHaveLength(1);
+  });
+
+  it("the subsection label row reads 0/4 · Skip until skipped; NOT TODAY only once skipped", () => {
+    const { p } = props(session());
+    show(p);
+    const row = subsection("core").querySelector("h3")!.parentElement!;
+    expect(row.textContent).toContain("0/4");
+    expect(within(row).getByRole("button", { name: "Skip Core" }).textContent).toBe("Skip");
+    expect(within(row).queryByText("Not today")).toBeNull();
+  });
+
+  it("the head: no count beside the hairline, the plan's label not repeated (the title is it), sets until something moved", () => {
+    const { p } = props(session());
+    show(p);
+    const section = screen.getByRole("region", { name: "Strength" });
+    const head = section.querySelector("[data-section-heading]")!.parentElement!;
+    expect(head.textContent).not.toContain("0/12");
+    expect(section.querySelector("[data-hairline]")).not.toBeNull();
+    expect(head.querySelector("p")!.textContent).toBe("12 sets");
+  });
+
+  it("an extra session's head names it; what was moved follows", () => {
+    const s = { ...session(), label: "Extra session" };
+    const { p } = props(s, { section: info(s, { planned: false, added: true }), volume: 3630 });
+    show(p);
+    const head = screen.getByRole("region", { name: "Strength" }).querySelector("[data-section-heading]")!.parentElement!;
+    expect(head.querySelector("p")!.textContent).toBe("Extra session · 3,630 lb moved");
+  });
+
+  it("finished: the AMRAP beaten goes in gold in the head's meta", () => {
+    const amrap: Block = {
+      ...main,
+      exercises: [
+        ex(1, { sets: [{ ...blankSet({ id: "a", targetReps: 10, targetWeight: 150 }), amrap: true, done: true, reps: 12, weight: 150 }] }),
+      ],
+    };
+    const s = { ...session([amrap, rows]), completedAt: "2026-11-02T18:00:00.000Z" };
+    const { p } = props(s, { section: info(s, { status: "done" }), volume: 1800 });
+    show(p);
+    const gold = screen.getByText("AMRAP +2 reps");
+    expect(gold.className).toContain("text-gold");
+    expect(gold.closest("p")!.textContent).toBe("1,800 lb moved · AMRAP +2 reps");
+  });
+
+  it("strengthHighlight: a new max first, else the AMRAP beaten by most; none at target", () => {
+    const set = (o: Partial<SetEntry>) => ({ ...blankSet({ id: "x", targetReps: 10, targetWeight: 150 }), amrap: true, done: true, ...o });
+    const one = (o: Partial<SetEntry>) => ({ blocks: [{ ...main, exercises: [ex(1, { sets: [set(o)] })] }] });
+    expect(strengthHighlight(one({ reps: 10 }))).toBeNull();
+    expect(strengthHighlight(one({ reps: 11 }))).toBe("AMRAP +1 rep");
+    expect(strengthHighlight(one({ reps: 13, appliedProgressionLb: 5 }))).toBe("New max +5 lb");
+    expect(strengthHighlight({ blocks: [{ ...main, skipped: true, exercises: [ex(1, { sets: [set({ reps: 13 })] })] }] })).toBeNull();
+  });
+
+  it("a record (finished, a past day): no + Exercise, no Reorder; an empty Core isn't there", () => {
+    const s = { ...session([main, rows, dips]), completedAt: "2026-11-02T18:00:00.000Z" };
+    const { p } = props(s, { section: info(s, { status: "done" }), day: { ...day, isRecord: true } });
+    show(p);
+    expect(screen.queryByRole("button", { name: /^Add exercise to/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(subsection("core")).toBeNull();
+    expect(listed(subsection("accessories"))).toEqual(["Rows", "Dips"]);
+  });
+
+  it("an empty Core says where core work comes from, and keeps its + Exercise", () => {
+    const s = session([main, rows, dips]);
+    const { p } = props(s);
+    show(p);
+    const core = subsection("core");
+    expect(core.querySelector("[data-core-empty]")!.textContent).toBe("Move core work here from ⋯an exercise's options or Reorder");
+    expect(within(core).getByRole("button", { name: "Add exercise to Core" })).toBeTruthy();
+  });
+
+  it("a day of one section (no index): the head still shows, without a number", () => {
+    const { p } = props(session());
+    show({ ...p, index: undefined });
+    const section = screen.getByRole("region", { name: "Strength" });
+    expect(section.querySelector("[data-index]")).toBeNull();
   });
 });

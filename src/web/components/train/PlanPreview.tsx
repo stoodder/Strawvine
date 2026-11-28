@@ -9,8 +9,36 @@
  * (`exerciseSummary`, given every set at its targets).
  */
 import type { ReactNode } from "react";
-import type { Block, BlockExercise } from "../../../shared/schemas";
+import { addDays, formatShortDate, weekdayName } from "../../../shared/dates";
+import { rehabTemplateSource, rehabWeek } from "../../../shared/rehab";
+import type { Block, BlockExercise, RehabProgram, Session } from "../../../shared/schemas";
 import { exerciseSummary } from "./exerciseSummary";
+
+/**
+ * Where a previewed rehab session starts from (DESIGN A.2 "a preview", mockup 09): "from Wed's
+ * session" — the session its carry rule picks (`rehabTemplateSource`), named by its weekday when
+ * it is within the last week, else its short date. Null when nothing carries (a first session).
+ */
+export function rehabCarryNote(date: string, program: Pick<RehabProgram, "id" | "carry">, sessions: ReadonlyArray<Session>): string | null {
+  const source = rehabTemplateSource(date, program, sessions);
+  if (!source) return null;
+  const recent = source.date >= addDays(date, -6);
+  return `from ${recent ? weekdayName(source.date, true) : formatShortDate(source.date)}'s session`;
+}
+
+/**
+ * A previewed rehab section's meta: "Knee rehab · Week 2 · from Wed's session" (the carry
+ * note when something carries).
+ */
+export function rehabPreviewMeta(
+  date: string,
+  program: Pick<RehabProgram, "id" | "carry" | "name" | "start" | "weeks" | "end">,
+  sessions: ReadonlyArray<Session>,
+): string {
+  const week = rehabWeek(program, date);
+  const from = rehabCarryNote(date, program, sessions);
+  return [program.name || "Rehab block", week !== null ? `Week ${week}` : null, from].filter(Boolean).join(" · ");
+}
 
 /** An exercise's plan in one line ("3 × 10 · 50 lb"): its sets taken at their targets. */
 export function planLine(ex: Pick<BlockExercise, "sets" | "measure">, kind: Block["kind"], weighted: boolean): string {

@@ -35,6 +35,10 @@ export interface RailNode {
   spoken?: string;
   /** The section the day is at (in progress, or next to do): its name reads brighter. */
   current?: boolean;
+  /** How the name is read out, if not as shown ("Rehab, Knee rehab" when the day has two rehab blocks). */
+  spokenName?: string;
+  /** How the state is read out in place of the state's word and `status` ("not set up"). */
+  saidState?: string;
 }
 
 /** How each state is shown under a node's name, and said. */
@@ -56,9 +60,11 @@ export function railStatus(node: RailNode): string {
   return RAIL_WORDS[node.state].shown;
 }
 
-/** A node's accessible name: "Strength, in progress, 5 of 16 sets". */
+/** A node's accessible name: "Strength, in progress, 5 of 16 sets"; "Rehab, not set up". */
 export function railNodeName(node: RailNode): string {
-  const parts = [node.name, RAIL_WORDS[node.state].said];
+  const name = node.spokenName ?? node.name;
+  if (node.saidState) return `${name}, ${node.saidState}`;
+  const parts = [name, RAIL_WORDS[node.state].said];
   if (node.status) parts.push(node.spoken ?? node.status);
   else if (node.count && (node.state === "active" || node.state === "todo"))
     parts.push(`${node.count.done} of ${node.count.total} ${node.count.unit ?? "sets"}`);

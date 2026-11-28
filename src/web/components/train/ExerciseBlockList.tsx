@@ -75,6 +75,11 @@ export interface BlockListContext {
   exWeighted: (exerciseId: number) => boolean;
   /** Whether a block shows as its summary row (view state: `useFolds`). */
   folded: (blockId: string) => boolean;
+  /**
+   * The training day's words (flag `trainDay`): an exercise skipped today reads NOT TODAY with
+   * "Bring back", as a skipped section and subsection do. Absent: "Skipped today · Unskip".
+   */
+  dayMode?: boolean;
 }
 
 /** What a block list's controls do: each goes through the screen (its commit, sheets and focus). */
@@ -114,7 +119,7 @@ export interface BlockListProps {
 }
 
 export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListProps) {
-  const { isPreview, isRecord, letters, exName, exWeighted, folded } = ctx;
+  const { isPreview, isRecord, letters, exName, exWeighted, folded, dayMode = false } = ctx;
   return (
     <>
       {blocks.map((b) => {
@@ -184,7 +189,13 @@ export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListPr
                         </div>
                         <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end">
                           <span className="label">
-                            Skipped<span className="max-[16rem]:hidden"> today</span>
+                            {dayMode ? (
+                              "Not today"
+                            ) : (
+                              <>
+                                Skipped<span className="max-[16rem]:hidden"> today</span>
+                              </>
+                            )}
                           </span>
                           {!isPreview && (
                             <>
@@ -193,13 +204,13 @@ export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListPr
                               </span>
                               <button
                                 type="button"
-                                aria-label={`Unskip ${name}`}
+                                aria-label={`${dayMode ? "Bring back" : "Unskip"} ${name}`}
                                 data-ex={`${b.id}:${exIdx}`}
                                 data-control="unskip"
-                                className="tap label -mr-2 min-h-11 px-2 text-accent"
+                                className="tap label -mr-2 min-h-11 px-2 whitespace-nowrap text-accent"
                                 onClick={() => actions.onUnskip(ref)}
                               >
-                                Unskip
+                                {dayMode ? "Bring back" : "Unskip"}
                               </button>
                             </>
                           )}
@@ -336,10 +347,11 @@ function LogRoundRow({ block, letter, onLogRound }: { block: Block; letter: stri
         aria-disabled={off || undefined}
         aria-label={`Log next round of Superset ${letter}`}
         data-log-round={block.id}
-        className="tap inline-flex min-h-11 items-center gap-2 rounded-full bg-glow/[0.08] px-4 text-sm text-glow aria-disabled:cursor-default aria-disabled:opacity-40"
+        // A mono text action like "+ set", in the superset's teal: plain to see, quiet on the page.
+        className="tap label -ml-2 inline-flex min-h-11 items-center gap-1.5 px-2 whitespace-nowrap text-glow aria-disabled:cursor-default aria-disabled:opacity-40"
         onClick={off ? undefined : () => onLogRound(block.id)}
       >
-        <Check size={14} aria-hidden />
+        <Check size={12} strokeWidth={3} aria-hidden />
         Log next round
       </button>
     </div>

@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
+import { Check } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Session } from "../../../shared/schemas";
 import { allLogged } from "../../../shared/session";
@@ -134,12 +135,12 @@ function DoneMark({ value }: { value: number }) {
 }
 
 /**
- * The Finish guardrail of the training day (DESIGN A.4): with sets left, Finish offers to mark
- * the rest Not today ("Core has 6 sets left, Accessories 1. Finish — mark the rest not today /
- * Keep going"); the line under the button says so ahead of time.
+ * The Finish guardrail of the training day (DESIGN A.4): with sets left, Finish asks first ("8 sets
+ * left: Main lift 4, Accessories 4." — "Finish, skip the rest" / "Keep going"); once Strength has
+ * begun, the line under the button counts what is left ("8 sets to go").
  */
 export interface FinishGuardrail {
-  /** What is left, by subsection: "Core has 6 sets left, Accessories 1." */
+  /** What is left, by subsection: "8 sets left: Main lift 4, Accessories 4." */
   left: string;
   /**
    * Finish, every strength exercise with nothing logged marked Not today (`markRestNotToday`).
@@ -149,15 +150,46 @@ export interface FinishGuardrail {
 }
 
 /**
- * "Core has 6 sets left, Accessories 1.": the sets still to log by part, the first named in full.
- * Empty when nothing is left.
+ * "8 sets left: Main lift 4, Accessories 4.": the sets still to log, then by part in the order
+ * given (a part with nothing left is left out). Empty when nothing is left.
  */
 export function setsLeftSentence(parts: ReadonlyArray<{ label: string; left: number }>): string {
   const xs = parts.filter((p) => p.left > 0);
   if (!xs.length) return "";
-  const [first, ...rest] = xs;
-  const head = `${first!.label} has ${first!.left} ${first!.left === 1 ? "set" : "sets"} left`;
-  return `${[head, ...rest.map((p) => `${p.label} ${p.left}`)].join(", ")}.`;
+  const total = xs.reduce((n, p) => n + p.left, 0);
+  return `${total} ${total === 1 ? "set" : "sets"} left: ${xs.map((p) => `${p.label} ${p.left}`).join(", ")}.`;
+}
+
+/**
+ * Strength finished, on the training day (DESIGN A.6): the section's head already carries the lit
+ * check, what was moved and any AMRAP or new max (gold, in its meta), so all that stays here is one
+ * quiet row — "✓ Strength complete" and Reopen — taking the room of the Finish button and its
+ * line, so finishing moves nothing that follows.
+ */
+function StrengthDone({ headingRef, onReopen }: { headingRef: (el: HTMLHeadingElement | null) => void; onReopen: () => void }) {
+  return (
+    <motion.div
+      data-recap=""
+      // The Finish button and the line under it (3.25rem + 0.75rem + 1rem): finishing moves nothing below.
+      className="mb-7 flex h-13 w-full items-center justify-between gap-3"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.3, ease: EASE }}
+    >
+      <h3 ref={headingRef} tabIndex={-1} className="label inline-flex min-w-0 items-center gap-2 text-accent">
+        <Check size={12} strokeWidth={3} aria-hidden className="shrink-0" />
+        <span className="truncate">Strength complete</span>
+      </h3>
+      <button
+        type="button"
+        data-reopen=""
+        className="tap label -mr-2 inline-flex min-h-11 shrink-0 items-center px-2 text-mute"
+        onClick={onReopen}
+      >
+        Reopen
+      </button>
+    </motion.div>
+  );
 }
 
 export function FinishPanel({
@@ -251,7 +283,22 @@ export function FinishPanel({
     [revealAboveDock],
   );
 
+  // The training day: what is left, said once Strength has begun ("8 sets to go"), on a line that is
+  // always there (blank before), so logging never changes the height under the button.
+  const dayMode = noun === "strength";
+  const aheadLine = dayMode && unlogged > 0 && doneSets > 0;
+
   if (session.completedAt) {
+    if (dayMode)
+      return (
+        <StrengthDone
+          headingRef={recapHeading}
+          onReopen={() => {
+            focusNext.current = "finish";
+            onReopen();
+          }}
+        />
+      );
     const lines = recapLines(session, exName);
     return (
       <motion.div
@@ -315,7 +362,7 @@ export function FinishPanel({
 
   if (doneSets === 0 && !allowEmpty)
     return (
-      <div className="flex w-full flex-col items-center gap-2">
+      <div className={clsx("flex w-full flex-col items-center", dayMode ? "gap-3" : "gap-2")}>
         <button type="button" disabled aria-describedby={hintId} className="btn-ghost w-full py-3.5 text-base">
           Finish {noun}
         </button>
@@ -325,7 +372,7 @@ export function FinishPanel({
           ref={(el) => {
             if (el && focusNext.current === "finish") focusNext.current = null;
           }}
-          className="text-xs text-mute"
+          className={clsx("text-xs text-mute", dayMode && "h-4 leading-4")}
         >
           Log a set to finish.
         </p>
@@ -370,7 +417,7 @@ export function FinishPanel({
                     guardrail.onFinishMarkingRest?.();
                   }}
                 >
-                  Finish — mark the rest not today
+                  Finish, skip the rest
                 </button>
                 <button
                   type="button"
@@ -414,18 +461,22 @@ export function FinishPanel({
           <motion.div key="finish" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
             <button
               ref={finishButton}
+              data-finish-button=""
               type="button"
               className="btn-primary w-full py-3.5 text-base"
               onClick={press}
-              aria-describedby={guardrail && unlogged > 0 ? `${hintId}-ahead` : undefined}
+              aria-describedby={aheadLine ? `${hintId}-ahead` : undefined}
             >
               Finish {noun}
             </button>
-            {guardrail && unlogged > 0 && (
-              // Said ahead of time: finishing early marks what's untouched Not today.
-              <p id={`${hintId}-ahead`} className="mt-3 text-center text-xs text-mute">
-                <span className="num text-fg-2">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} to go — or finish now and mark the rest
-                not today.
+            {dayMode && (
+              // What is left, once Strength has begun (not from the first view). The line is always there.
+              <p id={`${hintId}-ahead`} aria-hidden={!aheadLine || undefined} className="mt-3 h-4 text-center text-xs leading-4 text-mute">
+                {aheadLine && (
+                  <>
+                    <span className="num text-fg-2">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} to go
+                  </>
+                )}
               </p>
             )}
           </motion.div>

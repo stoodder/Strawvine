@@ -162,15 +162,15 @@ describe("Finish in the dock", () => {
 });
 
 describe("setsLeftSentence", () => {
-  it("names the first part in full, the others by their count; leaves out what has nothing left", () => {
+  it("the sets left, then by part in order; leaves out what has nothing left", () => {
     expect(
       setsLeftSentence([
-        { label: "Main lift", left: 0 },
-        { label: "Core", left: 6 },
-        { label: "Accessories", left: 1 },
+        { label: "Main lift", left: 4 },
+        { label: "Accessories", left: 4 },
+        { label: "Core", left: 0 },
       ]),
-    ).toBe("Core has 6 sets left, Accessories 1.");
-    expect(setsLeftSentence([{ label: "Accessories", left: 1 }])).toBe("Accessories has 1 set left.");
+    ).toBe("8 sets left: Main lift 4, Accessories 4.");
+    expect(setsLeftSentence([{ label: "Accessories", left: 1 }])).toBe("1 set left: Accessories 1.");
     expect(setsLeftSentence([{ label: "Core", left: 0 }])).toBe("");
   });
 });
@@ -192,20 +192,18 @@ describe("Finish strength (the training day)", () => {
     </DockProvider>
   );
 
-  it("says ahead of time that finishing marks the rest not today; the question offers exactly that, or Keep going", async () => {
+  it("counts what is left once Strength has begun; the question offers to skip the rest, or Keep going", async () => {
     const onFinish = vi.fn();
     const onFinishMarkingRest = vi.fn();
-    render(strength({ onFinish, guardrail: { left: "Core has 6 sets left, Accessories 5.", onFinishMarkingRest } }));
+    render(strength({ onFinish, guardrail: { left: "11 sets left: Accessories 5, Core 6.", onFinishMarkingRest } }));
     const button = screen.getByRole("button", { name: "Finish strength" });
-    expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toBe(
-      "11 sets to go — or finish now and mark the rest not today.",
-    );
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)!.textContent).toBe("11 sets to go");
     await userEvent.click(button);
-    const question = await screen.findByRole("group", { name: "Core has 6 sets left, Accessories 5." });
+    const question = await screen.findByRole("group", { name: "11 sets left: Accessories 5, Core 6." });
     expect(within(question).queryByRole("button", { name: "Finish" })).toBeNull();
     await userEvent.click(within(question).getByRole("button", { name: "Keep going" }));
     await userEvent.click(await screen.findByRole("button", { name: "Finish strength" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Finish — mark the rest not today" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Finish, skip the rest" }));
     expect(onFinishMarkingRest).toHaveBeenCalledTimes(1);
     expect(onFinish).not.toHaveBeenCalled();
   });
@@ -225,9 +223,41 @@ describe("Finish strength (the training day)", () => {
     expect(screen.getByText("Log a set to finish.")).toBeTruthy();
   });
 
-  it("finished: the recap is Strength's, a subsection heading under the section", () => {
-    render(strength({ session: { ...session, completedAt: "2026-11-16T18:00:00.000Z" }, doneSets: 16 }));
+  it("not from the first view: nothing logged yet, no count under the button — the line keeps its place", () => {
+    render(
+      strength({
+        doneSets: 0,
+        allowEmpty: true,
+        guardrail: { left: "16 sets left: Main lift 4, Accessories 12.", onFinishMarkingRest: vi.fn() },
+      }),
+    );
+    const button = screen.getByRole("button", { name: "Finish strength" });
+    expect(button.getAttribute("aria-describedby")).toBeNull();
+    expect(document.querySelector("[aria-hidden='true'].h-4")!.textContent).toBe("");
+  });
+
+  it("finished: one quiet row — the heading and Reopen — no ring, no SETS / MOVED", async () => {
+    const onReopen = vi.fn();
+    render(strength({ onReopen, session: { ...session, completedAt: "2026-11-16T18:00:00.000Z" }, doneSets: 16 }));
     expect(screen.getByRole("heading", { level: 3, name: "Strength complete" })).toBeTruthy();
+    expect(document.querySelector("svg circle")).toBeNull();
+    expect(screen.queryByText("Sets")).toBeNull();
+    expect(screen.queryByText("Moved")).toBeNull();
+    const recap = document.querySelector<HTMLElement>("[data-recap]")!;
+    // The room of the Finish button (3.25rem) and its line (0.75rem + 1rem).
+    expect(recap.className).toContain("h-13");
+    expect(recap.className).toContain("mb-7");
+    const reopen = within(recap).getByRole("button", { name: "Reopen" });
+    expect(reopen.className).toContain("label");
+    await userEvent.click(reopen);
+    expect(onReopen).toHaveBeenCalledOnce();
+  });
+
+  it("flag off (noun session): the recap as ever, ring and SETS / MOVED", () => {
+    render(strength({ noun: "session", session: { ...session, completedAt: "2026-11-16T18:00:00.000Z" }, doneSets: 16 }));
+    expect(screen.getByRole("heading", { level: 2, name: "Session complete" })).toBeTruthy();
+    expect(screen.getByText("Sets")).toBeTruthy();
+    expect(screen.getByText("Moved")).toBeTruthy();
   });
 
   it("the dock's pill says what it finishes", () => {

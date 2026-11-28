@@ -6,11 +6,13 @@
  */
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Session } from "../../../shared/schemas";
 import { blankSet } from "../../../shared/session";
 import type { DaySection as DaySectionInfo } from "../../../shared/sections";
 import { AddToDay, addableSections, forgetAddedSections, useAddedSections } from "./AddToDay";
 import { DaySection } from "./DaySection";
-import { planLine } from "./PlanPreview";
+import { planLine, rehabCarryNote, rehabPreviewMeta } from "./PlanPreview";
+import { railNodeName } from "./DayRail";
 import { describeDay, railNodes } from "./TrainHeader";
 
 const sec = (key: DaySectionInfo["key"], status: DaySectionInfo["status"], o: Partial<DaySectionInfo> = {}): DaySectionInfo => ({
@@ -22,8 +24,11 @@ const sec = (key: DaySectionInfo["key"], status: DaySectionInfo["status"], o: Pa
   empty: false,
   ...o,
 });
-const line = (sections: DaySectionInfo[], o: { preview?: boolean; complete?: boolean; current?: DaySectionInfo | null } = {}) => {
-  const v = describeDay(sections, { preview: !!o.preview, complete: !!o.complete, current: o.current ?? null });
+const line = (
+  sections: DaySectionInfo[],
+  o: { preview?: boolean; complete?: boolean; current?: DaySectionInfo | null; past?: boolean } = {},
+) => {
+  const v = describeDay(sections, { preview: !!o.preview, complete: !!o.complete, current: o.current ?? null, past: o.past });
   return [v.badge, v.lead, v.text].filter(Boolean).join(" | ");
 };
 
@@ -40,34 +45,40 @@ describe("describeDay", () => {
     expect(line([sec("zone2", "planned")], { preview: true })).toBe("Preview | 1 section planned");
   });
 
-  it("today: what is done, and the section the day is at", () => {
+  it("today: the section the day is at — never a count (the rail counts)", () => {
     const strength = sec("strength", "progress", { counts: { done: 5, total: 16 } });
     const four = [sec("metcon", "done"), strength, sec("rehab", "todo"), sec("zone2", "todo")];
-    expect(line(four, { current: strength })).toBe("1 of 4 done · Strength in progress");
+    expect(line(four, { current: strength })).toBe("Strength in progress");
     const metcon = sec("metcon", "todo");
-    expect(line([metcon, sec("zone2", "todo")], { current: metcon })).toBe("0 of 2 done · Next: Metcon");
+    expect(line([metcon, sec("zone2", "todo")], { current: metcon })).toBe("Next: Metcon");
     // Everything left was skipped, nothing done: not complete.
-    expect(line([sec("metcon", "skipped"), sec("zone2", "skipped")])).toBe("0 of 2 done · Metcon and Zone 2 not today");
+    expect(line([sec("metcon", "skipped"), sec("zone2", "skipped")])).toBe("Metcon and Zone 2 not today");
   });
 
-  it("complete: how many, and what was not today", () => {
+  it("complete: DAY COMPLETE, and what was not today", () => {
     expect(line([sec("metcon", "done"), sec("strength", "done"), sec("rehab", "skipped"), sec("zone2", "done")], { complete: true })).toBe(
-      "Day complete | 3 of 4 · Rehab not today",
+      "Day complete | Rehab not today",
     );
-    expect(line([sec("zone2", "done", { added: true, planned: false })], { complete: true })).toBe("Day complete | 1 of 1");
+    expect(line([sec("zone2", "done", { added: true, planned: false })], { complete: true })).toBe("Day complete");
   });
 
-  it("a past day: what wasn't done; rehab not set up isn't counted", () => {
+  it("a past day: what wasn't done, or nothing logged; rehab not set up isn't counted", () => {
     const past = [sec("metcon", "notDone"), sec("strength", "done"), sec("rehab", "notSetUp", { empty: true }), sec("zone2", "notDone")];
-    expect(line(past)).toBe("1 of 3 done · Metcon and Zone 2 not done");
+    expect(line(past)).toBe("Not done: Metcon, Zone 2");
+    const none = [sec("metcon", "notDone"), sec("strength", "notDone"), sec("rehab", "notSetUp", { empty: true }), sec("zone2", "notDone")];
+    expect(line(none)).toBe("Nothing logged");
+    // Begun and not finished counts as not done on a past day (said by the screen, or inferred from a Not done).
+    const begun = sec("strength", "progress");
+    expect(line([sec("metcon", "done"), begun], { past: true, current: begun })).toBe("Not done: Strength");
     expect(line([sec("rehab", "todo", { empty: true })])).toBe("Rehab · not set up yet");
   });
 
-  it("only sections added for the day: a rest day until one is begun", () => {
+  it("only sections added for the day: a rest day, with what was added", () => {
     const zone2 = sec("zone2", "todo", { added: true, planned: false });
-    expect(line([zone2], { current: zone2 })).toBe("Rest day · nothing planned");
+    expect(line([zone2], { current: zone2 })).toBe("Rest day · Zone 2 added");
     const begun = sec("zone2", "progress", { added: true, planned: false });
-    expect(line([begun], { current: begun })).toBe("0 of 1 done · Zone 2 in progress");
+    expect(line([begun], { current: begun })).toBe("Rest day · Zone 2 added");
+    expect(line([sec("metcon", "todo", { added: true, planned: false }), zone2])).toBe("Rest day · Metcon and Zone 2 added");
   });
 });
 
@@ -85,6 +96,27 @@ describe("railNodes", () => {
       ["rehab", "todo", "Not set up", null, false],
       ["zone2", "done", "35 min", null, false],
     ]);
+    // Not set up is said as its state, not "to do".
+    expect(railNodeName(nodes[2]!)).toBe("Rehab, not set up");
+  });
+
+  it("two rehab blocks: each node's name says which", () => {
+    const program = (id: string, name: string) => ({
+      id,
+      name,
+      start: "2026-11-02",
+      weeks: 6,
+      days: [false, true, false, true, false, true, false],
+      carry: "last" as const,
+    });
+    const knee = sec("rehab", "progress", { counts: { done: 2, total: 9 }, rehab: { id: "knee", program: program("knee", "Knee rehab") } });
+    const hip = sec("rehab", "todo", { counts: { done: 0, total: 6 }, rehab: { id: "hip", program: program("hip", "Hip rehab") } });
+    const nodes = railNodes([knee, hip], { anchor: (s) => s.rehab!.id, current: knee, zone2: { minutes: null, planned: 30 } });
+    expect(nodes.map(railNodeName)).toEqual(["Rehab, Knee rehab, in progress, 2 of 9 sets", "Rehab, Hip rehab, to do, 0 of 6 sets"]);
+    // One rehab block: just "Rehab".
+    expect(railNodeName(railNodes([knee], { anchor: () => "rehab", current: knee, zone2: { minutes: null, planned: 30 } })[0]!)).toBe(
+      "Rehab, in progress, 2 of 9 sets",
+    );
   });
 
   it("a preview says what is planned; a plan done early, the day it was", () => {
@@ -119,7 +151,12 @@ describe("Add to the day", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Add to the day" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add Zone 2 to the day" }));
     expect(onAdd).toHaveBeenCalledWith("zone2");
-    expect(screen.getByText(/don't change the plan or the streak/)).toBeTruthy();
+    // No footnote under the chips: the note is each chip's accessible description.
+    const chip = screen.getByRole("button", { name: "Add Zone 2 to the day" });
+    expect(document.getElementById(chip.getAttribute("aria-describedby")!)!.textContent).toBe(
+      "Logged like a planned section. It doesn't change the plan or the streak.",
+    );
+    expect(screen.queryByText(/don't change the plan or the streak/)).toBeNull();
     rerender(<AddToDay keys={[]} onAdd={onAdd} />);
     expect(container.innerHTML).toBe("");
   });
@@ -152,6 +189,44 @@ describe("the preview's plan lines", () => {
       blankSet({ id: "m2", targetReps: 12, targetWeight: 140, amrap: true }),
     ];
     expect(planLine({ sets: main, measure: "reps" }, "primary", true)).toBe("170 × 6 · 140 × 12 AMRAP");
+  });
+
+  it("a previewed rehab session says where it carries from", () => {
+    const knee = {
+      id: "knee",
+      name: "Knee rehab",
+      start: "2026-10-19",
+      weeks: 6,
+      days: [false, true, false, true, false, true, false],
+      carry: "last" as const,
+    };
+    const rehab = (date: string, done: boolean): Session => ({
+      date,
+      label: "",
+      cycle: null,
+      week: null,
+      deload: false,
+      primaryMaxLb: null,
+      notes: "",
+      completedAt: null,
+      blocks: [
+        {
+          id: `r${date}`,
+          kind: "rehab",
+          rehab: "knee",
+          exercises: [{ exerciseId: 1, measure: "reps", sets: [{ ...blankSet({ id: "s", targetReps: 10, targetWeight: null }), done }] }],
+        },
+      ],
+    });
+    // Friday Oct 30 carries Wednesday's logged session (Monday's was only planned).
+    const sessions = [rehab("2026-10-26", true), rehab("2026-10-28", true)];
+    expect(rehabCarryNote("2026-10-30", knee, sessions)).toBe("from Wed's session");
+    expect(rehabPreviewMeta("2026-10-30", knee, sessions)).toBe("Knee rehab · Week 2 · from Wed's session");
+    // Further back than a week: its date.
+    expect(rehabCarryNote("2026-11-13", knee, sessions)).toBe("from Oct 28's session");
+    // A first session carries nothing.
+    expect(rehabCarryNote("2026-10-30", knee, [])).toBeNull();
+    expect(rehabPreviewMeta("2026-10-30", knee, [])).toBe("Knee rehab · Week 2");
   });
 });
 

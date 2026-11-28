@@ -35,8 +35,9 @@ export function AddExerciseSheet({
   /** By exercise id. Marked ones that can be picked are listed first, those that can't last. */
   marks?: ReadonlyMap<number, ExerciseMark>;
   /**
-   * Where the exercise goes prefers a category (Core's "+ Exercise": core): those are listed first
-   * (after recent use within each), and a new exercise is created in it unless changed.
+   * Where the exercise goes prefers a category (Core's "+ Exercise": core): those are listed first,
+   * then the others, the barbell lifts last (by recent use within each), and a new exercise is
+   * created in it unless changed.
    */
   prefer?: ExerciseCategory;
   onPick: (ex: Exercise) => void;
@@ -64,7 +65,8 @@ export function AddExerciseSheet({
     };
     const rank = (e: Exercise) => {
       const r = recentIds.indexOf(e.id);
-      const preferred = prefer && e.category !== prefer ? 1e8 : 0;
+      // Preferring a category (Core): that category, then the rest, the barbell lifts last.
+      const preferred = !prefer || e.category === prefer ? 0 : e.category === "primary" && prefer !== "primary" ? 2e8 : 1e8;
       return tier(e) * 1e9 + preferred + (r === -1 ? 1e6 + e.id : r);
     };
     return [...matched].sort((a, b) => rank(a) - rank(b));

@@ -110,6 +110,7 @@
   --ring-open: rgb(255 255 255 / 0.3); /* an open node's ring (to do, planned) */
   --ring-quiet: rgb(255 255 255 / 0.22); /* a closed-without-doing node's ring (not today, not done) */
   --section-gap: 3.5rem; /* between the day's sections (subsections keep mt-10) */
+  --section-gap-folded: 2.25rem; /* above a folded section, and above the one after it */
   --fill-ms: 400ms; /* a ring's arc / a line's fill easing to its new value */
   --sweep-ms: 700ms; /* one pass of light along a line when it completes */
 }
@@ -596,4 +597,15 @@
   :is(input, textarea, select):is(.text-xs, .text-sm) {
     font-size: 16px;
   }
+}
+
+/*
+ * The training day's rhythm: a folded section is its head alone, so the gap above it — and above
+ * the section after it — is the tighter --section-gap-folded. Sections may be wrapped (a
+ * `[data-fold]` div), so the next one is found through its wrapper; the gap is inherited.
+ * Folding happens only as the day opens or by hand (folds.ts): nothing moves while in use.
+ */
+[data-day-section][data-folded],
+:is([data-day-section][data-folded], :has(> [data-day-section][data-folded])) + * {
+  --section-gap: var(--section-gap-folded);
 }

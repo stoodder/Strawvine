@@ -9,7 +9,8 @@
  * Zone 2 and Rehab show as "Added for today" with Remove, and nothing is stored for them; once
  * something is logged, the day holds the section (data wins) on every device. Strength is the
  * exception: it saves the existing extra session ("Extra session"). An added section never changes
- * the plan, the checklist or a streak — the footnote says so, once.
+ * the plan, the checklist or a streak — each chip's accessible description says so (nothing is
+ * printed under them).
  *
  * Nothing here moves under a finger: with nothing left to add the block isn't there at all, and
  * the screen holds which chips show while a field is typed in.
@@ -96,6 +97,7 @@ export function AddToDay({
               type="button"
               data-add-section={key}
               aria-label={`Add ${SECTION_TITLE[key]} to the day`}
+              aria-describedby="add-to-the-day-note"
               onClick={() => onAdd(key)}
               className="tap inline-flex min-h-11 items-center gap-2 rounded-full py-1.5 pr-3.5 pl-2 text-[0.9375rem] text-fg-2 shadow-[inset_0_0_0_1px_var(--hairline)] active:bg-white/[0.04]"
             >
@@ -107,8 +109,9 @@ export function AddToDay({
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[0.8125rem] leading-snug text-mute">
-        Added sections are logged like planned ones. They don't change the plan or the streak.
+      {/* Said to a screen reader with each chip, not printed under them: the day stays uncluttered. */}
+      <p id="add-to-the-day-note" hidden>
+        Logged like a planned section. It doesn't change the plan or the streak.
       </p>
     </section>
   );

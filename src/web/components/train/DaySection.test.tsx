@@ -74,7 +74,7 @@ describe("DaySection", () => {
     expect(within(metcon).queryByText("Done")).toBeNull();
   });
 
-  it("offers Skip while untouched — a quiet button in words, not the NOT TODAY state label — in place of the count, before the check", () => {
+  it("offers Skip while untouched — the quiet mono action, never the NOT TODAY state — before the check", () => {
     const onSkip = vi.fn();
     render(
       <DaySection
@@ -92,11 +92,32 @@ describe("DaySection", () => {
     expect(buttons.map((b) => b.textContent)).toEqual(["Remove", "Skip", "Metcon done"]);
     expect(within(region("Metcon")).queryByText("0/3")).toBeNull();
     const skip = screen.getByRole("button", { name: "Skip Metcon" });
-    // Not the mono label the state words are drawn in.
-    expect(skip.className).not.toContain("label");
-    expect(skip.className).toContain("chip");
+    // The main lift's SKIP: a mono text action, not a pill; NOT TODAY shows only once skipped.
+    expect(skip.className).toContain("label");
+    expect(skip.className).not.toContain("chip");
+    expect(within(region("Metcon")).queryByText("Not today")).toBeNull();
     fireEvent.click(skip);
     expect(onSkip).toHaveBeenCalledOnce();
+  });
+
+  it("with a count and no hairline: 0/9 · Skip, as a subsection's label row reads", () => {
+    render(<DaySection id="r" index={3} title="Rehab" state="todo" count={{ done: 0, total: 9 }} onSkip={() => {}} />);
+    const head = region("Rehab");
+    expect(within(head).getByText("0/9")).toBeTruthy();
+    expect(head.textContent).toContain("0/90 of 9 sets·Skip");
+  });
+
+  it("says progress once: with the hairline there, no count beside it (still read out in words)", () => {
+    render(<DaySection id="s" index={2} title="Strength" state="active" count={{ done: 5, total: 16 }} progress={5 / 16} />);
+    const head = region("Strength");
+    expect(within(head).queryByText("5/16")).toBeNull();
+    expect(within(head).getByText("5 of 16 sets").className).toContain("sr-only");
+  });
+
+  it("a day of one section: no index", () => {
+    const { container } = render(<DaySection id="z" title="Zone 2" state="todo" meta="30 min planned" />);
+    expect(container.querySelector("[data-index]")).toBeNull();
+    expect(region("Zone 2").textContent).toBe("Zone 230 min planned");
   });
 
   it("reads NOT TODAY with one muted line and Bring back, in place of its body", () => {

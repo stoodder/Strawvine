@@ -84,7 +84,8 @@ export interface LogSectionInput extends SectionProps {
   section: DaySectionInfo;
   /**
    * The section was added for the day and holds nothing yet ("Added for today", view state): the
-   * head offers Remove in place of Not today. Absent: no Remove.
+   * head offers Remove in place of Skip, and its meta says "Added for today" ("Added" on a past day,
+   * never "Not done"). Absent: no Remove.
    */
   onRemove?: () => void;
 }
@@ -109,7 +110,7 @@ interface LogSectionProps extends LogSectionInput {
 
 export function LogSection({
   day,
-  index = 1,
+  index,
   current = false,
   anchor,
   folded = false,
@@ -214,14 +215,16 @@ export function LogSection({
       </button>
     ) : undefined;
 
-  const state: SectionState = shownSkipped ? "skipped" : skipped ? "todo" : SECTION_STATE[status];
+  // Added for the day and untouched: it says so ("Added" on a past day, never "Not done": it wasn't planned).
+  const addedUntouched = !!onRemove && !preview && (status === "todo" || status === "notDone");
+  const state: SectionState = shownSkipped ? "skipped" : skipped || addedUntouched ? "todo" : SECTION_STATE[status];
   return (
     <div ref={root} data-fold={id} data-done={done ? "" : undefined} data-folded={isFolded ? "" : undefined}>
       <DaySection
         id={id}
         index={index}
         title={title}
-        meta={meta}
+        meta={addedUntouched ? (day.isToday ? "Added for today" : "Added") : meta}
         state={state}
         current={current}
         check={

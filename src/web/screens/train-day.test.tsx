@@ -137,7 +137,7 @@ describe("the day on Train", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Push");
     expect(titles()).toEqual(["Metcon", "Strength", "Zone 2"]);
     expect([...document.querySelectorAll("[data-index]")].map((el) => el.textContent)).toEqual(["01", "02", "03"]);
-    expect(dayLine()).toBe("0 of 3 done · Next: Metcon");
+    expect(dayLine()).toBe("Next: Metcon");
     const links = within(rail()!).getAllByRole("link");
     expect(links.map((a) => [a.getAttribute("href"), a.getAttribute("aria-label")])).toEqual([
       ["#metcon", "Metcon, to do"],
@@ -167,8 +167,11 @@ describe("the day on Train", () => {
     await frames();
     expect(titles()).toEqual(["Metcon"]);
     expect(document.activeElement).toBe(within(document.getElementById("metcon")!).getByRole("heading", { level: 2 }));
-    // (Sunday has passed: an added metcon reads Not done, and can still be ticked or removed.)
+    // (Sunday has passed: an added metcon reads Added, never Not done, and can still be ticked or removed.)
     expect(screen.getByRole("button", { name: "Remove Metcon" })).toBeTruthy();
+    expect(document.getElementById("metcon")!.querySelector("[data-section-heading] + p")!.textContent).toBe("Added");
+    expect(document.getElementById("metcon")!.getAttribute("data-state")).toBe("todo");
+    expect(dayLine()).toBe("Rest day · Metcon added");
     expect(chips()).toEqual(["Strength", "Zone 2"]);
     // Nothing saved for it, no Skip (it has Remove).
     expect(store.dayPatches).toEqual([]);
@@ -186,7 +189,7 @@ describe("the day on Train", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zone 2 complete" }));
     expect(store.dayPatches.at(-1)).toEqual({ date: SUNDAY, patch: { zone2Done: true, zone2Minutes: 30 } });
     expect(screen.queryByRole("button", { name: "Remove Zone 2" })).toBeNull();
-    expect(dayLine()).toBe("Day complete · 1 of 1");
+    expect(dayLine()).toBe("Day complete");
   });
 
   it("Strength added is the extra session, saved at once", async () => {
@@ -204,7 +207,7 @@ describe("the day on Train", () => {
   it("a past day: Not done, no Skip anywhere", () => {
     renderTrain("/train/2026-11-09");
     expect(titles()).toEqual(["Metcon", "Strength", "Zone 2"]);
-    expect(dayLine()).toBe("0 of 3 done · Metcon, Strength and Zone 2 not done");
+    expect(dayLine()).toBe("Nothing logged");
     expect(document.getElementById("metcon")!.getAttribute("data-state")).toBe("missed");
     expect(screen.queryAllByRole("button", { name: /^Skip (Metcon|Strength|Zone 2)$/ })).toEqual([]);
     expect(screen.queryAllByRole("button", { name: /^Not today/ })).toEqual([]);

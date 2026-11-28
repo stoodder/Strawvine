@@ -99,6 +99,31 @@ describe("ExerciseBlockList", () => {
     expect(a.onUnskip).toHaveBeenCalledWith({ blockId: "ss", exIdx: 1 });
   });
 
+  it("on the training day a skipped exercise reads NOT TODAY with Bring back, as a skipped part does", async () => {
+    const user = userEvent.setup();
+    const a = list([block("ss", ex(10), ex(11, { skipped: true }))], { letters: new Map([["ss", "A"]]), dayMode: true });
+    expect(screen.getByText("Not today")).toBeTruthy();
+    expect(screen.queryByText(/Skipped/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Bring back Curls" }));
+    expect(a.onUnskip).toHaveBeenCalledWith({ blockId: "ss", exIdx: 1 });
+  });
+
+  it("a superset's Log next round is a quiet mono action, like + set", () => {
+    const onLogRound = vi.fn();
+    render(
+      <ExerciseBlockList
+        blocks={[block("ss", ex(10), ex(11))]}
+        ctx={ctx({ letters: new Map([["ss", "A"]]) })}
+        actions={{ ...actions(), onLogRound }}
+      />,
+      { container: root() },
+    );
+    const round = screen.getByRole("button", { name: "Log next round of Superset A" });
+    expect(round.className).toContain("label");
+    expect(round.className).toContain("min-h-11");
+    expect(round.className).not.toContain("rounded-full");
+  });
+
   it("shows the hint it is given, with Apply and dismiss; none without hintFor", async () => {
     const user = userEvent.setup();
     const hint: ExerciseHint = {
