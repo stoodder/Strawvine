@@ -186,7 +186,7 @@ describe("StrengthSection on the training day", () => {
     show(p);
     fireEvent.click(screen.getByRole("button", { name: "Not today: Core" }));
     fireEvent.click(screen.getByRole("button", { name: "Not today: Accessories" }));
-    fireEvent.click(screen.getByRole("button", { name: "Not today: Strength" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip Strength" }));
     expect(onSkip.mock.calls.map((c) => c[0])).toEqual(["core", "accessories", "strength"]);
   });
 
@@ -196,7 +196,7 @@ describe("StrengthSection on the training day", () => {
     const { p } = props(s, { section: info(s, { status: "progress" }) });
     show(p);
     expect(screen.queryByRole("button", { name: "Not today: Accessories" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Not today: Strength" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Strength" })).toBeNull();
     expect(screen.getByRole("button", { name: "Not today: Core" })).toBeTruthy();
     expect(within(subsection("accessories")).getByText("2 of 4 sets")).toBeTruthy();
   });

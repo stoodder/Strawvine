@@ -21,6 +21,7 @@ vi.mock("../../lib/store", () => ({
   useData: () => ({ data: store.data, today: TODAY }),
   cachedSession: (date: string) => store.data.sessions.find((s) => s.date === date) ?? null,
   useSaveSession: () => store.save,
+  useSaveDay: () => () => {},
   useDeleteSession: () => vi.fn(),
   useAddMax: () => vi.fn(),
   useDeleteMax: () => vi.fn(),

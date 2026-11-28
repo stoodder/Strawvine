@@ -54,6 +54,7 @@ vi.mock("../lib/store", async () => {
     useData: () => ({ data: useSyncExternalStore(subscribe, () => store.data), today: TODAY }),
     cachedSession: (date: string) => store.data.sessions.find((s) => s.date === date) ?? null,
     useSaveSession: () => save,
+    useSaveDay: () => () => {},
     useDeleteSession: () => remove,
     useSaveSettings: () => (next: Settings) => {
       store.set({ ...store.data, settings: next });

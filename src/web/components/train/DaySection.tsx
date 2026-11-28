@@ -72,6 +72,7 @@ function HeadButton({
   label,
   tone = "mute",
   last = false,
+  hook,
   children,
 }: {
   onClick: () => void;
@@ -79,12 +80,15 @@ function HeadButton({
   tone?: "mute" | "accent";
   /** Nothing follows it: its word ends at the content edge (the padding reaches into the gutter). */
   last?: boolean;
+  /** A stable hook for the screen's focus hand-offs (`data-bring-back-section`). */
+  hook?: string;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-bring-back-section={hook}
       onClick={onClick}
       className={clsx(
         "label tap inline-flex min-h-11 shrink-0 items-center px-2 whitespace-nowrap",
@@ -169,6 +173,7 @@ export function DaySection({
                 type="button"
                 onClick={onSkip}
                 aria-label={`Skip ${title}`}
+                data-skip-section={id}
                 className={clsx("chip shrink-0 bg-white/[0.04] text-fg-2", check && "mr-1")}
               >
                 Skip
@@ -215,7 +220,7 @@ export function DaySection({
             {skippedLine}
           </span>
           {onBringBack && (
-            <HeadButton onClick={onBringBack} tone="accent" label={`Bring back ${title}`} last>
+            <HeadButton onClick={onBringBack} tone="accent" label={`Bring back ${title}`} hook={id} last>
               Bring back
             </HeadButton>
           )}

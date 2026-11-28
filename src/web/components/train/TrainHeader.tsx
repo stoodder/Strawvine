@@ -6,17 +6,26 @@
  *
  * Everything it shows comes from the screen; its only state is the "Replace today's saved
  * session?" confirm, which goes when the day changes.
+ *
+ * On the training day (flag `trainDay`, SPEC §6.7) the line under the title is the **day line**
+ * (`dayLine`, from `describeDay`): one line that is always there and never wraps, so its height
+ * never changes — "1 of 4 done · Strength in progress", "Rest day · nothing planned", "DAY COMPLETE
+ * · 3 of 4 · Rehab not today", "PREVIEW · 4 sections planned". The day's rail (`rail`) follows the
+ * chips; a complete day's title glows (`complete`).
  */
 import clsx from "clsx";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CalendarCheck, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { addDays, weekdayName } from "../../../shared/dates";
+import type { DaySection as DaySectionInfo } from "../../../shared/sections";
 import type { swapSuggestion } from "../../../shared/swap";
 import { fmt } from "../../lib/format";
 import { CycleEndNote } from "../program/CycleEndNote";
 import type { useCycleChoice } from "../program/useCycleChoice";
 import { DateJump } from "../today/DateJump";
+import { SECTION_TITLE } from "./AddToDay";
+import type { RailNode, RailState } from "./DayRail";
 import type { ProgramLinkLabel } from "./programLink";
 import type { TrainDay } from "./sectionProps";
 
@@ -24,6 +33,109 @@ import type { TrainDay } from "./sectionProps";
 export interface DayRef {
   date: string;
   label: string;
+}
+
+/**
+ * The day line (SPEC §6.7): `badge` (PREVIEW) or `lead` (DAY COMPLETE, lime) in the mono labels,
+ * then the words. One line: what doesn't fit is cut short, never wrapped.
+ */
+export interface DayLineView {
+  badge?: string;
+  lead?: string;
+  text: string;
+}
+
+/** "Metcon", "Metcon and Rehab", "Metcon, Rehab and Zone 2". */
+const names = (list: ReadonlyArray<Pick<DaySectionInfo, "key">>) => {
+  const words = list.map((s) => SECTION_TITLE[s.key]).filter((w, i, all) => all.indexOf(w) === i);
+  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+};
+
+/**
+ * What the day line says about the day's sections (`daySections`), derived and never stored:
+ * - no section: "Rest day · nothing planned";
+ * - a preview: PREVIEW · "4 sections planned";
+ * - complete (`dayComplete`): DAY COMPLETE · "3 of 4" and what was Not today ("Rehab not today");
+ * - a past day: "2 of 4 done" and what wasn't ("Zone 2 not done");
+ * - today: "1 of 4 done" and the section the day is at ("Strength in progress", "Next: Metcon"),
+ *   else what was Not today.
+ * Rehab not set up yet (no exercises) isn't counted, as day complete leaves it out.
+ */
+export function describeDay(
+  sections: ReadonlyArray<DaySectionInfo>,
+  opts: { preview: boolean; complete: boolean; current: DaySectionInfo | null },
+): DayLineView {
+  if (!sections.length) return { ...(opts.preview && { badge: "Preview" }), text: "Rest day · nothing planned" };
+  if (opts.preview) return { badge: "Preview", text: `${sections.length} ${sections.length === 1 ? "section" : "sections"} planned` };
+  const counted = sections.filter((s) => !s.empty);
+  if (!counted.length) return { text: `${names(sections)} · not set up yet` };
+  const done = counted.filter((s) => s.status === "done").length;
+  const skipped = counted.filter((s) => s.status === "skipped");
+  const of = `${done} of ${counted.length}`;
+  if (opts.complete) return { lead: "Day complete", text: skipped.length ? `${of} · ${names(skipped)} not today` : of };
+  const missed = counted.filter((s) => s.status === "notDone");
+  const now = opts.current;
+  // Nothing planned: what was added doesn't make it a training day until something of it is done or begun.
+  if (!done && sections.every((s) => s.added) && (!now || now.status !== "progress")) return { text: "Rest day · nothing planned" };
+  const tail = now
+    ? now.status === "progress"
+      ? `${SECTION_TITLE[now.key]} in progress`
+      : `Next: ${SECTION_TITLE[now.key]}`
+    : missed.length
+      ? `${names(missed)} not done`
+      : skipped.length
+        ? `${names(skipped)} not today`
+        : "";
+  return { text: tail ? `${of} done · ${tail}` : `${of} done` };
+}
+
+/** How each of the domain's statuses shows on the rail. */
+const RAIL_STATE: Record<DaySectionInfo["status"], RailState> = {
+  todo: "todo",
+  progress: "active",
+  done: "done",
+  skipped: "skipped",
+  notDone: "missed",
+  notSetUp: "todo",
+  planned: "planned",
+};
+
+/**
+ * The rail's nodes for the day's sections (DESIGN A.4, mockups 02, 02b, 07, 09): each links to its
+ * section's anchor and names its state. Strength and Rehab fill their ring with their sets ("5/16");
+ * Metcon and Zone 2 are one item each, so they say their state in words (a done Zone 2: its
+ * minutes). A preview says what is planned ("14 sets", "30 min"); a plan done early, the day it
+ * was ("Done Sun"); rehab with no exercises, "Not set up".
+ */
+export function railNodes(
+  sections: ReadonlyArray<DaySectionInfo>,
+  opts: {
+    anchor: (s: DaySectionInfo) => string;
+    current: DaySectionInfo | null;
+    /** The Zone 2 minutes logged on the day, and planned. */
+    zone2: { minutes: number | null; planned: number };
+  },
+): RailNode[] {
+  return sections.map((s) => {
+    const node: RailNode = { id: opts.anchor(s), name: SECTION_TITLE[s.key], state: RAIL_STATE[s.status], current: s === opts.current };
+    const sets = s.key === "strength" || s.key === "rehab";
+    if (sets && s.counts.total > 0) node.count = { done: s.counts.done, total: s.counts.total };
+    if (s.status === "notSetUp" || (s.empty && s.status === "todo")) node.status = "Not set up";
+    else if (s.status === "planned") {
+      if (sets && s.counts.total > 0) {
+        node.status = `${s.counts.total} sets`;
+        node.spoken = `${s.counts.total} sets planned`;
+      } else if (s.key === "zone2") {
+        node.status = `${fmt(opts.zone2.planned)} min`;
+        node.spoken = `${fmt(opts.zone2.planned)} minutes planned`;
+      }
+    } else if (s.status === "done" && s.doneOn) node.status = `Done ${weekdayName(s.doneOn, true)}`;
+    else if (s.status === "done" && s.key === "zone2" && opts.zone2.minutes != null) {
+      node.status = `${fmt(opts.zone2.minutes)} min`;
+      node.spoken = `${fmt(opts.zone2.minutes)} minutes`;
+    }
+    return node;
+  });
 }
 
 export interface TrainHeaderProps {
@@ -72,6 +184,14 @@ export interface TrainHeaderProps {
   recalc: { label: string; onRecalc: () => void } | null;
   /** The screen's focus hand-off (one pending request at a time, page-wide). */
   focusAfter: (find: () => HTMLElement | null) => void;
+  /** The training day: the day line in place of the sets line (`describeDay`). */
+  dayLine?: DayLineView;
+  /** The training day: the day's rail (`DayRail`), under the chips. */
+  rail?: ReactNode;
+  /** The training day is complete: the title glows. */
+  complete?: boolean;
+  /** The words of "Do this session today" (the training day: "Do this strength session today"). */
+  moveLabel?: string;
 }
 
 export function TrainHeader({
@@ -102,6 +222,10 @@ export function TrainHeader({
   onDoThisToday,
   recalc,
   focusAfter,
+  dayLine,
+  rail,
+  complete = false,
+  moveLabel = "Do this session today",
 }: TrainHeaderProps) {
   const { date, today, isToday, isPreview, weekday } = day;
   const hintId = useId();
@@ -181,54 +305,76 @@ export function TrainHeader({
       )}
 
       <div className="mt-6">
-        <h1 data-train-title tabIndex={-1} className="text-[clamp(1.75rem,11vw,2.75rem)] leading-none font-light tracking-tight">
+        <h1
+          data-train-title
+          data-complete={complete ? "" : undefined}
+          tabIndex={-1}
+          className={clsx(
+            "text-[clamp(1.75rem,11vw,2.75rem)] leading-none font-light tracking-tight",
+            complete && "glow-text transition-[text-shadow] duration-700 motion-reduce:transition-none",
+          )}
+        >
           {title}
         </h1>
-        <p className="mt-3 text-sm text-mute">
-          {shownEarly ? (
-            <>
-              Done {weekdayName(shownEarly.date, true)} · <span className="text-fg-2">{shownEarly.label}</span> —{" "}
-              <Link
-                to={trainPath(shownEarly.date)}
-                aria-label={`View ${weekdayName(shownEarly.date)}'s ${shownEarly.label} session`}
-                className="-mx-1 -my-3 inline-block px-1 py-3 text-accent"
-              >
-                view
-              </Link>
-            </>
-          ) : isPreview ? (
-            <>
-              <span className="label mr-2 rounded-full bg-white/[0.05] px-2 py-1 text-fg-2">Preview</span>
-              {totalSets ? (
-                <>
-                  <span className="num text-fg-2">{totalSets}</span> sets planned
-                </>
-              ) : isPlannedDay ? (
-                "Nothing planned yet"
+        {dayLine ? (
+          // One line, always there: its height never changes with what it says.
+          <p data-day-line="" className="mt-3 h-6 truncate text-sm leading-6 text-mute">
+            {dayLine.badge && <span className="label mr-2 rounded-full bg-white/[0.05] px-2 py-0.5 text-fg-2">{dayLine.badge}</span>}
+            {dayLine.lead && (
+              <>
+                <span className="label glow-text text-accent">{dayLine.lead}</span>
+                {" · "}
+              </>
+            )}
+            {dayLine.text}
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-mute">
+            {shownEarly ? (
+              <>
+                Done {weekdayName(shownEarly.date, true)} · <span className="text-fg-2">{shownEarly.label}</span> —{" "}
+                <Link
+                  to={trainPath(shownEarly.date)}
+                  aria-label={`View ${weekdayName(shownEarly.date)}'s ${shownEarly.label} session`}
+                  className="-mx-1 -my-3 inline-block px-1 py-3 text-accent"
+                >
+                  view
+                </Link>
+              </>
+            ) : isPreview ? (
+              <>
+                <span className="label mr-2 rounded-full bg-white/[0.05] px-2 py-1 text-fg-2">Preview</span>
+                {totalSets ? (
+                  <>
+                    <span className="num text-fg-2">{totalSets}</span> sets planned
+                  </>
+                ) : isPlannedDay ? (
+                  "Nothing planned yet"
+                ) : (
+                  "Rest day"
+                )}
+              </>
+            ) : totalSets ? (
+              <>
+                <span className="num text-fg-2">{doneSets}</span>/{totalSets} sets
+                {volume > 0 && (
+                  <>
+                    {" "}
+                    · <span className="num text-fg-2">{fmt(volume)}</span> lb moved
+                  </>
+                )}
+              </>
+            ) : isPlannedDay ? (
+              isToday ? (
+                "Build today's work below."
               ) : (
-                "Rest day"
-              )}
-            </>
-          ) : totalSets ? (
-            <>
-              <span className="num text-fg-2">{doneSets}</span>/{totalSets} sets
-              {volume > 0 && (
-                <>
-                  {" "}
-                  · <span className="num text-fg-2">{fmt(volume)}</span> lb moved
-                </>
-              )}
-            </>
-          ) : isPlannedDay ? (
-            isToday ? (
-              "Build today's work below."
+                `Build ${weekday}'s work below.`
+              )
             ) : (
-              `Build ${weekday}'s work below.`
-            )
-          ) : (
-            "Rest day."
-          )}
-        </p>
+              "Rest day."
+            )}
+          </p>
+        )}
         {suggestion && !shownEarly && (
           // Swapping between days: this day's lift was done earlier this week in another day's place.
           <p data-swap-suggestion className="mt-1 text-sm text-mute">
@@ -318,7 +464,7 @@ export function TrainHeader({
                   }}
                 >
                   <CalendarCheck size={12} className="mr-1.5" />
-                  Do this session today
+                  {moveLabel}
                 </button>
               ))}
             {recalc && (
@@ -328,6 +474,10 @@ export function TrainHeader({
               </button>
             )}
           </div>
+        )}
+        {rail && (
+          // Rail nodes reach into the gutters (their cells are wider than their dots).
+          <div className="-mx-2 mt-8">{rail}</div>
         )}
       </div>
     </>

@@ -157,6 +157,11 @@ export interface StrengthSectionProps extends SectionProps {
   skips?: StrengthSkips;
   /** What follows strength's own content (Finish strength, Reset to plan). */
   children?: ReactNode;
+  /**
+   * Mark where the exercises end (`data-fold-end`, one per page) after strength's lists — default
+   * true; false when the screen marks the end of the day's sections itself.
+   */
+  foldEnd?: boolean;
 }
 
 /** A subsection's label row and body inside a day section (an h3 under the section's h2). */
@@ -316,6 +321,7 @@ export function StrengthSection({
   anchor,
   folded: sectionFolded,
   children,
+  foldEnd: markFoldEnd = true,
 }: StrengthSectionProps) {
   const { today, isToday, isPreview, isRecord, weekday } = day;
   const { letters, exName, exWeighted, folded } = list;
@@ -361,7 +367,7 @@ export function StrengthSection({
   /** A subsection's label row: the ui Section as ever, an h3 under the day section's head. */
   const Sub = dayMode && index !== undefined ? Subsection : Section;
   /** Where the exercises end: everything after it moves as one when blocks fold (folds.ts `foldInPlace`). One per page. */
-  const foldEnd = <div data-fold-end="" />;
+  const foldEnd = markFoldEnd ? <div data-fold-end="" /> : null;
   const coreBlocks = core?.blocks ?? [];
   const showCore = dayMode && !!core && (!isPreview || coreBlocks.length > 0);
 

@@ -48,6 +48,11 @@ export interface RehabSectionProps extends SectionProps {
   onBringBack: () => void;
   /** Not set up, an earlier rehab block has sessions: start from its last one (its name). */
   startFrom?: { name: string; onStart: () => void } | null;
+  /**
+   * Added for the day and nothing of it saved ("Added for today", view state): the head offers
+   * Remove in place of Not today.
+   */
+  onRemove?: () => void;
 }
 
 /** "Knee rehab · Week 2 of 6" (a block naming no rehab block in settings: none). */
@@ -74,6 +79,7 @@ export function RehabSection({
   onSkip,
   onBringBack,
   startFrom,
+  onRemove,
 }: RehabSectionProps) {
   const id = useId();
   const { isPreview, date } = day;
@@ -101,14 +107,27 @@ export function RehabSection({
                 {meta.name}
               </Link>
               {meta.week && ` · ${meta.week}`}
+              {onRemove && " · Added for today"}
             </>
+          )
+        }
+        action={
+          onRemove && (
+            <button
+              type="button"
+              onClick={onRemove}
+              aria-label="Remove Rehab"
+              className="label tap inline-flex min-h-11 shrink-0 items-center px-2 text-mute"
+            >
+              Remove
+            </button>
           )
         }
         state={headState}
         count={c.total ? c : undefined}
         progress={!isPreview && c.total && !shownSkipped ? c.done / c.total : undefined}
         onSkip={
-          !isPreview && !shownSkipped && state.canSkip
+          !isPreview && !shownSkipped && state.canSkip && !onRemove
             ? () => {
                 held.ask(true);
                 onSkip();

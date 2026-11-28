@@ -136,14 +136,14 @@ describe("RehabSection", () => {
 
   it("Not today while nothing is logged", () => {
     const p = setup([superset, single]);
-    fireEvent.click(screen.getByRole("button", { name: "Not today: Rehab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip Rehab" }));
     expect(p.onSkip).toHaveBeenCalledTimes(1);
   });
 
   it("started: no Not today, the count", () => {
     const logged: Block = { ...single, exercises: [ex(32, { sets: sets("32", 3, { done: true, reps: 15 }) })] };
     setup([superset, logged]);
-    expect(screen.queryByRole("button", { name: "Not today: Rehab" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Rehab" })).toBeNull();
     expect(within(region()).getByText("3 of 9 sets")).toBeTruthy();
   });
 
@@ -161,7 +161,7 @@ describe("RehabSection", () => {
     const onStart = vi.fn();
     const p = setup([], { startFrom: { name: "Ankle rehab", onStart } });
     expect(region().querySelector("[data-rehab-empty]")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Not today: Rehab" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip Rehab" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start from Ankle rehab's last session" }));
     fireEvent.click(screen.getByRole("button", { name: "Add exercise to Rehab" }));
     expect(onStart).toHaveBeenCalledTimes(1);

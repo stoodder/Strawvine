@@ -56,6 +56,7 @@ vi.mock("../lib/store", async () => {
     useData: () => ({ data: useSyncExternalStore(subscribe, () => store.data), today: store.today }),
     cachedSession: (date: string) => store.data.sessions.find((s) => s.date === date) ?? null,
     useSaveSession: () => save,
+    useSaveDay: () => () => {},
     useDeleteSession: () => remove,
     useSaveSettings: () => vi.fn(),
     // A max saved shows at once (as the real store's local entry does).
