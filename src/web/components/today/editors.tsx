@@ -13,14 +13,12 @@ import { filledCount, parseNutrition } from "./parseNutrition";
 import { PasteTotals, readClipboard, type PasteState } from "./PasteTotals";
 
 /**
- * Inline editors for the day checklist. Every field is controlled by the day's saved values
- * and the whole checklist is re-keyed per date, so an editor never carries one day's entry
- * into another. The Metcon and Zone 2 editors are the bodies Train's sections show too
- * (`components/sections/`): Today renders them from there.
+ * Inline editors for the day checklist: the morning check-in, nutrition and steps. Every field is
+ * controlled by the day's saved values and the whole checklist is re-keyed per date, so an editor
+ * never carries one day's entry into another. Metcon and Zone 2 are edited on Train only (their
+ * sections' bodies, `components/sections/`): Today's rows link there.
  */
 export type { EditorProps };
-export { MetconBody as MetconEditor } from "../sections/MetconBody";
-export { Zone2Body as Zone2Editor, type Zone2MachineProps } from "../sections/Zone2Body";
 
 export function MorningEditor({ day, patch }: EditorProps) {
   return (

@@ -6,6 +6,7 @@
  * label, the steps bar. e2e/40 measures that no field moves; this is what is shown, and when.
  */
 import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -46,7 +47,6 @@ function harness(initial: Partial<DayLog> = {}) {
             setDay((d) => ({ ...d, ...p }));
           }}
           stepTarget={STEP_TARGET}
-          zone2Minutes={30}
           lift={lift}
           holding={typing}
         />
@@ -54,7 +54,7 @@ function harness(initial: Partial<DayLog> = {}) {
       </ToastProvider>
     );
   }
-  const view = render(<Today date="2026-11-03" />);
+  const view = render(<Today date="2026-11-03" />, { wrapper: MemoryRouter });
   return { patches, showDay: (date: string) => view.rerender(<Today date={date} />) };
 }
 
@@ -62,6 +62,8 @@ const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 /** A row's own button (it opens the editor), not the toggle dot beside it. */
 const row = (name: RegExp) => screen.getAllByRole("button", { name }).find((el) => el.hasAttribute("aria-expanded"))!;
 const morning = () => row(/^Morning check-in/);
+/** The Zone 2 row: a link to its section on Train (logged there). */
+const zone2Row = () => screen.getByRole("link", { name: /^Zone 2/ });
 const steps = () => row(/^Steps/);
 /** The lines under a row's label. */
 const lines = (el: HTMLElement) => [...el.querySelectorAll(".truncate")].map((l) => l.textContent);
@@ -202,20 +204,6 @@ describe("Today's checklist while typing", () => {
     expect(bar(steps())).toBeNull();
   });
 
-  it("a toggle tapped while a field has focus answers at once, in its dot and in its row", async () => {
-    const user = userEvent.setup();
-    const { patches } = harness();
-    await user.click(field("Journal"));
-    const zone2 = screen.getByRole("button", { name: "Zone 2 complete" });
-    act(() => zone2.click());
-    expect(document.activeElement).toBe(field("Journal"));
-    // (The day's save adds the machine to it: `useSaveDay`.)
-    expect(patches).toEqual([{ zone2Done: true, zone2Minutes: 30 }]);
-    expect(zone2.getAttribute("aria-pressed")).toBe("true");
-    expect(value(row(/^Zone 2/))).toBe("30 min");
-    expect(row(/^Zone 2/).textContent).toContain("Zone 2");
-  });
-
   it("a sync landing while a field has focus is said at once where a line exists, and gains its new lines when focus leaves", async () => {
     const user = userEvent.setup();
     harness({ weightLb: 199 });
@@ -226,7 +214,7 @@ describe("Today's checklist while typing", () => {
     expect(lines(morning())).toEqual(["HRV 58"]);
     expect(value(row(/^Nutrition/))).toBe("1,800 kcal");
     expect(lines(row(/^Nutrition/))).toEqual(["Daily totals"]);
-    expect(value(row(/^Zone 2/))).toBe("45 min");
+    expect(value(zone2Row())).toBe("45 min");
     expect(field("Journal")).toHaveProperty("value", "typing"); // the typing is untouched
     act(() => field("Journal").blur());
     await nextTask();

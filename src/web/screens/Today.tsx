@@ -10,6 +10,7 @@ import { isOnHold, overTarget, PROTEIN_OVER_TARGET_SCALE, remainingKcal, type Ov
 import { cycleLabel, cyclePosition, planTargets, programDayFor, type CyclePosition } from "../../shared/program";
 import { emptyDayLog } from "../../shared/empty";
 import type { DayLog, DayLogPatch } from "../../shared/schemas";
+import { daySections } from "../../shared/sections";
 import { buildSession, nextSession, sessionDoneEarly, strengthCounts } from "../../shared/session";
 import { zone2MachineFor, zone2Machines as zone2MachineList } from "../../shared/zone2";
 import { Bar, Section, severityClass, severityColor, Stat } from "../components/ui";
@@ -21,6 +22,7 @@ import { DateJump } from "../components/today/DateJump";
 import { DayRing } from "../components/today/DayRing";
 import { NextSession } from "../components/today/NextSession";
 import { PendingSyncChip } from "../components/today/PendingSyncChip";
+import { RehabRow, rehabRows } from "../components/today/RehabRow";
 import { SavedTick, useSavedFlash } from "../components/today/saved";
 import { Signals } from "../components/today/Signals";
 import { fmt, signed } from "../lib/format";
@@ -99,8 +101,10 @@ export function TodayScreen() {
     [date, data.days],
   );
 
+  /** The day on Train: the lift, metcon, Zone 2 and rehab rows lead to their sections there (each edited only there). */
+  const trainPath = isToday ? "/train" : `/train/${date}`;
   const lift: LiftSummary = {
-    href: isToday ? "/train" : `/train/${date}`,
+    href: `${trainPath}#strength`,
     label: sess?.label,
     primaryName,
     setsDone,
@@ -113,6 +117,12 @@ export function TodayScreen() {
     date,
     today,
   };
+
+  // The day's rehab, as Train shows it (planned, or held by the day's session): rows under the checklist, not part of it.
+  const rehab = useMemo(() => {
+    const sections = daySections(date, data, { today });
+    return sections.some((s) => s.key === "rehab") ? rehabRows(sections, date, trainPath) : [];
+  }, [date, data, today, trainPath]);
 
   // A value saved as its field is left for the next one must not move that next field. So while a field is
   // being typed in (useTyping), what could make the page above it taller or shorter holds still, and catches up
@@ -133,6 +143,8 @@ export function TodayScreen() {
     date,
   );
   const { energy, prevEnergy } = still;
+  // Whether a rehab row is there waits too (one arriving from a sync would push the journal down); what it says doesn't.
+  const rehabShown = useHeldWhile(rehab, typing, date);
   const rec = still.targets.recommendation;
   const loggedCount = energy?.loggedCount ?? 0;
   const calibrating = loggedCount < CALIBRATION_DAYS;
@@ -359,12 +371,15 @@ export function TodayScreen() {
           day={day}
           patch={patch}
           stepTarget={dayTargets.steps}
-          zone2Minutes={dayTargets.zone2Minutes}
           lift={lift}
+          trainPath={trainPath}
           zone2Machines={zone2Machines}
           holding={typing}
           saved={saved}
         />
+        {rehabShown.map((r) => (
+          <RehabRow key={r.key} row={rehab.find((x) => x.key === r.key) ?? r} />
+        ))}
         {upcoming && <NextSession next={upcoming} today={today} />}
       </Section>
 

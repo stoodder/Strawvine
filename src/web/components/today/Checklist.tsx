@@ -8,14 +8,13 @@ import type { DayLog, DayLogPatch } from "../../../shared/schemas";
 import { substanceSummary } from "../../../shared/substances";
 import { DEFAULT_ZONE2_MACHINE, shownZone2Machine, zone2Activity, ZONE2_PRESETS, type LastZone2Machine } from "../../../shared/zone2";
 import { compactSteps, fmt, minutesToHM } from "../../lib/format";
-import { currentData } from "../../lib/sync";
-import { useCheckIntent } from "../sections/useCheckIntent";
 import { Bar, CheckDot } from "../ui";
 import { useHeldWhile } from "../useHeldWhileTyping";
-import { FuelEditor, MetconEditor, MorningEditor, StepsEditor, Zone2Editor } from "./editors";
+import { FuelEditor, MorningEditor, StepsEditor } from "./editors";
 import { SavedTick, type SavedFlash } from "./saved";
 
 export interface LiftSummary {
+  /** Where the row leads: the day's Strength on Train (`/train#strength`). */
   href: string;
   label: string | undefined;
   primaryName: string | null | undefined;
@@ -37,31 +36,35 @@ export interface LiftSummary {
   today?: string;
 }
 
-/** What the Zone 2 row and editor need to offer machines (SPEC §3.5), derived from the day logs. */
+/** What the Zone 2 row needs to name the day's machine (SPEC §3.5), derived from the day logs. */
 export interface Zone2Machines {
   /** `zone2MachineFor(date, days)`: the machine of the last earlier day with Zone 2. */
   last: LastZone2Machine;
-  /** `zone2Machines(days, date)`: the machines offered. */
+  /** `zone2Machines(days, date)`: the machines offered (Train's Zone 2 editor offers them). */
   machines: string[];
 }
 
 const NO_MACHINES: Zone2Machines = { last: { machine: DEFAULT_ZONE2_MACHINE, from: null }, machines: ZONE2_PRESETS.map((p) => p.key) };
 
+/** The rows logged on Train, by item: where each leads on the day's Train page (SPEC §3, §6.7). */
+const ON_TRAIN = { lift: "strength", metcon: "metcon", zone2: "zone2" } as const;
+
 /**
  * "Close the day": one row per checklist item. Render it with `key={date}` so the expanded
  * editor (and every field in it) belongs to exactly one day.
  *
- * Row anatomy — the dot is only a real control where it is a plain toggle (metcon, zone 2).
- * Derived items (morning check-in, nutrition, steps) are done by entering their value, so their dot is
- * status, and tapping it opens the editor just like the row. The lift row is a link to Train.
+ * Row anatomy — the morning check-in, nutrition and steps are done by entering their value: the
+ * row (and its dot, which is status) opens its editor. The lift, metcon and Zone 2 are logged on
+ * Train, the one place each is edited: their row is a link to its section there (`/train#metcon`,
+ * `/train/2026-11-02#zone2` on a past day), its dot status, its lines the day's summary.
  */
 export function DayChecklist({
   items,
   day,
   patch,
   stepTarget,
-  zone2Minutes,
   lift,
+  trainPath = "/train",
   zone2Machines = NO_MACHINES,
   holding = false,
   saved,
@@ -70,9 +73,10 @@ export function DayChecklist({
   day: DayLog;
   patch: (p: DayLogPatch) => void;
   stepTarget: number;
-  zone2Minutes: number;
   lift: LiftSummary;
-  /** The Zone 2 machines offered and the last one used (absent: none used before, the common ones). */
+  /** The day on Train (`/train`, `/train/2026-11-02`): the metcon and Zone 2 rows lead to their sections there. */
+  trainPath?: string;
+  /** The last Zone 2 machine used (absent: none used before), for the row's activity. */
   zone2Machines?: Zone2Machines;
   /**
    * A field is being typed in (`useTyping`): no row gains or loses a line meanwhile — its note
@@ -101,23 +105,14 @@ export function DayChecklist({
         const summary = summaries.get(item.key)!;
         // A row that wasn't there when typing began (it arrived meanwhile) shows as it is.
         const has = lines.get(item.key) ?? now.get(item.key)!;
-        if (item.key === "lift") return <LiftRow key={item.key} item={item} summary={summary} lines={has} href={lift.href} />;
+        if (item.key === "lift" || item.key === "metcon" || item.key === "zone2") {
+          const href = item.key === "lift" ? lift.href : `${trainPath}#${ON_TRAIN[item.key]}`;
+          return <TrainRow key={item.key} item={item} summary={summary} lines={has} href={href} />;
+        }
         const rowPatch = (p: DayLogPatch) => {
           saved?.mark(item.key);
           patch(p);
         };
-        // The check sets the value decided as the finger landed (`CheckToggle`), on the day as it is then: a value typed in
-        // the row's editor and saved as it was left for the check (which ticks it off) is never undone by it.
-        const onCheck: ((want: boolean, live: DayLog) => void) | null =
-          item.key === "metcon"
-            ? (want, live) => !!live.metconDone !== want && rowPatch({ metconDone: want })
-            : item.key === "zone2"
-              ? (want, live) => {
-                  if (!!live.zone2Done === want) return;
-                  // Ticked with the plan's minutes when none are entered; never written otherwise.
-                  rowPatch(want && live.zone2Minutes == null ? { zone2Done: true, zone2Minutes } : { zone2Done: want });
-                }
-              : null;
         return (
           <ChecklistRow
             key={item.key}
@@ -125,16 +120,12 @@ export function DayChecklist({
             lines={has}
             open={open === item.key}
             onToggleOpen={() => toggle(item.key)}
-            onCheck={onCheck}
-            day={day}
             summary={summary}
             saved={saved?.shown === item.key}
           >
             {item.key === "morning" && <MorningEditor day={day} patch={rowPatch} />}
             {item.key === "fuel" && <FuelEditor day={day} patch={rowPatch} />}
             {item.key === "steps" && <StepsEditor day={day} patch={rowPatch} target={stepTarget} />}
-            {item.key === "zone2" && <Zone2Editor day={day} patch={rowPatch} last={zone2Machines.last} machines={zone2Machines.machines} />}
-            {item.key === "metcon" && <MetconEditor day={day} patch={rowPatch} />}
           </ChecklistRow>
         );
       })}
@@ -352,8 +343,6 @@ function ChecklistRow({
   lines,
   open,
   onToggleOpen,
-  onCheck,
-  day,
   summary,
   saved = false,
   children,
@@ -362,10 +351,6 @@ function ChecklistRow({
   lines: RowLines;
   open: boolean;
   onToggleOpen: () => void;
-  /** A real done/not-done toggle (metcon, zone 2): set done to `want` on the day as it is now; `null` for items done by entering a value. */
-  onCheck: ((want: boolean, live: DayLog) => void) | null;
-  /** The day as rendered (the check reads it live, `currentData`, when there is a live copy). */
-  day: DayLog;
   summary: Summary;
   /** The server just acknowledged an edit made in this row. */
   saved?: boolean;
@@ -380,7 +365,7 @@ function ChecklistRow({
       data-celebration-hold={open ? "" : undefined}
     >
       <div className="flex items-center gap-4 px-1">
-        {onCheck ? <CheckToggle item={item} day={day} onCheck={onCheck} /> : <StatusDot done={item.done} onActivate={onToggleOpen} />}
+        <StatusDot done={item.done} onActivate={onToggleOpen} />
         <button
           type="button"
           aria-expanded={open}
@@ -388,7 +373,7 @@ function ChecklistRow({
           onClick={onToggleOpen}
           className="flex min-w-0 flex-1 items-center gap-4 rounded-lg py-3.5 text-left"
         >
-          <RowText item={item} summary={summary} lines={lines} srState={!onCheck} saved={saved} />
+          <RowText item={item} summary={summary} lines={lines} srState saved={saved} />
         </button>
       </div>
       <AnimatePresence initial={false}>
@@ -411,25 +396,13 @@ function ChecklistRow({
   );
 }
 
-/** A row's real check (metcon, zone 2): what it sets is decided as the finger lands (`useCheckIntent`). */
-function CheckToggle({ item, day, onCheck }: { item: ChecklistItem; day: DayLog; onCheck: (want: boolean, live: DayLog) => void }) {
-  // The day as it is right now (a field's blur commit may have saved since this render), else as rendered.
-  const live = () => currentData()?.days.find((d) => d.date === day.date) ?? day;
-  const intent = useCheckIntent(() => !!live()[item.key === "metcon" ? "metconDone" : "zone2Done"]);
-  return (
-    <span {...intent.capture} className="contents">
-      <CheckDot done={item.done} onClick={() => onCheck(intent.take(), live())} label={`${item.label} complete`} />
-    </span>
-  );
-}
-
-/** The lift is logged on Train: the whole row is a link there; the dot shows completion. */
-function LiftRow({ item, summary, lines, href }: { item: ChecklistItem; summary: Summary; lines: RowLines; href: string }) {
+/** Logged on Train (the lift, metcon, Zone 2): the whole row is a link to its section there; the dot shows completion. */
+function TrainRow({ item, summary, lines, href }: { item: ChecklistItem; summary: Summary; lines: RowLines; href: string }) {
   const navigate = useNavigate();
   return (
     <div className="flex items-center gap-4 px-1">
       <StatusDot done={item.done} onActivate={() => navigate(href)} />
-      <Link to={href} className="flex min-w-0 flex-1 items-center gap-4 rounded-lg py-3.5">
+      <Link to={href} data-train-row={item.key} className="flex min-w-0 flex-1 items-center gap-4 rounded-lg py-3.5">
         <RowText item={item} summary={summary} lines={lines} srState />
       </Link>
     </div>

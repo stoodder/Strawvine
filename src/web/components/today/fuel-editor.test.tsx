@@ -14,7 +14,8 @@ import { describe, expect, it, vi } from "vitest";
 import { emptyDayLog } from "../../../shared/empty";
 import { dayLogPatchSchema, type DayLog, type DayLogPatch } from "../../../shared/schemas";
 import { ToastProvider } from "../Toast";
-import { FuelEditor, MetconEditor } from "./editors";
+import { MetconBody as MetconEditor } from "../sections/MetconBody";
+import { FuelEditor } from "./editors";
 
 const DATE = "2026-11-03";
 /** The days the Metcon editor reads its past benchmarks from. */

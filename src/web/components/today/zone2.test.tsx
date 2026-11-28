@@ -1,19 +1,20 @@
 /**
- * The Zone 2 editor and row (SPEC §3, §3.5): the machine (one line with a native select, the last one used shown,
- * written at once when chosen), and the machine kcal reading — a reading only: it doesn't tick the session off, and
- * nothing but this row and the check-in reads it. (The machine a first Zone 2 value is saved with when none was chosen
+ * The Zone 2 editor (Train's Zone 2 section's body) and Today's Zone 2 row, a link to it (SPEC §3, §3.5): the machine
+ * (one line with a native select, the last one used shown, written at once when chosen), and the machine kcal reading
+ * — a reading only: it doesn't tick the session off, and nothing but the row, the section and the check-in reads it. (The machine a first Zone 2 value is saved with when none was chosen
  * is the day's save's: lib/store.test.tsx.)
  */
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { emptyDayLog } from "../../../shared/empty";
 import type { ChecklistItem } from "../../../shared/gamify";
 import type { DayLog, DayLogPatch } from "../../../shared/schemas";
-import { fillZone2Machine, type LastZone2Machine } from "../../../shared/zone2";
+import type { LastZone2Machine } from "../../../shared/zone2";
 import { DayChecklist, type Zone2Machines } from "./Checklist";
-import { Zone2Editor } from "./editors";
+import { Zone2Body as Zone2Editor } from "../sections/Zone2Body";
 
 const DATE = "2026-11-03"; // a Tuesday
 const ROWED_THU: LastZone2Machine = { machine: "row", from: "2026-10-29" };
@@ -228,45 +229,57 @@ describe("Zone2Editor: the machine", () => {
 describe("Zone 2 row", () => {
   const items: ChecklistItem[] = [{ key: "zone2", label: "Zone 2", done: false, progress: 0 }];
   const done = [{ ...items[0]!, done: true, progress: 1 }];
-  const lift = { href: "/train", label: undefined, primaryName: null, setsDone: 0, setsTotal: 0 };
-  const props = { patch: vi.fn(), stepTarget: 15000, zone2Minutes: 30, lift };
-  /** The row's text button (the dot beside it is "Zone 2 complete"). */
-  const row = () => screen.getByRole("button", { name: /^Zone 2(?! complete)/ });
+  const lift = { href: "/train#strength", label: undefined, primaryName: null, setsDone: 0, setsTotal: 0 };
+  const props = { patch: vi.fn(), stepTarget: 15000, lift };
+  /** The row: a link to Zone 2 on Train (logged there, the one place it is edited). */
+  const row = () => screen.getByRole("link", { name: /^Zone 2/ });
+  const show = (ui: React.ReactElement) => render(ui, { wrapper: MemoryRouter });
+
+  it("is a link to its section on Train — today's, or the day's own — with no editor and no check of its own", () => {
+    const { unmount } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} />);
+    expect(row().getAttribute("href")).toBe("/train#zone2");
+    expect(screen.queryByRole("button", { name: "Zone 2 complete" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Machine" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Zone 2 minutes" })).toBeNull();
+    unmount();
+    show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} trainPath={`/train/${DATE}`} />);
+    expect(row().getAttribute("href")).toBe(`/train/${DATE}#zone2`);
+  });
 
   it("summarises the machine kcal once logged, beside the minutes", () => {
-    const { rerender } = render(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} />);
-    expect(row().textContent).toBe("Zone 2Cycling");
+    const { rerender } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} />);
+    expect(row().textContent).toBe("Zone 2, not doneCycling");
 
     rerender(<DayChecklist {...props} items={done} day={{ ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30, zone2Kcal: 1320 }} />);
     // The minutes sit beside the label (read first), the summary line under both.
-    expect(row().textContent).toBe("Zone 230 minCycling · 1,320 kcal");
+    expect(row().textContent).toBe("Zone 2, done30 minCycling · 1,320 kcal");
 
     // Without a reading (or a day cached by an older build): as before.
     const { zone2Kcal: _z, zone2Machine: _m, ...legacy } = { ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30 };
     rerender(<DayChecklist {...props} items={done} day={legacy as DayLog} />);
-    expect(row().textContent).toBe("Zone 230 minCycling");
+    expect(row().textContent).toBe("Zone 2, done30 minCycling");
     expect(row().textContent).not.toContain("kcal");
   });
 
   it("names the day's machine: its own (none recorded with Zone 2 logged: cycling), else the last one used", () => {
     const machines: Zone2Machines = { last: ROWED_THU, machines: PRESETS };
-    const { rerender } = render(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} zone2Machines={machines} />);
-    expect(row().textContent).toBe("Zone 2Rowing");
+    const { rerender } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} zone2Machines={machines} />);
+    expect(row().textContent).toBe("Zone 2, not doneRowing");
     // Chosen, nothing logged yet.
     rerender(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Machine: "ski" }} zone2Machines={machines} />);
-    expect(row().textContent).toBe("Zone 2Ski erg");
+    expect(row().textContent).toBe("Zone 2, not doneSki erg");
     const logged = { ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30, zone2Kcal: 320 };
     rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "row" }} zone2Machines={machines} />);
-    expect(row().textContent).toBe("Zone 230 minRowing · 320 kcal");
+    expect(row().textContent).toBe("Zone 2, done30 minRowing · 320 kcal");
     rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "Assault bike" }} zone2Machines={machines} />);
-    expect(row().textContent).toBe("Zone 230 minAssault bike · 320 kcal");
+    expect(row().textContent).toBe("Zone 2, done30 minAssault bike · 320 kcal");
     rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: null }} zone2Machines={machines} />);
-    expect(row().textContent).toBe("Zone 230 minCycling · 320 kcal");
+    expect(row().textContent).toBe("Zone 2, done30 minCycling · 320 kcal");
   });
 
   it("a long name gives way, never the reading", () => {
     const name = "A very long machine name, longer than it";
-    render(
+    show(
       <DayChecklist
         {...props}
         items={done}
@@ -281,57 +294,7 @@ describe("Zone 2 row", () => {
   });
 
   it("shows the reading on a day not ticked off (a reading doesn't depend on done), with no minutes", () => {
-    render(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Done: false, zone2Kcal: 320 }} />);
-    expect(row().textContent).toBe("Zone 2Cycling · 320 kcal");
-    expect(screen.getByRole("button", { name: "Zone 2 complete" }).getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it("toggling the dot still completes the item (with the default duration), leaving the reading alone", async () => {
-    const user = userEvent.setup();
-    const patch = vi.fn();
-    render(<DayChecklist {...props} patch={patch} items={items} day={{ ...emptyDayLog(DATE), zone2Kcal: 300 }} />);
-    await user.click(screen.getByRole("button", { name: "Zone 2 complete" }));
-    expect(patch).toHaveBeenCalledWith({ zone2Done: true, zone2Minutes: 30 });
-  });
-
-  it("a machine chosen, the editor closed, then the dot: the day is logged on the machine chosen", async () => {
-    const user = userEvent.setup();
-    const patches: DayLogPatch[] = [];
-    function Harness() {
-      const [day, setDay] = useState<DayLog>(emptyDayLog(DATE));
-      return (
-        <DayChecklist
-          {...props}
-          items={day.zone2Done ? done : items}
-          day={day}
-          // As the day's save does (`useSaveDay`): a first value without a machine gets the last one used.
-          patch={(p) => {
-            const filled = fillZone2Machine(day, p, ROWED_THU.machine);
-            patches.push(filled);
-            setDay((d) => ({ ...d, ...filled }));
-          }}
-          zone2Machines={{ last: ROWED_THU, machines: PRESETS }}
-        />
-      );
-    }
-    render(<Harness />);
-    await user.click(row());
-    await user.selectOptions(select(), "Ski");
-    expect(patches).toEqual([{ zone2Machine: "ski" }]);
-    await user.click(row()); // closed
-    await user.click(screen.getByRole("button", { name: "Zone 2 complete" }));
-    expect(patches.at(-1)).toEqual({ zone2Done: true, zone2Minutes: 30 });
-    expect(row().textContent).toBe("Zone 230 minSki erg");
-    // Un-ticked: the machine stays the day's.
-    await user.click(screen.getByRole("button", { name: "Zone 2 complete" }));
-    expect(patches.at(-1)).toEqual({ zone2Done: false });
-    expect(row().textContent).toBe("Zone 2Ski erg");
-    // Nothing chosen: the dot's value is saved with the last one used.
-    cleanup();
-    patches.length = 0;
-    render(<Harness />);
-    await user.click(screen.getByRole("button", { name: "Zone 2 complete" }));
-    expect(patches).toEqual([{ zone2Done: true, zone2Minutes: 30, zone2Machine: "row" }]);
-    expect(row().textContent).toBe("Zone 230 minRowing");
+    show(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Done: false, zone2Kcal: 320 }} />);
+    expect(row().textContent).toBe("Zone 2, not doneCycling · 320 kcal");
   });
 });
