@@ -24,7 +24,9 @@ import {
   scopeState,
   skipSection,
   strengthSkipped,
+  skipsShownAfter,
   subsectionState,
+  withSkipsAsShown,
   type DaySection,
 } from "./sections";
 import { blankSet, buildSession, buildSessionFrom, resetStrength, sessionCounts, sessionVolume, strengthCounts } from "./session";
@@ -270,6 +272,20 @@ describe("daySections", () => {
     // The day holding the moved session expects a lift (planned), even on a rest day.
     expect(at(daySections("2026-11-08", data([moved]), { today: MON }), "strength")).toMatchObject({ planned: true, status: "done" });
   });
+
+  it("a session of the day's own beside its plan done early (Log a session anyway) is the day's Strength: to do until finished", () => {
+    const moved = { ...buildSessionFrom(MON, "2026-11-08", data()), completedAt: "2026-11-08T12:00:00Z" };
+    const extra = session(MON, [], { label: EXTRA_SESSION_LABEL });
+    const xs = daySections(MON, data([moved, extra]), { today: MON });
+    expect(at(xs, "strength").status).toBe("todo");
+    expect(at(xs, "strength").doneOn).toBeUndefined();
+    expect(at(daySections(MON, data([moved, { ...extra, completedAt: "2026-11-09T18:00:00Z" }]), { today: MON }), "strength").status).toBe(
+      "done",
+    );
+    // A rehab or notes document of its own holds no Strength: the plan done early still is.
+    const notes = session(MON, [], { label: "Push", notes: "easy day" });
+    expect(at(daySections(MON, data([moved, notes]), { today: MON }), "strength")).toMatchObject({ status: "done", doneOn: "2026-11-08" });
+  });
 });
 
 describe("dayComplete", () => {
@@ -364,6 +380,44 @@ describe("subsections, Not today and Bring back (stored as the existing skip fla
     const s = full();
     const undone = restoreSkips(skipSection(s, "strength"), s, "strength");
     expect(undone).toEqual(s);
+  });
+
+  it("skip flags as last shown (typing): every part's flags back to the shown ones, the rest of the session as it is now", () => {
+    const shown = full({ main: [done("p1"), open("p2")] });
+    // Another device skips Core and the knee rehab, and logs an accessory set.
+    const now = {
+      ...skipSection(skipSection(shown, "core"), { rehab: "knee" }),
+      notes: "later",
+    };
+    const logged = { ...now, blocks: now.blocks.map((b) => (b.id === "A" ? acc("A", [ex(10, [done("a1"), open("a2")])]) : b)) };
+    const view = withSkipsAsShown(logged, shown);
+    expect(scopeState(view, "core").status).toBe("todo");
+    expect(scopeState(view, { rehab: "knee" }).status).toBe("todo");
+    expect(strengthCounts(view)).toEqual(strengthCounts({ ...shown, blocks: view.blocks }));
+    expect(view.blocks.find((b) => b.id === "A")!.exercises[0]!.sets[0]!.done).toBe(true);
+    expect(view.notes).toBe("later");
+    // Nothing held back: the same object.
+    expect(withSkipsAsShown(shown, shown)).toBe(shown);
+    const other = { ...shown, notes: "x" };
+    expect(withSkipsAsShown(other, shown)).toBe(other);
+    // A block shown since (added on the other device) keeps its own flags.
+    const added = { ...shown, blocks: [...shown.blocks, acc("N", [ex(10, [open("n1")], { skipped: true })])] };
+    expect(withSkipsAsShown(added, shown).blocks.at(-1)!.exercises[0]!.skipped).toBe(true);
+  });
+
+  it("this page's own edit while typing: the part it changed shows as it made it, the others as shown (a skip from elsewhere waits)", () => {
+    const shown = full();
+    // Another device skipped Core; this page has it (live) but shows Core as it was.
+    const live = skipSection(shown, "core");
+    // This page skips its Accessories.
+    const edited = skipSection(live, "accessories");
+    const base = skipsShownAfter(edited, live, shown);
+    const view = withSkipsAsShown(edited, base);
+    expect(scopeState(view, "accessories").status).toBe("skipped");
+    expect(scopeState(view, "core").status).toBe("todo");
+    // A notes save changes no flag: everything as shown.
+    const notes = { ...live, notes: "n" };
+    expect(scopeState(withSkipsAsShown(notes, skipsShownAfter(notes, live, shown)), "core").status).toBe("todo");
   });
 
   it("Finish — mark the rest not today: every strength exercise with nothing logged; partly logged ones stay", () => {

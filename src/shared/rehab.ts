@@ -152,16 +152,37 @@ export function rehabTemplate(
  * `session` with the live rehab draft (`rehabTemplate`) of every rehab block planned on its date
  * that it holds no blocks of yet, after its own blocks (as many as `MAX_BLOCKS` leaves room for).
  * The view of a day — saved or the strength plan's draft — before its first rehab edit saves it.
- * The same object when nothing is added (no rehab planned, already saved, nothing to carry).
+ * None for a rehab block the session was cleared of (`rehabCleared`: set up, empty). The same object
+ * when nothing is added (no rehab planned, already saved, nothing to carry).
  */
 export function withRehabDraft(session: Session, ctx: Pick<BuildContext, "settings" | "sessions" | "exercises">): Session {
   const add: Block[] = [];
   for (const p of rehabPlanned(ctx.settings, session.date)) {
-    if (rehabBlocks(session, p.id).length) continue;
+    if (rehabBlocks(session, p.id).length || rehabCleared(session, p.id)) continue;
     add.push(...rehabTemplate(session.date, p, ctx));
   }
   const room = Math.max(0, MAX_BLOCKS - session.blocks.length);
   return add.length && room ? { ...session, blocks: [...session.blocks, ...add.slice(0, room)] } : session;
+}
+
+/** The session was cleared of the rehab block `id` (every exercise of it removed): no draft is shown for it. */
+export const rehabCleared = (session: Pick<Session, "rehabCleared">, id: string): boolean => !!session.rehabCleared?.includes(id);
+
+/**
+ * `edited` (an edit made on `shown`, the day as shown with its live draft) with `rehabCleared` kept in step: a rehab
+ * block `shown` held blocks of and `edited` holds none of (its last exercise removed) is marked cleared, so the day
+ * doesn't draft it again; one `edited` holds a block of is not. The field goes when empty. The same object when
+ * nothing changes.
+ */
+export function withClearedRehab(edited: Session, shown: Pick<Session, "blocks">): Session {
+  const ids = (s: Pick<Session, "blocks">) => new Set(s.blocks.filter((b) => b.kind === "rehab" && b.rehab).map((b) => b.rehab!));
+  const held = ids(edited);
+  const was = edited.rehabCleared ?? [];
+  const next = [...was.filter((id) => !held.has(id)), ...[...ids(shown)].filter((id) => !held.has(id) && !was.includes(id))];
+  if (next.length === was.length && next.every((id, i) => id === was[i])) return edited;
+  if (next.length) return { ...edited, rehabCleared: next.slice(0, 100) };
+  const { rehabCleared: _gone, ...rest } = edited;
+  return rest;
 }
 
 // ---------------------------------------------------------------------------

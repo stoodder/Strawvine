@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { checklist } from "../gamify";
 import { withRehabDraft } from "../rehab";
 import type { DayLog, Session, Settings } from "../schemas";
-import { daySections } from "../sections";
+import { daySections, holdsStrength } from "../sections";
 import {
   buildSession,
   isSessionStarted,
@@ -154,7 +154,10 @@ describe("golden: sessions without rehab or Core read as before", () => {
         if (key !== "strength" && key !== "metcon" && key !== "zone2") continue;
         const section = sections.find((s) => s.key === key);
         expect(section, `${date} ${key}`).toBeDefined();
-        expect(section!.status === "done", `${date} ${key}`).toBe(item.done);
+        // A session of the day's own beside its plan done early ("Log a session anyway"): the lift item is the plan's,
+        // closed where it was done; the Strength section is that session's, done only once it is finished itself.
+        const ownStrength = key === "strength" && !!own && holdsStrength(own) && !!doneEarly?.completedAt;
+        expect(section!.status === "done", `${date} ${key}`).toBe(ownStrength ? !!own.completedAt : item.done);
       }
       days++;
     };

@@ -511,7 +511,9 @@ export function buildSessionFrom(
   const planned = buildSession(sourceDate, ctx, opts);
   const moved: Session = { ...planned, date: targetDate, plannedFor: sourceDate === targetDate ? null : sourceDate };
   const rehab = keep?.blocks.filter((b) => b.kind === "rehab") ?? [];
-  return rehab.length ? { ...moved, blocks: [...moved.blocks, ...rehab] } : moved;
+  const withRehab = rehab.length ? { ...moved, blocks: [...moved.blocks, ...rehab] } : moved;
+  // Rehab the target day was cleared of stays cleared (no draft comes back with the move).
+  return keep?.rehabCleared?.length ? { ...withRehab, rehabCleared: keep.rehabCleared } : withRehab;
 }
 
 /** A block of Strength (SPEC §6.7): the main lift or an accessory block (Accessories or Core) — never rehab. */
@@ -520,7 +522,7 @@ export const isStrengthBlock = (b: Pick<Block, "kind">): boolean => b.kind === "
 /**
  * "Reset to plan" — and "Back to today's plan" of a moved session — scoped to strength: the
  * session's strength rebuilt from its own date's plan (`buildSession(session.date)`: label, week,
- * main lift, accessories; open, not moved), its rehab blocks and notes kept. Null when nothing else
+ * main lift, accessories; open, not moved), its rehab blocks, notes and `rehabCleared` kept. Null when nothing else
  * is left in it (no rehab block, no notes): the document is deleted then, as before. Offered while
  * no strength set is logged (`isStrengthStarted`). Notes are kept rather than deleted: on a day
  * whose plan has no strength (a rest day's extra session) that leaves a document of notes only,
@@ -529,9 +531,14 @@ export const isStrengthBlock = (b: Pick<Block, "kind">): boolean => b.kind === "
  */
 export function resetStrength(session: Session, ctx: BuildContext, opts: PrefillOpts = {}): Session | null {
   const rehab = session.blocks.filter((b) => b.kind === "rehab");
-  if (!rehab.length && !session.notes) return null;
+  if (!rehab.length && !session.notes && !session.rehabCleared?.length) return null;
   const plan = buildSession(session.date, ctx, opts);
-  return { ...plan, notes: session.notes, blocks: [...plan.blocks, ...rehab] };
+  return {
+    ...plan,
+    notes: session.notes,
+    blocks: [...plan.blocks, ...rehab],
+    ...(session.rehabCleared?.length && { rehabCleared: session.rehabCleared }),
+  };
 }
 
 /**

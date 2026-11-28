@@ -5,6 +5,7 @@ import type { Bootstrap, Session, Settings } from "../../shared/schemas";
 import {
   ackEntry,
   addOp,
+  adoptOlderEntries,
   allocTempId,
   applyAcked,
   dependentsOfFailed,
@@ -135,7 +136,14 @@ describe("outbox", () => {
     s = addOp(s, { kind: "session", date: "2026-01-02", doc: { ...session("2026-01-02", 7), planSig: other } }, null);
     s = addOp(s, { kind: "session", date: "2026-01-03", doc: { ...session("2026-01-03", 7), planSig: null } }, null);
     const before = s.entries.slice(2);
-    s = ackEntry(s, s.entries[0]!.seq, { id: 42, name: "SSB squat", category: "primary", measure: "reps", tracksMax: true, archived: false });
+    s = ackEntry(s, s.entries[0]!.seq, {
+      id: 42,
+      name: "SSB squat",
+      category: "primary",
+      measure: "reps",
+      tracksMax: true,
+      archived: false,
+    });
     const docs = s.entries.slice(1).map((e) => (e.op as { doc: Session }).doc);
     expect(JSON.parse(docs[0]!.planSig!)).toEqual({ exerciseId: 42, week: 0, deload: false, sets: [[5, 100, false]] });
     expect(docs[0]!.blocks[0]!.exercises[0]!.exerciseId).toBe(42);
@@ -953,5 +961,64 @@ describe("changes refused as from an outdated build (SPEC §8)", () => {
       expect(retryFailed(atOne, 1).entries[0]).toMatchObject({ state: "pending", op });
       expect(retryFailed(atOne, 2).entries[0]).toMatchObject({ state: "pending", op: { doc: { blocks: [rehab] } } });
     });
+  });
+});
+
+describe("entries an earlier build queued and never sent (no level)", () => {
+  const D = "2026-11-02";
+  const rehab = { id: "rh", kind: "rehab", rehab: "knee", exercises: [{ exerciseId: 9, sets: [{ id: "r1", done: true }] }] };
+  const base = { ...session(D, 1), blocks: [...session(D, 1).blocks, rehab] } as unknown as Session;
+  /** An outbox as a build before levels left it: its entries carry no `level`. */
+  const older = (...ops: Op[]): OutboxState => {
+    let s = emptyOutbox();
+    for (const op of ops) s = addOp(s, op, null);
+    return { ...s, entries: s.entries.map(({ level: _l, ...e }) => e) };
+  };
+
+  it("every entry this build queues carries its level", () => {
+    const s = addOp(addOp(emptyOutbox(), { kind: "day", date: D, patch: { steps: 1 } }, null), { kind: "settings", settings }, null);
+    expect(s.entries.map((e) => e.level)).toEqual([1, 1]);
+  });
+
+  it("go out strength only, tagged — a workout save gets its base's rehab back; anything else as it is", () => {
+    const s = older(
+      { kind: "session", date: D, doc: session(D, 1, "mine"), baseRev: "r1", base },
+      { kind: "day", date: D, patch: { steps: 1 } },
+    );
+    const next = adoptOlderEntries(s, 1);
+    expect(next.entries.map((e) => [e.state, e.level])).toEqual([
+      ["pending", 1],
+      ["pending", 1],
+    ]);
+    expect(next.entries[0]!.op).toMatchObject({ doc: { notes: "mine", blocks: [{ id: "a" }, rehab] } });
+    expect(next.entries[1]!.op).toBe(s.entries[1]!.op);
+    expect(next.entries[0]!.rev).toBeGreaterThan(s.entries[0]!.rev ?? 0); // wins the cross-window merge
+    // Tagged now: never again.
+    expect(adoptOlderEntries(next, 1)).toBe(next);
+  });
+
+  it("without a base: made so with the device's copy; with none yet left for later, and kept as not saved only before sending", () => {
+    const s = older({ kind: "session", date: D, doc: session(D, 1, "mine") });
+    expect(adoptOlderEntries(s, 1)).toBe(s);
+    const fill = (o: Op): Op => ({ ...o, baseRev: "r1", base }) as Op;
+    expect(adoptOlderEntries(s, 1, fill).entries[0]).toMatchObject({
+      state: "pending",
+      level: 1,
+      op: { doc: { blocks: [{ id: "a" }, rehab] } },
+    });
+    const final = adoptOlderEntries(s, 1, (o) => o, null, true).entries[0]!;
+    expect(final).toMatchObject({ state: "failed", error: UPGRADE_REQUIRED_MESSAGE });
+    expect(outdatedLevelOf(final)).toBe(0);
+  });
+
+  it("leaves the entry another window is sending alone, and is never merged into by this build's edit", () => {
+    const s = older({ kind: "session", date: D, doc: session(D, 1, "old"), baseRev: "r1", base });
+    const seq = s.entries[0]!.seq;
+    expect(adoptOlderEntries(s, 1, (o) => o, seq)).toBe(s);
+    const later = addOp(s, { kind: "session", date: D, doc: session(D, 1, "new") }, null);
+    expect(later.entries).toHaveLength(2);
+    expect(later.entries[0]).toBe(s.entries[0]);
+    // Queued behind it, on its base.
+    expect(later.entries[1]).toMatchObject({ level: 1, op: { baseRev: "r1", doc: { notes: "new" } } });
   });
 });

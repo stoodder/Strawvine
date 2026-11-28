@@ -477,6 +477,12 @@ export const sessionSchema = z.object({
    * session today", `buildSessionFrom`); null/absent = the session's own date.
    */
   plannedFor: isoDate.nullable().optional(),
+  /**
+   * Rehab blocks (`RehabProgram.id`) this session holds nothing of on purpose: every exercise of
+   * one was removed from it. No live draft is shown for them (`withRehabDraft`): the day's rehab is
+   * set up, empty. An id goes again once the session holds a block of it. Absent = none.
+   */
+  rehabCleared: z.array(safeString().min(1).max(40)).max(100).optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 

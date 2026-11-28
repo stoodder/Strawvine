@@ -1324,6 +1324,13 @@ describe("Core and rehab in the session (SPEC §6.5, §6.8)", () => {
     const notesOnly = resetStrength({ ...buildSession("2026-11-02", ctx([])), notes: "x" }, ctx([]))!;
     expect(notesOnly.blocks.map((b) => b.kind)).toEqual(["primary"]);
   });
+
+  it("rehab a session was cleared of stays cleared through Reset to plan and Do this session today", () => {
+    const cleared = { ...buildSession("2026-11-02", ctx([])), rehabCleared: ["knee"] };
+    expect(resetStrength(cleared, ctx([]))!.rehabCleared).toEqual(["knee"]);
+    expect(buildSessionFrom("2026-11-09", "2026-11-02", ctx([]), cleared).rehabCleared).toEqual(["knee"]);
+    expect("rehabCleared" in buildSessionFrom("2026-11-09", "2026-11-02", ctx([]), session0("2026-11-02"))).toBe(false);
+  });
 });
 
 function session0(date: string): Session {

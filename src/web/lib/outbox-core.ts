@@ -100,6 +100,12 @@ export interface Entry {
    * (`UPGRADE_REQUIRED_MESSAGE`), which reads as level 0 (`outdatedLevelOf`).
    */
   outdatedLevel?: number;
+  /**
+   * The build level (`BUILD_LEVEL`) of the window that queued it — or that made it what it is now (strength only,
+   * `adoptOlderEntries`). Every entry this build creates carries it, so one without it was queued by an earlier
+   * build: such an entry is never sent as it is (SPEC §8, Outdated builds).
+   */
+  level?: number;
   /** Server response of an `acked` entry. */
   result?: unknown;
   /** Order in which entries were acked (results must be re-applied in that order). */
@@ -333,11 +339,7 @@ function mapRefs(v: unknown, f: (id: number) => number): unknown {
     let out: Record<string, unknown> | null = null;
     for (const [k, x] of Object.entries(v)) {
       const y =
-        isExerciseRef(k) && typeof x === "number"
-          ? f(x)
-          : k === "planSig" && typeof x === "string"
-            ? mapPlanSig(x, f)
-            : mapRefs(x, f);
+        isExerciseRef(k) && typeof x === "number" ? f(x) : k === "planSig" && typeof x === "string" ? mapPlanSig(x, f) : mapRefs(x, f);
       if (y !== x) (out ??= { ...(v as Record<string, unknown>) })[k] = y;
     }
     return out ?? v;
@@ -445,7 +447,9 @@ export function addOp(s: OutboxState, input: Op, inflight: number | null, tab = 
         }
         break;
       }
-      if (wholeDoc && maybeSent(s, e)) {
+      // Sent, maybe — or queued by an earlier build, which must go out strength only on its own
+      // (`adoptOlderEntries`) rather than as part of this build's edit.
+      if (wholeDoc && (maybeSent(s, e) || e.level === undefined)) {
         op = behind(op, e.op);
         break;
       }
@@ -459,7 +463,7 @@ export function addOp(s: OutboxState, input: Op, inflight: number | null, tab = 
     // Nothing of it on the server: there's nothing to delete.
     return dropped.length ? { ...s, entries, removed: tombstone(s, dropped) } : s;
   }
-  entries.push({ seq: withTab(s.nextSeq, tab), op, state: "pending" });
+  entries.push({ seq: withTab(s.nextSeq, tab), op, state: "pending", level: BUILD_LEVEL });
   return { ...s, entries, nextSeq: s.nextSeq + 1, ...(dropped.length ? { removed: tombstone(s, dropped) } : {}) };
 }
 
@@ -805,7 +809,45 @@ function requeuedAt(e: Entry, level: number, fill: (op: Op) => Op): Entry | null
   const at = outdatedLevelOf(e);
   if (at === null || at >= level) return requeued(e);
   const op = strengthOnly(fill(e.op));
-  return op && requeued(e, op);
+  // Made strength only by this build: it goes out as this build's (`adoptOlderEntries` leaves it).
+  return op && { ...requeued(e, op), level };
+}
+
+/**
+ * Entries an earlier build queued and never sent (no `level`: every entry a build with levels creates carries one)
+ * go out as this build's only once made safe: a workout or settings save strength only (`strengthOnly`; `fill` gives
+ * one without a base the device's) — that build's merge may have paired a rehab block with an accessory block, or
+ * its copy dropped rehab — and anything else as it is; then tagged with `level`. One that can't be made strength
+ * only (no base anywhere yet) is left as it is while `final` is false (the device's copy may not be loaded yet),
+ * and with `final` (about to send) kept as not saved, as a refused outdated change is (`outdatedLevelOf` 0): never
+ * sent as it is. The entry `inflight` (being sent by another window) is left alone. The same state when nothing
+ * changes.
+ */
+export function adoptOlderEntries(
+  s: OutboxState,
+  level: number,
+  fill: (op: Op) => Op = (op) => op,
+  inflight: number | null = null,
+  final = false,
+): OutboxState {
+  if (!s.entries.some((e) => e.state === "pending" && e.level === undefined && e.seq !== inflight)) return s;
+  let changed = false;
+  const entries = s.entries.map((e): Entry => {
+    if (e.state !== "pending" || e.level !== undefined || e.seq === inflight) return e;
+    if (e.op.kind !== "session" && e.op.kind !== "settings") {
+      changed = true;
+      return { ...e, level, rev: bump(e) };
+    }
+    const op = strengthOnly(fill(e.op));
+    if (op) {
+      changed = true;
+      return { ...e, op, level, rev: bump(e) };
+    }
+    if (!final) return e;
+    changed = true;
+    return { ...e, state: "failed", error: UPGRADE_REQUIRED_MESSAGE, outdatedLevel: 0, rev: bump(e) };
+  });
+  return changed ? { ...s, entries } : s;
 }
 
 /**

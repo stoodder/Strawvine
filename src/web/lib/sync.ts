@@ -46,6 +46,7 @@ import { idbClear, idbReadSet, idbWritePlanned } from "./idb";
 import {
   ackEntry,
   addOp,
+  adoptOlderEntries,
   allocTempId,
   applyAcked,
   applyResult,
@@ -249,6 +250,12 @@ function refresh(): boolean {
   const next = mergeOutbox(ob, parseOutbox(raw));
   if (next === ob) return false;
   adopt(next);
+  // What a window on an earlier build queued goes out strength only (`adoptOlderEntries`), before anything shows or builds on it.
+  const adopted = adoptOlderEntries(ob, BUILD_LEVEL, withDocBase, sendingSeq());
+  if (adopted !== ob) {
+    ob = adopted;
+    saveOutbox();
+  }
   // A window on an older build may have sent (and got acked) a create that meant unweighted.
   const fixed = queueWeightedFixes(ob, sendingSeq(), TAB);
   if (fixed !== ob) {
@@ -1033,6 +1040,7 @@ async function replay() {
       if (authPaused || !onlineManager.isOnline()) break;
       refresh();
       requeueOutdated();
+      adoptOlderQueue();
       const e = nextSendable(ob.entries);
       if (!e) break;
       if (isNoopDelete(e.op)) {
@@ -1369,6 +1377,20 @@ function requeueOutdated() {
   publish();
 }
 
+/**
+ * Before sending: what an earlier build queued and never sent goes out strength only, based on this device's copy
+ * when it carries no base of its own (`adoptOlderEntries`); one that can't be made so is kept as not saved.
+ */
+function adoptOlderQueue() {
+  let changed = false;
+  mutate((s) => {
+    const next = adoptOlderEntries(s, BUILD_LEVEL, withDocBase, sendingSeq(), true);
+    changed = next !== s;
+    return next;
+  });
+  if (changed) publish();
+}
+
 function toastRejected(op: Op, message: string) {
   showToast({
     message: `Couldn't save ${describe(op)}: ${message.length > 90 ? `${message.slice(0, 90)}…` : message}`,
@@ -1664,7 +1686,9 @@ export async function initSync(): Promise<void> {
   started = true;
   migrateSignedInFlag();
   lastRaw = lsGet(OUTBOX_KEY);
-  ob = queueWeightedFixes(parseOutbox(lastRaw), null, TAB);
+  // What an earlier build queued and never sent goes out strength only (`adoptOlderEntries`): made so here, before
+  // the first render shows it, when it carries its own base; else once this device's copy is there (`replay`).
+  ob = adoptOlderEntries(queueWeightedFixes(parseOutbox(lastRaw), null, TAB), BUILD_LEVEL);
   // Persists idempotency keys given to an older outbox's creates, and weighted fixes (see refresh).
   if (lastRaw !== null && JSON.stringify(ob) !== lastRaw) saveOutbox();
   const signedIn = isSignedIn();

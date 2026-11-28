@@ -127,7 +127,9 @@ export function daySections(date: ISODate, data: DayData, opts: DaySectionsOptio
   const movedFrom = !!saved?.plannedFor && saved.plannedFor !== date;
   const strengthPlanned = !!scheduledProgramDay(settings.program, date) || movedFrom;
   if (strengthPlanned || (saved && holdsStrength(saved)) || added.has("strength")) {
-    const early = movedSessionsByPlan(data.sessions).get(date);
+    // The plan finished on another day makes Strength done — unless the day holds a session of its own that holds
+    // strength ("Log a session anyway"): that one is the day's Strength, to do until it is finished itself.
+    const early = saved && holdsStrength(saved) ? undefined : movedSessionsByPlan(data.sessions).get(date);
     const earlyDone = early?.completedAt && early.date !== date ? early : null;
     const counts = strengthCounts(view);
     const section: DaySection = {
@@ -345,6 +347,42 @@ export function restoreSkips(current: Session, before: Session, scope: SkipScope
       return prev.skipped ? skipEx(e) : unskipEx(e);
     });
   });
+}
+
+/**
+ * `current` with the skip flags of `shown` (the session as last shown), for every part of it — Strength and each
+ * rehab block's — where `shown` still has the block (`restoreSkips`): while a field of the page is typed in, a skip
+ * or a Bring back saved elsewhere (another device, a merge) waits, flags and counts alike, so nothing above the
+ * field changes height (CLAUDE.md, "the field being typed in stays put"). View only: it is never saved. The same
+ * object when no flag differs.
+ */
+export function withSkipsAsShown(current: Session, shown: Session): Session {
+  if (current === shown) return current;
+  const rehabIds = new Set(current.blocks.filter((b) => b.kind === "rehab").map((b) => b.rehab ?? ""));
+  let out = restoreSkips(current, shown, "strength");
+  for (const rehab of rehabIds) out = restoreSkips(out, shown, { rehab });
+  return out;
+}
+
+/** The skip flags of what `scope` holds, by block: comparable as a string. */
+function flagsOf(session: Session, scope: SkipScope): string {
+  return JSON.stringify(
+    session.blocks.filter((b) => inScope(b, scope)).map((b) => [b.id, !!b.skipped, b.exercises.map((e) => !!e.skipped)]),
+  );
+}
+
+/**
+ * The skip flags to show (`withSkipsAsShown`) after this page's own edit `edited`, made on `before`, while a field is
+ * typed in: those of the parts the edit changed — Main lift, Accessories, Core, each rehab block — as it made them
+ * (a tap shows at once), every other part's as `shown` had them (a skip from elsewhere still waits). Returns the
+ * session whose flags are to be shown.
+ */
+export function skipsShownAfter(edited: Session, before: Session, shown: Session): Session {
+  const rehab = [...new Set([...edited.blocks, ...before.blocks].filter((b) => b.kind === "rehab").map((b) => b.rehab ?? ""))];
+  const scopes: SkipScope[] = ["main", "accessories", "core", ...rehab.map((id) => ({ rehab: id }))];
+  let out = edited;
+  for (const scope of scopes) if (flagsOf(edited, scope) === flagsOf(before, scope)) out = restoreSkips(out, shown, scope);
+  return out;
 }
 
 /**

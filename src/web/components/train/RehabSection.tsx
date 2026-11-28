@@ -107,7 +107,7 @@ export function RehabSection({
                 {meta.name}
               </Link>
               {meta.week && ` · ${meta.week}`}
-              {onRemove && " · Added for today"}
+              {onRemove && (day.isToday ? " · Added for today" : " · Added")}
             </>
           )
         }

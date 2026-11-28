@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLogPatchSchema, dayLogSchema, emptyDayLog } from "./schemas";
+import { dayLogPatchSchema, dayLogSchema, emptyDayLog, sessionSchema } from "./schemas";
 
 const ok = (patch: unknown) => dayLogPatchSchema.safeParse(patch).success;
 
@@ -47,5 +47,25 @@ describe("day log patch", () => {
       zone2Kcal: null,
     });
     expect(dayLogSchema.safeParse(day).success).toBe(true);
+  });
+});
+
+describe("session: rehab cleared", () => {
+  const doc = {
+    date: "2026-11-02",
+    label: "Push",
+    cycle: 1,
+    week: 1,
+    deload: false,
+    primaryMaxLb: null,
+    blocks: [],
+    notes: "",
+    completedAt: null,
+  };
+  it("is optional — a session from before it validates — and lists rehab block ids", () => {
+    expect(sessionSchema.safeParse(doc).success).toBe(true);
+    expect(sessionSchema.parse({ ...doc, rehabCleared: ["knee"] }).rehabCleared).toEqual(["knee"]);
+    expect(sessionSchema.safeParse({ ...doc, rehabCleared: [""] }).success).toBe(false);
+    expect(sessionSchema.safeParse({ ...doc, rehabCleared: Array.from({ length: 101 }, (_, i) => `r${i}`) }).success).toBe(false);
   });
 });

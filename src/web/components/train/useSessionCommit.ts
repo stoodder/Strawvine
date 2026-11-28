@@ -5,8 +5,9 @@
  * (`retireUndo`). Every section of the day saves through the same `commit`.
  */
 import { useEffect, useRef } from "react";
-import type { Session } from "../../../shared/schemas";
+import type { Block, Session } from "../../../shared/schemas";
 import { savedAfterEdit, strengthCounts } from "../../../shared/session";
+import { deepEqual } from "../../lib/merge";
 import { cachedSession, useDeleteSession, useSaveSession } from "../../lib/store";
 import { useToast } from "../Toast";
 import { mapBlock, mapExercise, type ExRef } from "./sessionEdit";
@@ -43,6 +44,34 @@ export interface CommitUndo {
   onUndone?: () => void;
   /** false: no toast now (an open sheet offers the undo itself; `offer` shows it later). */
   toast?: boolean;
+}
+
+/**
+ * `restored` (an Undo's result) with the live rehab draft given back: the blocks `shown` held that the session
+ * didn't store (`draftIds`: the draft the undone edit saved) are taken out again for each rehab block whose blocks
+ * are all back as they were shown — the same ids, nothing else of that rehab block — so the day shows its live
+ * draft as before the edit (SPEC §6.8). A rehab block edited since (a set logged in another of its blocks) keeps
+ * what it holds, the undone block back as shown. The same object when there is nothing to give back.
+ */
+export function backToDraft(restored: Session, shown: Session, draftIds: ReadonlySet<string>): Session {
+  if (!draftIds.size) return restored;
+  const groups = new Map<string, Block[]>();
+  for (const b of shown.blocks) if (draftIds.has(b.id)) groups.set(b.rehab ?? "", [...(groups.get(b.rehab ?? "") ?? []), b]);
+  const drop = new Set<string>();
+  for (const [id, drafted] of groups) {
+    const now = restored.blocks.filter((b) => b.kind === "rehab" && (b.rehab ?? "") === id);
+    const asShown =
+      now.length > 0 &&
+      now.length === drafted.length &&
+      now.every((b) =>
+        deepEqual(
+          b,
+          drafted.find((d) => d.id === b.id),
+        ),
+      );
+    if (asShown) for (const b of now) drop.add(b.id);
+  }
+  return drop.size ? { ...restored, blocks: restored.blocks.filter((b) => !drop.has(b.id)) } : restored;
 }
 
 /** Save a session edit (see `useSessionCommit`). */
@@ -104,6 +133,9 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
   const commit: Commit = (edited, undo) => {
     if (isPreview) return;
     const before = stored;
+    /** What the screen showed as the edit was made: the stored session and any live rehab draft (Train's). */
+    const shown = session;
+    const draftIds = new Set(session.blocks.filter((b) => !stored.blocks.some((x) => x.id === b.id)).map((b) => b.id));
     const wasDraft = !saved;
     // Exercises the edit didn't touch are saved as stored: they keep following their exercise.
     const next = settled(savedAfterEdit(edited, session, stored));
@@ -126,7 +158,11 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
         }
         restored = r;
       } else if (scope) {
-        const prevBlock = before.blocks.find((b) => b.id === scope.blockId);
+        // A block of the live draft that this edit saved was, before it, as shown — never the whole session stored
+        // then, which would take later edits elsewhere with it (a main-lift set logged since).
+        const prevBlock =
+          before.blocks.find((b) => b.id === scope.blockId) ??
+          (draftIds.has(scope.blockId) ? shown.blocks.find((b) => b.id === scope.blockId) : undefined);
         const curBlock = cur.blocks.find((b) => b.id === scope.blockId);
         const same = (i: number) => {
           const p = prevBlock?.exercises[i];
@@ -138,7 +174,10 @@ export function useSessionCommit({ date, isPreview, saved, stored, session, shee
         } else if (prevBlock && curBlock)
           restored = mapBlock(cur, scope.blockId, (b) => ({ ...b, exercises: b.exercises.map((e, i) => same(i) ?? e) }));
       }
-      if (wasDraft && JSON.stringify(restored) === JSON.stringify(before)) deleteSession(date);
+      // Undone back to the live draft: a rehab draft the edit saved is a draft again, and a day that had no session
+      // before has none again.
+      restored = backToDraft(restored, shown, draftIds);
+      if (wasDraft && deepEqual(restored, before)) deleteSession(date);
       else saveSession(settled(restored));
       undo.onUndone?.();
     };

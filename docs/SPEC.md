@@ -862,6 +862,11 @@ accessory increment, rest timers — are one global set, not part of a plan.
     group them by kind and section (a stable sort), so a document in another order (one an older build reordered, an
     exercise added at the end) still reads right.
   - The 30-block limit includes rehab blocks. The server refuses an unknown kind or section with a 400.
+  - The session's optional `rehabCleared` lists rehab blocks (ids, at most 100) it holds nothing of on purpose: every
+    exercise of one was removed from it. No live draft is shown for them (§6.8: set up, empty); an id goes once the
+    session holds a block of it again, and the field when it is empty. Reset to plan and "Do this session today" keep
+    it. Absent = none (every session saved before it existed). A build that doesn't know it may drop it: the draft
+    comes back, nothing logged is lost.
   - Core and rehab come with the new Train (§3). Without it Core reads as plain accessories (stored order, superset
     letters, moves), and pre-fill neither files blocks under Core nor writes `section`.
   - Train's and Today's lift counts, Finish, Reset to plan and "Do this session today" are strength-only (main lift,
@@ -1174,8 +1179,12 @@ storage is settled:
   matched by id (rehab sets its merge folded into another block are taken out of that block); a delete of a workout
   whose base holds rehab becomes a save of the base with only its rehab blocks (as Discard keeps them); settings carry
   the base's `settings.rehab`. The version check and the merge then keep whatever the server changed since. One that
-  can't be based on any copy stays not saved, Retry included. So an outdated build never removes or alters rehab, not
-  even re-sent. A build with this rule that is refused marks the change with its own level (it never re-sends it
+  can't be based on any copy stays not saved, Retry included. A change an earlier build queued and never sent (it was
+  offline, or killed mid-send) is treated the same way by the build that opens after it: every change a build with
+  levels queues carries its level, so one without is an earlier build's; it goes out strength only (made so before
+  anything shows it, when it carries its own base; else just before it is sent, on the device's copy — or, with no
+  copy at all, it stays not saved), and a later edit of the same document is queued behind it, never merged into it.
+  So an outdated build never removes or alters rehab, not even re-sent. A build with this rule that is refused marks the change with its own level (it never re-sends it
   itself) and shows **Update the app** in the dock until the page reloads; it waits for the newest build's worker and
   reloads into it. The rule shipped one release before anything writes rehab workouts; never roll back past it, and
   unset or lower `MIN_REHAB_BUILD_LEVEL` before rolling back below its level.

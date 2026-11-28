@@ -20,7 +20,9 @@ import {
   rehabTemplateSource,
   rehabWeek,
   restoreRehabSpan,
+  rehabCleared,
   startRehab,
+  withClearedRehab,
   withRehabDraft,
   type RehabFields,
 } from "./rehab";
@@ -232,6 +234,26 @@ describe("rehab drafts (B.3)", () => {
       Array.from({ length: MAX_BLOCKS - 1 }, (_, i) => ({ id: `a${i}`, kind: "accessory" as const, exercises: [ex(30, [])] })),
     );
     expect(withRehabDraft(full, c).blocks).toHaveLength(MAX_BLOCKS);
+  });
+
+  it("a session cleared of a rehab block (its last exercise removed) is set up, empty: no draft for it until it holds one again", () => {
+    const c = ctx([monday]);
+    const wedPlan = buildSession(WED, c);
+    const view = withRehabDraft(wedPlan, c);
+    // Every exercise of knee removed (the draft's): marked cleared, so the day doesn't draft it again.
+    const emptied = withClearedRehab({ ...view, blocks: view.blocks.filter((b) => b.kind !== "rehab") }, view);
+    expect(emptied.rehabCleared).toEqual(["knee"]);
+    expect(rehabCleared(emptied, "knee")).toBe(true);
+    expect(withRehabDraft(emptied, c)).toBe(emptied);
+    // One of two removed: still held, nothing marked.
+    const one = { ...view, blocks: view.blocks.filter((b) => b !== rehabBlocks(view, "knee")[0]) };
+    expect(withClearedRehab(one, view)).toBe(one);
+    // An exercise added to it again (or an Undo): no longer cleared; the field goes.
+    const back = withClearedRehab({ ...emptied, blocks: [...emptied.blocks, rehabBlocks(view, "knee")[0]!] }, emptied);
+    expect(back.rehabCleared).toBeUndefined();
+    expect("rehabCleared" in back).toBe(false);
+    // An edit that changes nothing of it: the same object.
+    expect(withClearedRehab(emptied, emptied)).toBe(emptied);
   });
 
   it("an exercise added to rehab by hand: its last rehab performance, else its last accessory one, else 3 × default — never scaled", () => {
