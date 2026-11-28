@@ -422,7 +422,7 @@ for (const viewport of [
       // The notes save as they are typed, and a metcon with notes is done: its Skip goes, the rail and the day line
       // say so, and the notes stay where they are, frame by frame (nothing folds while the page is in use).
       const watching = placesOver(notes, 2500);
-      await expect(page.locator("[data-day-line]")).toHaveText("1 of 3 done · Next: Strength");
+      await expect(page.locator("[data-day-line]")).toHaveText("Next: Strength");
       await expect(metcon.getByRole("button", { name: "Skip Metcon" })).toHaveCount(0);
       expect(await watching, "where the metcon notes were as the save landed").toHaveLength(1);
       await notes.blur();
@@ -453,7 +453,7 @@ for (const viewport of [
       const kcalBefore = await place(kcal);
       await kcal.tap();
       await expect(kcal).toBeFocused();
-      await expect(page.locator("[data-day-line]")).toHaveText("2 of 3 done · Next: Strength");
+      await expect(page.locator("[data-day-line]")).toHaveText("Next: Strength");
       await expect(
         page.getByRole("navigation", { name: "The day's sections" }).getByRole("link", { name: "Zone 2, done, 45 minutes" }),
       ).toBeVisible();

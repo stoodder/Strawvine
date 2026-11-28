@@ -12,7 +12,6 @@ import {
   rehabProgramsAt,
   rehabSessions,
   rehabTemplate,
-  rehabWeek,
   withClearedRehab,
   withRehabDraft,
 } from "../../shared/rehab";
@@ -102,7 +101,7 @@ import { useFolds, type BlockState } from "../components/train/folds";
 import { AddToDay, addableSections, addChip, useAddedSections } from "../components/train/AddToDay";
 import { DayRail } from "../components/train/DayRail";
 import { DaySection } from "../components/train/DaySection";
-import { PlanPreview } from "../components/train/PlanPreview";
+import { PlanPreview, rehabPreviewMeta } from "../components/train/PlanPreview";
 import { MetconSection } from "../components/train/MetconSection";
 import { Zone2Section } from "../components/train/Zone2Section";
 import { logSectionFold } from "../components/sections/LogSection";
@@ -1375,7 +1374,7 @@ export function TrainScreen() {
   /** What every block list on the page reads (superset letters run through the page). */
   const list: BlockListContext = { isPreview, isRecord, letters, exName, exWeighted, folded: folds.folded };
   /** Rehab's lists: finishing strength doesn't make rehab a record (only another day does). */
-  const rehabList: BlockListContext = { ...list, isRecord: !isToday };
+  const rehabList: BlockListContext = { ...list, isRecord: !isToday, ...(core && { dayMode: true }) };
   /** What a block list's controls do: the same for every list on the page. */
   const blockActions: BlockActions = {
     onFold: setFolded,
@@ -1432,11 +1431,6 @@ export function TrainScreen() {
   /** A section's number and whether it is the current one — neither with a single section on the day (nothing to count or point at). */
   const sectionPlace = (info: DaySectionInfo) =>
     sections.length > 1 ? { index: sections.indexOf(info) + 1, current: currentKey === info } : { index: undefined, current: false };
-  /** `sectionPlace` for a head that always shows a number (DaySection's `index` is required). */
-  const numberedPlace = (info: DaySectionInfo) => {
-    const p = sectionPlace(info);
-    return { ...p, index: p.index ?? 1 };
-  };
   /** A section's anchor (the rail's links, `/train#zone2`): its key; the second rehab block's is `rehab-2`. */
   const anchorOf = (info: DaySectionInfo) => {
     if (info.key !== "rehab") return info.key;
@@ -1640,7 +1634,8 @@ export function TrainScreen() {
         // The day's one fold end is the screen's, after the last section.
         foldEnd: false,
         section: info,
-        ...numberedPlace(info),
+        pageTitle: title,
+        ...sectionPlace(info),
         anchor: "strength",
         counts: shownCounts,
         volume,
@@ -1723,7 +1718,9 @@ export function TrainScreen() {
   const dayLog = core ? (data.days.find((d) => d.date === date) ?? emptyDayLog(date)) : null;
   const patchDay = (p: DayLogPatch) => saveDay(date, p);
   const complete = core && !isPreview && dayComplete(sections);
-  const dayLine = core ? describeDay(sections, { preview: isPreview, complete, current: currentKey }) : undefined;
+  const dayLine = core
+    ? describeDay(sections, { preview: isPreview, complete, current: currentKey, past: !isToday && !isPreview })
+    : undefined;
   const nodes = core
     ? railNodes(sections, {
         anchor: anchorOf,
@@ -1812,7 +1809,7 @@ export function TrainScreen() {
     <DaySection
       key="strength"
       id="strength"
-      {...numberedPlace(info)}
+      {...sectionPlace(info)}
       title="Strength"
       state="done"
       meta={
@@ -1855,7 +1852,7 @@ export function TrainScreen() {
       <DaySection
         key="strength"
         id="strength"
-        {...numberedPlace(info)}
+        {...sectionPlace(info)}
         title="Strength"
         state="planned"
         meta={session.label !== title ? session.label : undefined}
@@ -1893,15 +1890,14 @@ export function TrainScreen() {
     const id = info.rehab?.id ?? "";
     const program = info.rehab?.program ?? null;
     const blocks = session.blocks.filter((b) => b.kind === "rehab" && (b.rehab ?? "") === id);
-    const week = program ? rehabWeek(program, date) : null;
     return (
       <div key={`rehab:${id}`} data-rehab-section={id}>
         <DaySection
           id={anchorOf(info)}
-          {...numberedPlace(info)}
+          {...sectionPlace(info)}
           title="Rehab"
           state="planned"
-          meta={program ? `${program.name || "Rehab block"}${week !== null ? ` · Week ${week} of ${program.weeks}` : ""}` : undefined}
+          meta={program ? rehabPreviewMeta(date, program, data.sessions) : undefined}
         >
           {blocks.length ? (
             <PlanPreview groups={[{ blocks }]} letters={letters} exName={exName} exWeighted={exWeighted} />

@@ -199,7 +199,7 @@ test.describe("the day on Train", () => {
     // Numbered as shown; Strength, in progress, is the section the day is at.
     expect(await page.locator("[data-index]").allTextContents()).toEqual(["01", "02", "03", "04"]);
     await expect(section(page, "strength").locator("[data-index]")).toHaveClass(/text-accent/);
-    await expect(dayLine(page)).toHaveText("1 of 4 done · Strength in progress");
+    await expect(dayLine(page)).toHaveText("Strength in progress");
     // The rail: one node per section, linking to it, its state in words.
     const links = rail(page).getByRole("link");
     expect(await links.evaluateAll((els) => els.map((el) => [el.getAttribute("href"), el.getAttribute("aria-label")]))).toEqual([
@@ -234,13 +234,13 @@ test.describe("the day on Train", () => {
     await onboardedOn(page, MONDAY);
     await page.goto("/train");
     const metcon = section(page, "metcon");
-    await expect(dayLine(page)).toHaveText("0 of 3 done · Next: Metcon");
+    await expect(dayLine(page)).toHaveText("Next: Metcon");
     await metcon.getByRole("button", { name: "Skip Metcon" }).click();
     await expect(toastMessage(page, "Metcon: not today")).toBeVisible();
     await expect(metcon).toHaveAttribute("data-state", "skipped");
     await expect(metcon.getByRole("button", { name: "Bring back Metcon" })).toBeFocused();
     await expect(rail(page).getByRole("link", { name: "Metcon, not today" })).toBeVisible();
-    await expect(dayLine(page)).toHaveText("0 of 3 done · Next: Strength");
+    await expect(dayLine(page)).toHaveText("Next: Strength");
     await expectSynced(page);
     expect((await serverData(page)).days.find((d) => d.date === MONDAY_ISO)?.metconSkipped).toBe(true);
 
@@ -272,8 +272,8 @@ test.describe("the day on Train", () => {
     await expect(zone2.getByRole("heading", { level: 2, name: "Zone 2" })).toBeFocused();
     await expect(zone2).toContainText("Added for today");
     expect(await chips.allTextContents()).toEqual(["Metcon", "Strength"]);
-    // Nothing planned: still a rest day until something of it is logged.
-    await expect(dayLine(page)).toHaveText("Rest day · nothing planned");
+    // Nothing planned: a rest day, with what was added.
+    await expect(dayLine(page)).toHaveText("Rest day · Zone 2 added");
     // Nothing is stored for it.
     await page.waitForTimeout(300);
     expect((await serverData(page)).days.find((d) => d.date === "2026-10-25")?.zone2Minutes ?? null).toBeNull();
@@ -293,7 +293,7 @@ test.describe("the day on Train", () => {
     await page.reload();
     await expect(section(page, "zone2")).toHaveAttribute("data-state", "done");
     await expect(section(page, "zone2").getByRole("button", { name: "Remove Zone 2" })).toHaveCount(0);
-    await expect(dayLine(page)).toHaveText("Day complete · 1 of 1");
+    await expect(dayLine(page)).toHaveText("Day complete");
   });
 
   test("a light day completes: one sweep along the rail, nothing moved under the finger; none with reduced motion", async ({ page }) => {
@@ -309,14 +309,14 @@ test.describe("the day on Train", () => {
     expect(await page.locator("[data-add-section]").allTextContents()).toEqual(["Strength"]);
     await expect(rail(page).getByRole("link")).toHaveCount(2);
 
-    await expect(dayLine(page)).toHaveText("0 of 2 done · Next: Metcon");
+    await expect(dayLine(page)).toHaveText("Next: Metcon");
     await section(page, "metcon").getByRole("button", { name: "Skip Metcon" }).click();
-    await expect(dayLine(page)).toHaveText("0 of 2 done · Next: Zone 2");
+    await expect(dayLine(page)).toHaveText("Next: Zone 2");
     const check = section(page, "zone2").getByRole("button", { name: "Zone 2 complete" });
     const before = await check.boundingBox();
     const y = await page.evaluate(() => window.scrollY);
     await check.click();
-    await expect(dayLine(page)).toHaveText("Day complete · 1 of 2 · Metcon not today");
+    await expect(dayLine(page)).toHaveText("Day complete · Metcon not today");
     await expect(page.getByRole("heading", { level: 1 })).toHaveAttribute("data-complete", "");
     await expect(rail(page).locator("[data-sweep]")).toHaveCount(1);
     expect(await check.boundingBox(), "the check is where the finger was").toEqual(before);
@@ -332,9 +332,9 @@ test.describe("the day on Train", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await check.click();
     // Unticked, Zone 2 keeps its minutes: in progress.
-    await expect(dayLine(page)).toHaveText("0 of 2 done · Zone 2 in progress");
+    await expect(dayLine(page)).toHaveText("Zone 2 in progress");
     await check.click();
-    await expect(dayLine(page)).toHaveText("Day complete · 1 of 2 · Metcon not today");
+    await expect(dayLine(page)).toHaveText("Day complete · Metcon not today");
     await page.waitForTimeout(200);
     await expect(rail(page).locator("[data-sweep]")).toHaveCount(0);
   });
@@ -348,13 +348,13 @@ test.describe("the day on Train", () => {
       await rail(page)
         .getByRole("link")
         .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
-    ).toEqual(["Metcon, not done", expect.stringMatching(/^Strength, not done/), "Rehab, to do, Not set up", "Zone 2, not done"]);
+    ).toEqual(["Metcon, not done", expect.stringMatching(/^Strength, not done/), "Rehab, not set up", "Zone 2, not done"]);
     await expect(section(page, "metcon")).toHaveAttribute("data-state", "missed");
     await expect(section(page, "metcon")).toContainText("Not done");
     await expect(section(page, "strength")).toContainText("Not done");
     await expect(page.getByRole("button", { name: /^Skip (Metcon|Strength|Rehab|Zone 2)$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Not today/ })).toHaveCount(0);
-    await expect(dayLine(page)).toHaveText("0 of 3 done · Metcon, Strength and Zone 2 not done");
+    await expect(dayLine(page)).toHaveText("Nothing logged");
     // Still loggable after the fact: Zone 2's check is there.
     await expect(section(page, "zone2").getByRole("button", { name: "Zone 2 complete" })).toBeVisible();
     await noOverflow(page);
@@ -408,8 +408,10 @@ test.describe("the day on Train", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Saturday" })).toBeVisible();
     await expect.poll(() => headings(page)).toEqual(["Rehab"]);
     await expect(rail(page)).toHaveCount(0);
-    await expect(dayLine(page)).toHaveText("0 of 1 done · Next: Rehab");
+    await expect(dayLine(page)).toHaveText("Next: Rehab");
     await expect(section(page, "rehab")).toContainText("Knee rehab · Week 2 of 6");
+    // One section: nothing to count or point at — no index at all.
+    await expect(page.locator("[data-index]")).toHaveCount(0);
     expect(await page.locator("[data-add-section]").allTextContents()).toEqual(["Metcon", "Strength", "Zone 2"]);
     await expect(page.getByRole("heading", { level: 2, name: "Strength" })).toHaveCount(0);
     // The notes are there, at the end.
@@ -609,7 +611,7 @@ for (const width of [390, 320]) {
       await onboardedOn(page, MONDAY);
       await seedFullMonday(page);
       await page.goto("/train");
-      await expect(page.locator("[data-day-line]")).toHaveText("1 of 4 done · Strength in progress");
+      await expect(page.locator("[data-day-line]")).toHaveText("Strength in progress");
       await noCelebration(page);
       await reopenDay(page);
       await page.waitForTimeout(800);

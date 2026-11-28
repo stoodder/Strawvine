@@ -4,7 +4,7 @@
  * next Monday with its core couplet in Core (the legacy pre-fill rule); a block moves to Core from
  * its options and back through the grouped Reorder sheet; Core "Not today" collapses it to one
  * line, its Undo (and Bring back) put back exactly the flags there were; and Finish strength with
- * sets left offers "Finish — mark the rest not today", which skips only what is untouched.
+ * sets left offers "Finish, skip the rest", which skips only what is untouched.
  */
 import type { Page } from "@playwright/test";
 import {
@@ -173,11 +173,11 @@ test.describe("with the training day", () => {
       .getByRole("dialog", { name: "Hollow hold" })
       .getByRole("button", { name: /^Skip today/ })
       .click();
-    await expect(core.getByRole("button", { name: "Unskip Hollow hold" })).toBeVisible();
+    await expect(core.getByRole("button", { name: "Bring back Hollow hold" })).toBeVisible();
     await expect.poll(coreFlags).toEqual([false, true]);
 
     // Core: Not today — one muted line of what it held, Bring back focused.
-    await core.getByRole("button", { name: "Not today: Core" }).click();
+    await core.getByRole("button", { name: "Skip Core" }).click();
     await expect(toastMessage(page, "Core: not today")).toBeVisible();
     await expect(core.locator("[data-skipped-row]")).toHaveText(/Plank · Hollow hold/);
     await expect(core.getByRole("button", { name: "Bring back Core" })).toBeFocused();
@@ -191,19 +191,19 @@ test.describe("with the training day", () => {
 
     // Undo: exactly what there was — Hollow hold still skipped on its own.
     await notifications(page).getByRole("button", { name: "Undo" }).last().click();
-    await expect(core.getByRole("button", { name: "Not today: Core" })).toBeFocused();
-    await expect(core.getByRole("button", { name: "Unskip Hollow hold" })).toBeVisible();
+    await expect(core.getByRole("button", { name: "Skip Core" })).toBeFocused();
+    await expect(core.getByRole("button", { name: "Bring back Hollow hold" })).toBeVisible();
     await expect.poll(coreFlags).toEqual([false, true]);
 
     // Not today again; Bring back while its toast is up does what Undo does.
-    await core.getByRole("button", { name: "Not today: Core" }).click();
+    await core.getByRole("button", { name: "Skip Core" }).click();
     await expect.poll(coreFlags).toEqual([true, true]);
     await core.getByRole("button", { name: "Bring back Core" }).click();
-    await expect(core.getByRole("button", { name: "Unskip Hollow hold" })).toBeVisible();
+    await expect(core.getByRole("button", { name: "Bring back Hollow hold" })).toBeVisible();
     await expect.poll(coreFlags).toEqual([false, true]);
 
     // Once the toast has gone, Bring back clears every flag of Core.
-    await core.getByRole("button", { name: "Not today: Core" }).click();
+    await core.getByRole("button", { name: "Skip Core" }).click();
     await expect(core.locator("[data-skipped-row]")).toBeVisible();
     await page.clock.fastForward(8000);
     await expect(toastMessage(page, "Core: not today")).toHaveCount(0);
@@ -221,11 +221,11 @@ test.describe("with the training day", () => {
     await expect(page.locator("#strength")).toContainText("1/");
 
     const finish = page.getByRole("button", { name: "Finish strength", exact: true });
-    await expect(finish).toHaveAccessibleDescription(/sets to go — or finish now and mark the rest not today\./);
+    await expect(finish).toHaveAccessibleDescription(/^\d+ sets to go$/);
     await finish.click();
-    const question = page.getByRole("group", { name: /^Main lift has \d+ sets left, Accessories 2, Core 2\.$/ });
+    const question = page.getByRole("group", { name: /^\d+ sets left: Main lift \d+, Accessories 2, Core 2\.$/ });
     await expect(question).toBeVisible();
-    await question.getByRole("button", { name: "Finish — mark the rest not today" }).click();
+    await question.getByRole("button", { name: "Finish, skip the rest" }).click();
     await expect(page.getByRole("heading", { name: "Strength complete" })).toBeFocused();
     await expectSynced(page);
 
@@ -238,12 +238,12 @@ test.describe("with the training day", () => {
     expect(skippedOf(ids.plank)).toBe(true);
     expect(skippedOf(ids.hollow)).toBe(true);
   });
-  test("Finish — mark the rest not today has an Undo: the flags and the finish back, on the session as it is", async ({ page }) => {
+  test("Finish, skip the rest has an Undo: the flags and the finish back, on the session as it is", async ({ page }) => {
     const ids = await seedLastMonday(page);
     await openNextMonday(page);
     await page.getByRole("button", { name: /^Rows set 1:/ }).click();
     await page.getByRole("button", { name: "Finish strength", exact: true }).click();
-    await page.getByRole("button", { name: "Finish — mark the rest not today" }).click();
+    await page.getByRole("button", { name: "Finish, skip the rest" }).click();
     await expect(page.getByRole("heading", { name: "Strength complete" })).toBeVisible();
     await expect(toastMessage(page, "Strength finished · the rest not today")).toBeVisible();
     await expectSynced(page);
@@ -271,7 +271,7 @@ test.describe("with the training day", () => {
     await expect(finish).toBeEnabled();
     await finish.click();
     await expect(page.getByText(/Nothing is logged yet — not lifting today\? Skip Strength instead\./)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Finish — mark the rest not today" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Finish, skip the rest" })).toHaveCount(0);
     await page.getByRole("button", { name: /^Keep (going|logging)$/ }).click();
     await expectSynced(page);
     const saved = (await nextMonday(page))!;

@@ -146,9 +146,12 @@ export interface StrengthSectionProps extends SectionProps {
   hintFor?: (e: BlockExercise) => ExerciseHint | null;
   /**
    * Strength as the training day has it (`daySections`): with it the section is the day's own —
-   * the numbered head (given `index`), subsections, Core and Not today. Absent: Train as before.
+   * its head (numbered when given `index`; a day of one section has none), subsections, Core and
+   * Not today. Absent: Train as before.
    */
   section?: DaySectionInfo;
+  /** The page's title (the h1): the head's meta doesn't repeat it (the plan's label, when it is the title). */
+  pageTitle?: string;
   /** Strength's sets logged / to log (`strengthCounts`): the head's count and hairline. */
   counts?: SetCounts;
   /** What Strength moved (`strengthVolume`): the head's meta. */
@@ -338,6 +341,7 @@ export function StrengthSection({
   blockActions,
   hintFor,
   section,
+  pageTitle,
   counts,
   volume = 0,
   core,
@@ -393,7 +397,7 @@ export function StrengthSection({
         }
       : undefined;
   /** A subsection's label row: the ui Section as ever, an h3 under the day section's head. */
-  const Sub = dayMode && index !== undefined ? Subsection : Section;
+  const Sub = dayMode ? Subsection : Section;
   /** Where the exercises end: everything after it moves as one when blocks fold (folds.ts `foldInPlace`). One per page. */
   const foldEnd = markFoldEnd ? <div data-fold-end="" /> : null;
   const coreBlocks = core?.blocks ?? [];
@@ -863,7 +867,7 @@ export function StrengthSection({
   const c = counts ?? section.counts;
   const strengthBlocks = session.blocks.filter((b) => b.kind === "primary" || b.kind === "accessory");
   // The page's title is the plan's label when Strength is planned: the meta doesn't say it again.
-  const label = section.planned ? null : session.label;
+  const label = (pageTitle !== undefined ? session.label === pageTitle : section.planned) ? null : session.label;
   const highlight = session.completedAt ? strengthHighlight(session) : null;
   const metaParts: ReactNode[] = [
     label,

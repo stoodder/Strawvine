@@ -101,9 +101,9 @@ export interface Entry {
    */
   outdatedLevel?: number;
   /**
-   * The build level (`BUILD_LEVEL`) of the window that queued it — or that made it what it is now (strength only,
-   * `adoptOlderEntries`). Every entry this build creates carries it, so one without it was queued by an earlier
-   * build: such an entry is never sent as it is (SPEC §8, Outdated builds).
+   * The build level (`BUILD_LEVEL`) of the window that queued it — or that adopted it (`adoptOlderEntries`). Every
+   * entry this build creates carries it, so one without it was queued by an earlier build: a workout save of such an
+   * entry is never sent as it is, only strength only (SPEC §8, Outdated builds).
    */
   level?: number;
   /** Server response of an `acked` entry. */
@@ -447,8 +447,8 @@ export function addOp(s: OutboxState, input: Op, inflight: number | null, tab = 
         }
         break;
       }
-      // Sent, maybe — or queued by an earlier build, which must go out strength only on its own
-      // (`adoptOlderEntries`) rather than as part of this build's edit.
+      // Sent, maybe — or queued by an earlier build, which goes out on its own as `adoptOlderEntries` makes it
+      // (a workout strength only) rather than as part of this build's edit.
       if (wholeDoc && (maybeSent(s, e) || e.level === undefined)) {
         op = behind(op, e.op);
         break;
@@ -815,13 +815,16 @@ function requeuedAt(e: Entry, level: number, fill: (op: Op) => Op): Entry | null
 
 /**
  * Entries an earlier build queued and never sent (no `level`: every entry a build with levels creates carries one)
- * go out as this build's only once made safe: a workout or settings save strength only (`strengthOnly`; `fill` gives
- * one without a base the device's) — that build's merge may have paired a rehab block with an accessory block, or
- * its copy dropped rehab — and anything else as it is; then tagged with `level`. One that can't be made strength
- * only (no base anywhere yet) is left as it is while `final` is false (the device's copy may not be loaded yet),
- * and with `final` (about to send) kept as not saved, as a refused outdated change is (`outdatedLevelOf` 0): never
- * sent as it is. The entry `inflight` (being sent by another window) is left alone. The same state when nothing
- * changes.
+ * go out as this build's, tagged with `level`. A workout save goes out strength only (`strengthOnly`; `fill` gives
+ * one without a base the device's): rehab workout blocks are only ever written by builds with levels, so an untagged
+ * one never carries a rehab change of its own — but that build's merge may have paired a rehab block with an
+ * accessory block, or its copy dropped rehab. One that can't be made strength only (no base anywhere yet) is left
+ * as it is while `final` is false (the device's copy may not be loaded yet), and with `final` (about to send) kept as
+ * not saved, as a refused outdated change is (`outdatedLevelOf` 0): never sent as it is. Anything else — settings
+ * included — goes as it is: the build that left levels out (the gate's, level 1) has Program › Rehab, so its
+ * settings may carry a rehab edit of the owner's, and builds before the gate have no rehab UI; the version check and
+ * the merge keep what the server changed since. The entry `inflight` (being sent by another window) is left alone.
+ * The same state when nothing changes.
  */
 export function adoptOlderEntries(
   s: OutboxState,
@@ -834,7 +837,7 @@ export function adoptOlderEntries(
   let changed = false;
   const entries = s.entries.map((e): Entry => {
     if (e.state !== "pending" || e.level !== undefined || e.seq === inflight) return e;
-    if (e.op.kind !== "session" && e.op.kind !== "settings") {
+    if (e.op.kind !== "session") {
       changed = true;
       return { ...e, level, rev: bump(e) };
     }

@@ -64,7 +64,7 @@ function rehabMeta(program: RehabProgram | null, date: string) {
 
 export function RehabSection({
   day,
-  index = 1,
+  index,
   current = false,
   anchor,
   folded = false,

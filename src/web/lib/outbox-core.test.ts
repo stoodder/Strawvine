@@ -1011,6 +1011,41 @@ describe("entries an earlier build queued and never sent (no level)", () => {
     expect(outdatedLevelOf(final)).toBe(0);
   });
 
+  it("a settings save goes as it is, tagged: the gate's build (no levels) has Program › Rehab, so its rehab edit is the owner's", () => {
+    const edited = {
+      ...settings,
+      rehab: {
+        programs: [
+          { id: "knee", name: "Knee rehab", start: D, weeks: 7, days: [false, true, false, true, false, true, false], carry: "last" },
+        ],
+      },
+    } as unknown as Settings;
+    const baseSettings = { ...edited, rehab: { programs: [{ ...edited.rehab!.programs[0]!, weeks: 6 }] } } as Settings;
+    // With a base whose rehab differs (the server's), and without one: the owner's rehab goes out either way.
+    for (const op of [
+      { kind: "settings", settings: edited, baseRev: "r1", base: baseSettings },
+      { kind: "settings", settings: edited },
+    ] as Op[]) {
+      const s = older(op);
+      for (const final of [false, true]) {
+        const e = adoptOlderEntries(s, 1, (o) => o, null, final).entries[0]!;
+        expect(e).toMatchObject({ state: "pending", level: 1 });
+        expect(e.op).toBe(s.entries[0]!.op);
+      }
+    }
+  });
+
+  it("a refusal marked level 0 (the gate's upgrade message) still goes out strength only, settings included", () => {
+    const edited = { ...settings, rehab: { programs: [] } } as unknown as Settings;
+    const baseSettings = { ...settings, rehab: { programs: [{ id: "knee" }] } } as unknown as Settings;
+    let s = older({ kind: "settings", settings: edited, baseRev: "r1", base: baseSettings });
+    s = { ...s, entries: s.entries.map((e) => ({ ...e, state: "failed", error: UPGRADE_REQUIRED_MESSAGE, outdatedLevel: 0 })) };
+    // Not pending: adoption leaves it to the requeue of refused changes.
+    expect(adoptOlderEntries(s, 1, (o) => o, null, true)).toBe(s);
+    const back = retryOutdated(s, 1, new Set()).state;
+    expect(back.entries[0]).toMatchObject({ state: "pending", level: 1, op: { settings: { rehab: { programs: [{ id: "knee" }] } } } });
+  });
+
   it("leaves the entry another window is sending alone, and is never merged into by this build's edit", () => {
     const s = older({ kind: "session", date: D, doc: session(D, 1, "old"), baseRev: "r1", base });
     const seq = s.entries[0]!.seq;

@@ -250,7 +250,7 @@ function refresh(): boolean {
   const next = mergeOutbox(ob, parseOutbox(raw));
   if (next === ob) return false;
   adopt(next);
-  // What a window on an earlier build queued goes out strength only (`adoptOlderEntries`), before anything shows or builds on it.
+  // What a window on an earlier build queued is adopted (`adoptOlderEntries`: a workout save strength only), before anything shows or builds on it.
   const adopted = adoptOlderEntries(ob, BUILD_LEVEL, withDocBase, sendingSeq());
   if (adopted !== ob) {
     ob = adopted;
@@ -1378,7 +1378,7 @@ function requeueOutdated() {
 }
 
 /**
- * Before sending: what an earlier build queued and never sent goes out strength only, based on this device's copy
+ * Before sending: what an earlier build queued and never sent is adopted, a workout save strength only, based on this device's copy
  * when it carries no base of its own (`adoptOlderEntries`); one that can't be made so is kept as not saved.
  */
 function adoptOlderQueue() {
@@ -1686,7 +1686,7 @@ export async function initSync(): Promise<void> {
   started = true;
   migrateSignedInFlag();
   lastRaw = lsGet(OUTBOX_KEY);
-  // What an earlier build queued and never sent goes out strength only (`adoptOlderEntries`): made so here, before
+  // What an earlier build queued and never sent is adopted (`adoptOlderEntries`: a workout save strength only): made so here, before
   // the first render shows it, when it carries its own base; else once this device's copy is there (`replay`).
   ob = adoptOlderEntries(queueWeightedFixes(parseOutbox(lastRaw), null, TAB), BUILD_LEVEL);
   // Persists idempotency keys given to an older outbox's creates, and weighted fixes (see refresh).

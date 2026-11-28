@@ -1180,13 +1180,17 @@ storage is settled:
   whose base holds rehab becomes a save of the base with only its rehab blocks (as Discard keeps them); settings carry
   the base's `settings.rehab`. The version check and the merge then keep whatever the server changed since. One that
   can't be based on any copy stays not saved, Retry included. A change an earlier build queued and never sent (it was
-  offline, or killed mid-send) is treated the same way by the build that opens after it: every change a build with
-  levels queues carries its level, so one without is an earlier build's; it goes out strength only (made so before
-  anything shows it, when it carries its own base; else just before it is sent, on the device's copy — or, with no
-  copy at all, it stays not saved), and a later edit of the same document is queued behind it, never merged into it.
-  So an outdated build never removes or alters rehab, not even re-sent. A build with this rule that is refused marks the change with its own level (it never re-sends it
-  itself) and shows **Update the app** in the dock until the page reloads; it waits for the newest build's worker and
-  reloads into it. The rule shipped one release before anything writes rehab workouts; never roll back past it, and
+  offline, or killed mid-send) is adopted by the build that opens after it: every change a build with levels queues
+  carries its level, so one without is an earlier build's (the gate's own build left levels out). Rehab workouts are
+  only ever written by builds with levels, so such a workout save carries no rehab change of its own: it goes out
+  strength only (made so before anything shows it, when it carries its own base; else just before it is sent, on the
+  device's copy — or, with no copy at all, it stays not saved). Its settings saves go as they are: the gate's build
+  has Program › Rehab, so what one says of rehab is the owner's edit, and builds before the gate have no rehab UI;
+  the version check and the merge keep what the server changed since. Anything else goes as it is. A later edit of
+  the same document is queued behind such a change, never merged into it. So an outdated build never removes or
+  alters rehab, not even re-sent. A build with this rule that is refused marks the change with its own level (it
+  never re-sends it itself) and shows **Update the app** in the dock until the page reloads; it waits for the newest
+  build's worker and reloads into it. The rule shipped one release before anything writes rehab workouts; never roll back past it, and
   unset or lower `MIN_REHAB_BUILD_LEVEL` before rolling back below its level.
 - **Forget this device** signs only this device out — its session is revoked on the server too, so a copy of the cookie
   stops working — drops its known-device mark (it's treated like any unknown device at sign-in) and wipes everything the

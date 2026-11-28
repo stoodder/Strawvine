@@ -294,6 +294,26 @@ describe("StrengthSection on the training day", () => {
     expect(head.querySelector("p")!.textContent).toBe("Extra session · 3,630 lb moved");
   });
 
+  it("given the page's title, the meta drops the label only when it is that title", () => {
+    const { p } = props(session(), { pageTitle: "Push", volume: 3630 });
+    const { unmount } = show(p);
+    const head = () => screen.getByRole("region", { name: "Strength" }).querySelector("[data-section-heading]")!.parentElement!;
+    expect(head().querySelector("p")!.textContent).toBe("3,630 lb moved");
+    unmount();
+    // A planned day whose title is the weekday (an extra session beside a plan done early): its label is said.
+    const s = { ...session(), label: "Extra session" };
+    show(props(s, { pageTitle: "Monday", volume: 3630 }).p);
+    expect(head().querySelector("p")!.textContent).toBe("Extra session · 3,630 lb moved");
+  });
+
+  it("the day's only section: the head and its subsections, without an index", () => {
+    const { p } = props(session(), { index: undefined });
+    show(p);
+    const section = screen.getByRole("region", { name: "Strength" });
+    expect(section.querySelector("[data-index]")).toBeNull();
+    expect(screen.getByRole("heading", { level: 3, name: "Accessories" })).toBeTruthy();
+  });
+
   it("finished: the AMRAP beaten goes in gold in the head's meta", () => {
     const amrap: Block = {
       ...main,

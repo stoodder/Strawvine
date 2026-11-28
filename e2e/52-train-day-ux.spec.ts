@@ -389,6 +389,7 @@ test.describe("the day on Train, kept clean", () => {
     await seedLastFriday(page);
     await page.goto("/train/2026-10-30");
     await expect(dayLine(page)).toHaveText("Preview4 sections planned");
+    await expect(section(page, "rehab")).toContainText("Knee rehab · Week 2 · from Oct 23's session");
     await expect(page.getByRole("link", { name: "← Today" })).toHaveCount(0);
     await noOverflow(page);
   });

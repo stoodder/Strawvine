@@ -123,7 +123,7 @@ test.describe("with the training day", () => {
       .getByRole("button", { name: /^Spanish squat hold set 1:/ })
       .click();
     await expect(page.getByRole("group", { name: "Rest timer" })).toBeVisible();
-    await expect(rehab(page)).toContainText("1/3");
+    await expect(rehab(page)).toContainText("1 of 3 sets");
     await expectSynced(page);
     const monday = (await sessionOn(page, MONDAY_ISO))!;
     const kneeBlocks = monday.blocks.filter((b) => b.kind === "rehab");
@@ -170,7 +170,7 @@ test.describe("with the training day", () => {
     await rehab(page).getByRole("button", { name: "Log next round of Superset A" }).click();
     await expect(toastMessage(page, "Superset A · round logged")).toBeVisible();
     await expect(page.getByRole("group", { name: "Rest timer" })).toBeVisible();
-    await expect(rehab(page)).toContainText("2/5");
+    await expect(rehab(page)).toContainText("2 of 5 sets");
     await expectSynced(page);
     let monday = (await sessionOn(page, MONDAY_ISO))!;
     const superset = monday.blocks.find((b) => b.kind === "rehab" && b.exercises.length === 2)!;
@@ -287,6 +287,22 @@ test.describe("with the training day", () => {
     const monday = (await sessionOn(page, MONDAY_ISO))!;
     expect(monday.rehabCleared).toBeUndefined();
     expect(monday.blocks.filter((b) => b.kind === "rehab").map((b) => b.exercises[0]!.exerciseId)).toEqual([ids.squat]);
+  });
+
+  test("a rehab exercise skipped reads as the training day's: Not today · Bring back", async ({ page }) => {
+    const ids = await seedRehab(page);
+    await seedLastFriday(page, ids);
+    await page.goto("/train");
+    await rehab(page).getByRole("button", { name: "Step-down options" }).click();
+    await page
+      .getByRole("dialog", { name: "Step-down" })
+      .getByRole("button", { name: /^Skip today/ })
+      .click();
+    await expect(rehab(page).getByRole("button", { name: "Bring back Step-down" })).toBeVisible();
+    await expect(rehab(page).getByRole("button", { name: /^Unskip/ })).toHaveCount(0);
+    await rehab(page).getByRole("button", { name: "Bring back Step-down" }).click();
+    await expect(rehab(page).getByRole("button", { name: "Step-down options" })).toBeVisible();
+    await expectSynced(page);
   });
 
   test("Undo of Remove on the draft: the draft back, and the day has no session again", async ({ page }) => {
