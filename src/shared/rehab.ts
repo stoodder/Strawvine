@@ -11,7 +11,7 @@
  */
 import { addDays, daysBetween, formatShortDate, isISODate, weekdayOf, type ISODate } from "./dates";
 import type { Block, RehabProgram, Session, Settings } from "./schemas";
-import { carryOverExercise, countsOf, lastRehabPerformance, newId, type BuildContext, type SetCounts } from "./session";
+import { allLogged, carryOverExercise, countsOf, lastRehabPerformance, newId, type BuildContext, type SetCounts } from "./session";
 import { MAX_BLOCKS } from "./sessionStructure";
 
 /** Most rehab blocks settings hold (the schema's limit). */
@@ -86,6 +86,35 @@ const hasLogged = (blocks: ReadonlyArray<Block>) => blocks.some((b) => b.exercis
 /** The sessions holding a logged set of the rehab block, by date ("4 of 18 sessions"). */
 export function rehabSessions(p: Pick<RehabProgram, "id">, sessions: ReadonlyArray<Session>): Session[] {
   return sessions.filter((s) => hasLogged(rehabBlocks(s, p.id))).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/**
+ * The week's rehab, for the weekly check-in (SPEC §4.6): over `dates`, the sessions each rehab
+ * block in force on one of them planned, and those done — a block's session is done when every set
+ * of it not skipped is logged, as its section on Train reads. A session done on another day the
+ * block is in force that week (moved) counts for a planned one, never past them. Undefined when no
+ * block was in force on any of the days: a week without rehab reads exactly as before.
+ */
+export function rehabWeekCounts(
+  settings: Pick<Settings, "rehab">,
+  sessions: ReadonlyArray<Pick<Session, "date" | "blocks">>,
+  dates: ReadonlyArray<ISODate>,
+): SetCounts | undefined {
+  const inForce = rehabPrograms(settings).filter((p) => dates.some((d) => rehabInForce(p, d)));
+  if (!inForce.length) return undefined;
+  const byDate = new Map(sessions.map((s) => [s.date, s]));
+  let done = 0;
+  let total = 0;
+  for (const p of inForce) {
+    const planned = dates.filter((d) => rehabDay(p, d)).length;
+    const doneDays = dates.filter((d) => {
+      const s = byDate.get(d);
+      return rehabInForce(p, d) && !!s && allLogged(rehabCounts(s, p.id));
+    }).length;
+    total += planned;
+    done += Math.min(planned, doneDays);
+  }
+  return { done, total };
 }
 
 // ---------------------------------------------------------------------------

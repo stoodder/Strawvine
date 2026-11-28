@@ -173,6 +173,8 @@ export function WeekView({
                   ["Lifts", c.lifts],
                   ["Metcon", c.metcon],
                   ["Zone 2", c.zone2],
+                  // Only in a week a rehab block was in force (outside the checklist and the streak).
+                  ...(c.rehab ? [["Rehab", c.rehab] as const] : []),
                 ] as const
               ).map(([label, v]) => {
                 // A routine week done is progress (lime); gold stays for PRs and goals.

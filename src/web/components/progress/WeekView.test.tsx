@@ -3,7 +3,7 @@
  * each wording, SPEC §4.6) and the check-in's tiles — the plan rate, the done/planned counts, "Next
  * week" and the calibration strip.
  */
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../../shared/defaults";
 import { CALIBRATION_DAYS } from "../../../shared/energy";
@@ -201,6 +201,18 @@ describe("WeekView: the tiles", () => {
     expect(metcon.querySelector("svg")).toBeNull();
     // Planned and not done: 0 of 2.
     expect(tile("Zone 2").textContent).toBe("Zone 20/2");
+  });
+
+  it("Rehab: a tile of its own beside them in a week a rehab block was in force — none otherwise", () => {
+    const { unmount } = show(checkin({ rehab: { done: 2, planned: 3 } }));
+    expect(tile("Rehab").textContent).toBe("Rehab2/3");
+    unmount();
+    show(checkin({ rehab: { done: 3, planned: 3 } }));
+    expect(tile("Rehab").textContent).toBe("Rehab3/3all done");
+    cleanup();
+    show(checkin());
+    expect(screen.queryByText("Rehab", { exact: true })).toBeNull();
+    expect(screen.getByText("Zone 2", { exact: true })).toBeTruthy();
   });
 
   it("the counts' bars fill by done over planned, empty when nothing was planned", () => {

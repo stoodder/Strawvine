@@ -15,7 +15,7 @@ import {
   weeklyVerdict,
 } from "./insights";
 import { isOnHold, overTarget, recommend } from "./nutrition";
-import { emptyDayLog, type DayLog, type Settings } from "./schemas";
+import { emptyDayLog, type DayLog, type RehabProgram, type Session, type SetEntry, type Settings } from "./schemas";
 
 const ids = { bench: 1, deadlift: 2, backSquat: 3, frontSquat: 4, strictPress: 5 };
 const settings: Settings = { ...defaultSettings(ids, "2026-11-01"), onboarded: true };
@@ -707,5 +707,89 @@ describe("Zone 2 machine kcal", () => {
     // A week logged before machines were names nothing.
     const before = week.map((d) => ({ ...d, zone2Machine: null }));
     expect(weeklyCheckin(data(before), series, today).zone2Activities).toEqual([]);
+  });
+});
+
+describe("the check-in's rehab (SPEC §4.6)", () => {
+  // The week is Tue 11-24 .. Mon 11-30. Knee rehab M/W/F from Mon 11-16: planned Wed, Fri and Mon.
+  const MWF = [false, true, false, true, false, true, false];
+  const knee: RehabProgram = { id: "knee", name: "Knee rehab", start: "2026-11-16", weeks: 6, days: MWF, carry: "last" };
+  const withRehab = (...programs: RehabProgram[]): Settings => ({ ...settings, rehab: { programs } });
+  const set = (id: string, done: boolean): SetEntry => ({
+    id,
+    targetReps: 10,
+    targetWeight: null,
+    reps: done ? 10 : null,
+    weight: null,
+    done,
+    amrap: false,
+    appliedProgressionLb: null,
+  });
+  const rehabSession = (date: string, sets: boolean[], rehab = "knee"): Session => ({
+    date,
+    label: "Extra session",
+    cycle: null,
+    week: null,
+    deload: false,
+    primaryMaxLb: null,
+    notes: "",
+    planSig: null,
+    completedAt: null,
+    blocks: [
+      {
+        id: `r-${date}`,
+        kind: "rehab",
+        rehab,
+        exercises: [{ exerciseId: 9, measure: "reps", sets: sets.map((d, i) => set(`${date}-${i}`, d)) }],
+      },
+    ],
+  });
+  const week = steady(30);
+  const series = computeEnergySeries(week, addDays(today, -120), today, 3500);
+
+  it("counts the sessions done of those planned; one moved within the week counts, a partial one doesn't, never past the plan", () => {
+    const sessions = [
+      rehabSession("2026-11-25", [true, true]), // Wed: done
+      rehabSession("2026-11-26", [true, true]), // Thu (moved from Fri): done
+      rehabSession("2026-11-27", [true, false]), // Fri: partial
+    ];
+    expect(weeklyCheckin(data(week, { settings: withRehab(knee), sessions }), series, today).rehab).toEqual({ done: 2, planned: 3 });
+    // Extra ones beyond the plan don't make it 4/3.
+    const more = [...sessions, rehabSession("2026-11-28", [true]), rehabSession("2026-11-30", [true])];
+    expect(weeklyCheckin(data(week, { settings: withRehab(knee), sessions: more }), series, today).rehab).toEqual({ done: 3, planned: 3 });
+    // Nothing logged: 0 of 3.
+    expect(weeklyCheckin(data(week, { settings: withRehab(knee) }), series, today).rehab).toEqual({ done: 0, planned: 3 });
+  });
+
+  it("covers the blocks in force that week: one ending mid-week plans its days up to its end, the next its days after", () => {
+    const ended = { ...knee, end: "2026-11-25" };
+    const hip: RehabProgram = {
+      ...knee,
+      id: "hip",
+      name: "Hip rehab",
+      start: "2026-11-26",
+      weeks: 4,
+      days: [false, false, true, false, true, false, false],
+    };
+    const sessions = [rehabSession("2026-11-25", [true]), rehabSession("2026-11-26", [true], "hip")];
+    // Knee: Wed. Hip (Tue/Thu from Thu 11-26): Thu.
+    expect(weeklyCheckin(data(week, { settings: withRehab(ended, hip), sessions }), series, today).rehab).toEqual({ done: 2, planned: 2 });
+  });
+
+  it("a week no rehab block was in force reads exactly as before: no rehab, not even the key", () => {
+    const before = weeklyCheckin(data(week), series, today);
+    expect("rehab" in before).toBe(false);
+    const later = { ...knee, start: "2026-12-07" };
+    const over = { ...knee, start: "2026-10-01", weeks: 2 };
+    const sessions = [rehabSession("2026-11-25", [true])];
+    for (const p of [later, over]) {
+      const c = weeklyCheckin(data(week, { settings: withRehab(p), sessions }), series, today);
+      expect(c).toEqual(before);
+      expect("rehab" in c).toBe(false);
+    }
+    // And the rest of a week with rehab is what it would be without it.
+    const { rehab, ...rest } = weeklyCheckin(data(week, { settings: withRehab(knee), sessions }), series, today);
+    expect(rehab).toEqual({ done: 1, planned: 3 });
+    expect(rest).toEqual(before);
   });
 });

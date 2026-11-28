@@ -99,6 +99,16 @@ describe("checkinText", () => {
     );
   });
 
+  it("adds Rehab to the counts in a week a rehab block was in force — and only then: a week without one reads as before", () => {
+    const at = (c: Partial<WeeklyCheckin>) => checkinText({ ...base, ...c }, { today: "2026-11-02" }).split("\n")[5];
+    expect(at({ rehab: { done: 2, planned: 3 } })).toBe("Lifts 3/4 · Metcon 2/3 · Zone 2 1/2 (Rowing) · Rehab 2/3");
+    expect(at({ rehab: { done: 0, planned: 3 } })).toBe("Lifts 3/4 · Metcon 2/3 · Zone 2 1/2 (Rowing) · Rehab 0/3");
+    // In force, but none of its days in the week: nothing to say.
+    expect(at({ rehab: { done: 0, planned: 0 } })).toBe("Lifts 3/4 · Metcon 2/3 · Zone 2 1/2 (Rowing)");
+    expect("rehab" in base).toBe(false);
+    expect(checkinText(base, { today: "2026-11-02" })).not.toContain("Rehab");
+  });
+
   it("drops what isn't known yet", () => {
     const text = checkinText(
       {

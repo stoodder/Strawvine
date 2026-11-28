@@ -9,6 +9,7 @@ import { project, recommend, type Projection, type Recommendation } from "./nutr
 import { planTargets, scheduledProgramDay } from "./program";
 import type { DayLog, Settings } from "./schemas";
 import { recoveryInsight, vo2MaxTrend, type Vo2Trend } from "./recovery";
+import { rehabWeekCounts } from "./rehab";
 import { planDateOf, sessionDoneEarly } from "./session";
 import { zone2Activities } from "./zone2";
 
@@ -70,6 +71,12 @@ export interface WeeklyCheckin {
   zone2Activities: string[];
   metcon: { done: number; planned: number };
   lifts: { done: number; planned: number };
+  /**
+   * The week's rehab sessions done of those planned, across the rehab blocks in force on one of its days
+   * (`rehabWeekCounts`). Absent — not even the key — in a week no block was in force: such a week's
+   * check-in is exactly what it was before rehab existed. Rehab is outside the checklist and the streak.
+   */
+  rehab?: { done: number; planned: number };
   avgSleepMinutes: number | null;
   avgHrv: number | null;
   avgRestingHr: number | null;
@@ -138,6 +145,7 @@ export function weeklyCheckin(data: AppData, series: ReadonlyArray<EnergyDay>, t
     (d) => !!byDate.get(d)?.zone2Done,
   );
   const zone2Readings = zone2.done.map((d) => byDate.get(d)?.zone2Kcal).filter((k): k is number => k != null);
+  const rehab = rehabWeekCounts(settings, data.sessions, dates);
 
   return {
     from,
@@ -178,6 +186,7 @@ export function weeklyCheckin(data: AppData, series: ReadonlyArray<EnergyDay>, t
         return (!!own?.completedAt && planDateOf(own) === d) || !!sessionDoneEarly(d, data.sessions)?.completedAt;
       },
     ),
+    ...(rehab && { rehab: { done: rehab.done, planned: rehab.total } }),
     avgSleepMinutes: mean(days.filter((d) => d.sleepMinutes !== null).map((d) => d.sleepMinutes!)),
     avgHrv: mean(days.filter((d) => d.hrvMs != null).map((d) => d.hrvMs!)),
     avgRestingHr: mean(days.filter((d) => d.restingHrBpm != null).map((d) => d.restingHrBpm!)),

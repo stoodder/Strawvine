@@ -14,10 +14,12 @@ import { formatProjectedRange } from "../projection";
  *   Intake 2,310 kcal avg · 5/7 days on target · protein 188 g
  *   Steps 9,820 avg · sleep 7h 20m · HRV 52 ms · resting HR 48 bpm
  *   VO2 max 52.3 (+1.2 since Oct 2)
- *   Lifts 3/4 · Metcon 2/3 · Zone 2 2/2 (Rowing, Cycling · 640 kcal on the machines)
+ *   Lifts 3/4 · Metcon 2/3 · Zone 2 2/2 (Rowing, Cycling · 640 kcal on the machines) · Rehab 2/3
  *   Next week 2,400 kcal/day · P 200 · C 220 · F 70
  *   Held at your 1,500 kcal minimum.                      (only while the minimum holds the target up)
  *   Goal 185 lb projected Dec 19 – Jan 8, 2027
+ *
+ * "Rehab 2/3" only in a week a rehab block was in force (`c.rehab`).
  */
 export function checkinText(c: WeeklyCheckin, opts: { today: ISODate; goalLb?: number | null }): string {
   const lines: string[] = [`Strawvine check-in · ${formatShortDate(c.from)} – ${formatShortDate(c.to)}`];
@@ -54,7 +56,14 @@ export function checkinText(c: WeeklyCheckin, opts: { today: ISODate; goalLb?: n
   // readings once any were logged (a reading, not intake), in brackets after the count.
   const on = c.zone2Activities.length > 1 ? "on the machines" : "on the machine";
   const zone2Of = join([c.zone2Activities.join(", "), c.zone2Kcal !== null && `${fmt(c.zone2Kcal)} kcal ${on}`]);
-  lines.push(join([count("Lifts", c.lifts), count("Metcon", c.metcon), zone2 && (zone2Of ? `${zone2} (${zone2Of})` : zone2)]));
+  lines.push(
+    join([
+      count("Lifts", c.lifts),
+      count("Metcon", c.metcon),
+      zone2 && (zone2Of ? `${zone2} (${zone2Of})` : zone2),
+      !!c.rehab && count("Rehab", c.rehab),
+    ]),
+  );
   if (c.next && c.daysLogged > 0)
     lines.push(
       `Next week ${fmt(c.next.calories)} kcal/day · P ${fmt(c.next.macros.proteinG)} · C ${fmt(c.next.macros.carbsG)} · F ${fmt(c.next.macros.fatG)}`,
