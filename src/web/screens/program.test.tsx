@@ -217,6 +217,7 @@ describe("Program", () => {
       "Now",
       "Weekly layout",
       "Targets & days",
+      "Rehab",
       "Cycle weeks",
       "Rules",
       "Rep-max table",
@@ -224,7 +225,16 @@ describe("Program", () => {
     ]);
     expect(screen.getByRole("link", { name: "Back to Train" }).getAttribute("href")).toBe("/train");
     const jumps = within(screen.getByRole("navigation", { name: "Program sections" })).getAllByRole("link");
-    expect(jumps.map((a) => a.getAttribute("href"))).toEqual(["#now", "#layout", "#targets", "#weeks", "#rules", "#rep-max", "#library"]);
+    expect(jumps.map((a) => a.getAttribute("href"))).toEqual([
+      "#now",
+      "#layout",
+      "#targets",
+      "#rehab",
+      "#weeks",
+      "#rules",
+      "#rep-max",
+      "#library",
+    ]);
     for (const a of jumps) expect(document.getElementById(a.getAttribute("href")!.slice(1))?.tagName).toBe("SECTION");
   });
 
@@ -1162,8 +1172,7 @@ describe("Settings", () => {
     expect(h1.previousElementSibling!.textContent).toBe("Preferences");
     expect(screen.queryByText("The rules")).toBeNull();
     expect(screen.getByRole("link", { name: "Back to Today" }).getAttribute("href")).toBe("/");
-    // Previews (this device's opt-in to unlaunched UI) at the foot, until launch.
-    expect(sectionHeadings()).toEqual(["Training", "Nutrition", "Display", "Sync", "Data", "Previews"]);
+    expect(sectionHeadings()).toEqual(["Training", "Nutrition", "Display", "Sync", "Data"]);
     for (const name of ["Protein", "Fat", "Maintenance estimate", "Calories per lb", "Max loss", "Max gain", "Minimum calories"])
       expect(screen.getByRole("textbox", { name })).toBeTruthy();
     // The daily targets and training days are the plan's: they live on Program (SPEC §6.4).

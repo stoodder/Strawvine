@@ -55,7 +55,7 @@ describe("dockFinishShown", () => {
 describe("Finish in the dock", () => {
   const stack = () => document.querySelector<HTMLElement>("[data-dock]")!;
   const order = () => [...stack().querySelectorAll<HTMLElement>("[data-dock-item]")].map((el) => el.dataset.dockItem);
-  const finish = () => within(stack()).queryByRole("button", { name: /^Finish · / });
+  const finish = () => within(stack()).queryByRole("button", { name: /^Finish strength · / });
 
   /** Shows a toast on mount, through the real toast layer. */
   function Toaster() {
@@ -66,17 +66,7 @@ describe("Finish in the dock", () => {
     return null;
   }
   const panel = (o: Partial<Parameters<typeof FinishPanel>[0]> = {}) => (
-    <FinishPanel
-      session={session}
-      dock
-      doneSets={7}
-      totalSets={7}
-      volume={1000}
-      exName={() => "Bench press"}
-      onFinish={() => {}}
-      onReopen={() => {}}
-      {...o}
-    />
+    <FinishPanel session={session} dock doneSets={7} totalSets={7} onFinish={() => {}} onReopen={() => {}} {...o} />
   );
 
   afterEach(() => vi.unstubAllGlobals());
@@ -106,13 +96,13 @@ describe("Finish in the dock", () => {
     expect(DOCK_FINISH_SHORT_SCREEN).toBe("[@media(max-height:30rem)]:hidden");
     expect(finish()!.className.split(" ")).toContain(DOCK_FINISH_SHORT_SCREEN);
     // The page's own button has no such rule: Finish is still at the end of the page.
-    expect(screen.getByRole("button", { name: "Finish session" }).className).not.toContain("max-height");
+    expect(screen.getByRole("button", { name: "Finish strength" }).className).not.toContain("max-height");
   });
 
   it("is the accent pill with the count, and one press finishes", async () => {
     const onFinish = vi.fn();
     render(<DockProvider>{panel({ onFinish })}</DockProvider>, { container: document.getElementById("root")! });
-    expect(finish()!.textContent).toBe("Finish·7/7 sets");
+    expect(finish()!.textContent).toBe("Finish strength·7/7 sets");
     expect(finish()!.className).toContain("bg-accent");
     expect(finish()!.className).toContain("min-h-11");
     finish()!.click();
@@ -152,7 +142,7 @@ describe("Finish in the dock", () => {
       },
     );
     render(<DockProvider>{panel()}</DockProvider>, { container: document.getElementById("root")! });
-    expect(seen.map((s) => s.el)).toEqual([screen.getByRole("button", { name: "Finish session" })]);
+    expect(seen.map((s) => s.el)).toEqual([screen.getByRole("button", { name: "Finish strength" })]);
     // Only the bottom edge is pulled in (by what the nav covers; nothing in jsdom).
     expect(seen[0]!.rootMargin).toMatch(/^0px 0px -\d+px 0px$/);
     // Not known yet: no pill (it would flash over a button that is on screen).
@@ -175,20 +165,10 @@ describe("setsLeftSentence", () => {
   });
 });
 
-describe("Finish strength (the training day)", () => {
+describe("Finish strength", () => {
   const strength = (o: Partial<Parameters<typeof FinishPanel>[0]> = {}) => (
     <DockProvider>
-      <FinishPanel
-        session={session}
-        doneSets={5}
-        totalSets={16}
-        volume={1000}
-        exName={() => "Bench press"}
-        onFinish={() => {}}
-        onReopen={() => {}}
-        noun="strength"
-        {...o}
-      />
+      <FinishPanel session={session} doneSets={5} totalSets={16} onFinish={() => {}} onReopen={() => {}} {...o} />
     </DockProvider>
   );
 
@@ -251,13 +231,6 @@ describe("Finish strength (the training day)", () => {
     expect(reopen.className).toContain("label");
     await userEvent.click(reopen);
     expect(onReopen).toHaveBeenCalledOnce();
-  });
-
-  it("flag off (noun session): the recap as ever, ring and SETS / MOVED", () => {
-    render(strength({ noun: "session", session: { ...session, completedAt: "2026-11-16T18:00:00.000Z" }, doneSets: 16 }));
-    expect(screen.getByRole("heading", { level: 2, name: "Session complete" })).toBeTruthy();
-    expect(screen.getByText("Sets")).toBeTruthy();
-    expect(screen.getByText("Moved")).toBeTruthy();
   });
 
   it("the dock's pill says what it finishes", () => {

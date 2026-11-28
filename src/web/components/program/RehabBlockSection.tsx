@@ -1,7 +1,7 @@
 /**
  * Program › Rehab (SPEC §6.8, DESIGN A.9): rehab blocks — a protocol on its own timeline ("Knee
- * rehab · 6 weeks · Mon/Wed/Fri"), independent of the strength plans. Behind the `rehab` flag
- * (screens/Program.tsx mounts it).
+ * rehab · 6 weeks · Mon/Wed/Fri"), independent of the strength plans (screens/Program.tsx mounts it,
+ * between Targets & days and Cycle weeks).
  *
  * - The block in force: its name, where it is ("Week 2 of 6 · Oct 19 – Nov 29", sessions logged
  *   of planned), a week rail, its days, its length (−/+ and the day it ends; a − that can't go

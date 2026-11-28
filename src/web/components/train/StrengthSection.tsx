@@ -1,11 +1,11 @@
 /**
  * The strength part of a Train day: the main lift (swap / skip / skip rest, plates, AMRAP, its
  * folded row), "add a main lift" on a day whose plan has none, what stands in for a main lift that
- * can't be calculated, and the accessories (`ExerciseBlockList`) with "+ Exercise" and Reorder.
+ * can't be calculated, and the accessories and core work (`ExerciseBlockList`) with "+ Exercise"
+ * and Reorder.
  *
- * On the training day (flag `trainDay`: the screen passes `section`, `core` and `skips`) it is the
- * day's numbered Strength section (DESIGN A.2, A.4, A.10, mockups 01 and 03): a `DaySection` head
- * ("02 Strength · 3,630 lb moved" — the plan's label only when the page's title isn't it — its
+ * It is the day's numbered Strength section (DESIGN A.2, A.4, A.10, mockups 01 and 03): a
+ * `DaySection` head ("02 Strength · 3,630 lb moved" — the plan's label only when the page's title isn't it — its
  * hairline and Skip; finished, a lit check and any AMRAP beaten or new max in gold), then three
  * subsections — Main lift, Accessories and Core — each label row with its state and count ("2/6",
  * DONE, NOT TODAY) and, while nothing in it is logged, "0/3 · Skip". A subsection or the section
@@ -17,7 +17,6 @@
  * It holds no state and saves nothing: the screen derives the main lift (`MainLiftView`) and owns
  * the sheets, the commit and focus; the controls here call `mainActions` / `blockActions`.
  */
-import clsx from "clsx";
 import type { ReactNode } from "react";
 import { Fragment, useId } from "react";
 import { Link } from "react-router";
@@ -28,7 +27,7 @@ import type { mainLiftSwap, SetCounts } from "../../../shared/session";
 import { MAX_BLOCKS, MAX_SETS } from "../../../shared/sessionStructure";
 import { fmt } from "../../lib/format";
 import { SECTION_STATE } from "../sections/LogSection";
-import { Empty, Section } from "../ui";
+import { Empty } from "../ui";
 import { DaySection } from "./DaySection";
 import { ExerciseBlockList, foldedItems, type BlockActions, type BlockListContext, type ExerciseHint } from "./ExerciseBlockList";
 import { Foldable, FoldedBlock, FoldToggle } from "./FoldedBlock";
@@ -111,7 +110,7 @@ export interface AccessoriesView {
   onReorder: () => void;
 }
 
-/** Strength's Core subsection (the training day): its blocks and its own "+ Exercise". */
+/** Strength's Core subsection: its blocks and its own "+ Exercise". */
 export interface CoreView {
   blocks: ReadonlyArray<Block>;
   /** "+ Exercise" under Core: the add sheet, adding into Core. */
@@ -144,22 +143,18 @@ export interface StrengthSectionProps extends SectionProps {
   blockActions: BlockActions;
   /** The progression hint to show under an accessory, if any. */
   hintFor?: (e: BlockExercise) => ExerciseHint | null;
-  /**
-   * Strength as the training day has it (`daySections`): with it the section is the day's own —
-   * its head (numbered when given `index`; a day of one section has none), subsections, Core and
-   * Not today. Absent: Train as before.
-   */
-  section?: DaySectionInfo;
+  /** Strength as the day has it (`daySections`): its head is numbered when given `index` (a day of one section has none). */
+  section: DaySectionInfo;
   /** The page's title (the h1): the head's meta doesn't repeat it (the plan's label, when it is the title). */
   pageTitle?: string;
   /** Strength's sets logged / to log (`strengthCounts`): the head's count and hairline. */
   counts?: SetCounts;
   /** What Strength moved (`strengthVolume`): the head's meta. */
   volume?: number;
-  /** The Core subsection (with `section`). */
-  core?: CoreView;
-  /** Not today and Bring back (with `section`). */
-  skips?: StrengthSkips;
+  /** The Core subsection. */
+  core: CoreView;
+  /** Not today and Bring back. */
+  skips: StrengthSkips;
   /** What follows strength's own content (Finish strength, Reset to plan). */
   children?: ReactNode;
   /**
@@ -355,8 +350,6 @@ export function StrengthSection({
 }: StrengthSectionProps) {
   const { today, isToday, isPreview, isRecord, weekday } = day;
   const { letters, exName, exWeighted, folded } = list;
-  /** What the day's lists read: the training day's words for a skipped exercise. */
-  const dayList: BlockListContext = section ? { ...list, dayMode: true } : list;
   const {
     block: primaryBlock,
     ex: primaryEx,
@@ -377,32 +370,31 @@ export function StrengthSection({
     notice: mainNotice,
   } = main;
   const hintId = useId();
-  // The training day: whether each part shows as Not today holds while a field is typed in.
-  const dayMode = !!section;
-  const strengthSkip = useHeldSkip(skips?.strength.status === "skipped", `${day.date}:strength`);
-  const accSkip = useHeldSkip(skips?.accessories.status === "skipped", `${day.date}:accessories`);
-  const coreSkip = useHeldSkip(skips?.core.status === "skipped", `${day.date}:core`);
+  // Whether each part shows as Not today holds while a field is typed in.
+  const strengthSkip = useHeldSkip(skips.strength.status === "skipped", `${day.date}:strength`);
+  const accSkip = useHeldSkip(skips.accessories.status === "skipped", `${day.date}:accessories`);
+  const coreSkip = useHeldSkip(skips.core.status === "skipped", `${day.date}:core`);
   const skipAction = (scope: StrengthScope, held: ReturnType<typeof useHeldSkip>) =>
-    skips && !isPreview && skips[scope].canSkip
+    !isPreview && skips[scope].canSkip
       ? () => {
           held.ask(true);
           skips.onSkip(scope);
         }
       : undefined;
   const bringBackAction = (scope: StrengthScope, held: ReturnType<typeof useHeldSkip>) =>
-    skips && !isPreview
+    !isPreview
       ? () => {
           held.ask(false);
           skips.onBringBack(scope);
         }
       : undefined;
-  /** A subsection's label row: the ui Section as ever, an h3 under the day section's head. */
-  const Sub = dayMode ? Subsection : Section;
+  /** A subsection's label row: an h3 under the day section's head. */
+  const Sub = Subsection;
   /** Where the exercises end: everything after it moves as one when blocks fold (folds.ts `foldInPlace`). One per page. */
   const foldEnd = markFoldEnd ? <div data-fold-end="" /> : null;
-  const coreBlocks = core?.blocks ?? [];
+  const coreBlocks = core.blocks;
   // A record (a finished session, a past day, a preview) adds nothing: an empty subsection has nothing to show.
-  const showCore = dayMode && !!core && (!isRecord || coreBlocks.length > 0 || coreSkip.shown);
+  const showCore = !isRecord || coreBlocks.length > 0 || coreSkip.shown;
   const showAccessories = !isRecord || accessories.blocks.length > 0 || accSkip.shown || accessories.newProgramDay;
 
   const body = (
@@ -433,15 +425,7 @@ export function StrengthSection({
             <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
               <div className="min-w-0 truncate text-[0.9375rem] text-mute">{primaryName}</div>
               <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end">
-                <span className="label">
-                  {dayMode ? (
-                    "Not today"
-                  ) : (
-                    <>
-                      Skipped<span className="max-[16rem]:hidden"> today</span>
-                    </>
-                  )}
-                </span>
+                <span className="label">Not today</span>
                 {!isPreview && (
                   <>
                     <span className="label px-1.5" aria-hidden>
@@ -449,12 +433,12 @@ export function StrengthSection({
                     </span>
                     <button
                       type="button"
-                      aria-label={`${dayMode ? "Bring back" : "Unskip"} ${primaryName}`}
+                      aria-label={`Bring back ${primaryName}`}
                       data-main-control="unskip"
                       className="tap label -mr-2 min-h-11 px-2 whitespace-nowrap text-accent"
                       onClick={() => mainActions.onSkip(false)}
                     >
-                      {dayMode ? "Bring back" : "Unskip"}
+                      Bring back
                     </button>
                   </>
                 )}
@@ -694,173 +678,103 @@ export function StrengthSection({
         </Sub>
       )}
 
-      {/* Accessories */}
-      {dayMode ? null : (
-        <Section
-          label="Accessories"
-          right={
-            !isPreview && accessories.blocks.length > 1 ? (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-label="Reorder workout"
-                data-reorder
-                className="tap label -my-3 -mr-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-mute"
-                onClick={accessories.onReorder}
-              >
-                <ArrowUpDown size={12} aria-hidden /> Reorder
-              </button>
-            ) : undefined
-          }
-        >
-          {accessories.newProgramDay && (
-            <p className="mb-4 text-sm text-mute" data-new-day-hint="">
-              New in this plan: no earlier session to carry accessories from. Add them below.
-            </p>
-          )}
-          <ExerciseBlockList blocks={accessories.blocks} ctx={list} actions={blockActions} hintFor={hintFor} />
-          {foldEnd}
-          {!accessories.blocks.length && (
-            <p className="mb-6 text-sm text-mute">
-              {isPreview
-                ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
-                : `Add the accessories and core work for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
-            </p>
-          )}
-          {isPreview ? (
-            // Only what's true of this preview: nothing claims a carry-over when nothing was carried.
-            (accessories.blocks.length > 0 || primaryBlock) && (
-              <p className="text-xs leading-relaxed text-mute">
-                {accessories.blocks.length > 0
-                  ? `Carried over from your last ${weekday}${primaryBlock ? "; main-lift loads use today's max and move with any AMRAP before then" : ""}.`
-                  : "Main-lift loads use today's max and move with any AMRAP before then."}
-              </p>
-            )
-          ) : (
-            // The last exercise's "+ set" row already is the gap above.
-            <div className={clsx("flex flex-wrap items-center gap-x-4 gap-y-2", accessories.blocks.length > 0 && "mt-2")}>
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={accessories.blocksFull}
-                aria-describedby={accessories.blocksFull ? `${hintId}-full` : undefined}
-                onClick={accessories.onAdd}
-              >
-                <Plus size={16} /> Exercise
-              </button>
-              {accessories.blocksFull && (
-                <span id={`${hintId}-full`} className="text-xs text-mute">
-                  A session holds up to {MAX_BLOCKS} blocks
-                </span>
-              )}
-            </div>
-          )}
-        </Section>
-      )}
-      {dayMode && (
-        <>
-          {showAccessories && (
-            <Sub
-              label="Accessories"
-              right={
-                skips && (
-                  <SubState
+      {/* Accessories and Core */}
+      <>
+        {showAccessories && (
+          <Sub
+            label="Accessories"
+            right={
+              <SubState
+                label="Accessories"
+                state={skips.accessories}
+                skipped={accSkip.shown}
+                onSkip={accSkip.shown ? undefined : skipAction("accessories", accSkip)}
+              />
+            }
+          >
+            {accSkip.shown ? (
+              <SkippedRow
+                label="Accessories"
+                names={heldNames(accessories.blocks, exName)}
+                onBringBack={bringBackAction("accessories", accSkip)}
+              />
+            ) : (
+              <>
+                {accessories.newProgramDay && (
+                  <p className="mb-4 text-sm text-mute" data-new-day-hint="">
+                    New in this plan: no earlier session to carry accessories from. Add them below.
+                  </p>
+                )}
+                <ExerciseBlockList blocks={accessories.blocks} ctx={list} actions={blockActions} hintFor={hintFor} />
+                {!accessories.blocks.length && !isRecord && (
+                  <p className="mb-2 text-sm text-mute">
+                    {isPreview
+                      ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
+                      : `Add the accessories for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
+                  </p>
+                )}
+                {!isRecord && (
+                  <SubFoot
                     label="Accessories"
-                    state={skips.accessories}
-                    skipped={accSkip.shown}
-                    onSkip={accSkip.shown ? undefined : skipAction("accessories", accSkip)}
+                    onAdd={accessories.onAdd}
+                    blocksFull={accessories.blocksFull}
+                    fullId={`${hintId}-full`}
+                    onReorder={accessories.blocks.length + coreBlocks.length > 1 ? accessories.onReorder : undefined}
                   />
-                )
-              }
-            >
-              {accSkip.shown ? (
-                <SkippedRow
-                  label="Accessories"
-                  names={heldNames(accessories.blocks, exName)}
-                  onBringBack={bringBackAction("accessories", accSkip)}
-                />
-              ) : (
-                <>
-                  {accessories.newProgramDay && (
-                    <p className="mb-4 text-sm text-mute" data-new-day-hint="">
-                      New in this plan: no earlier session to carry accessories from. Add them below.
-                    </p>
-                  )}
-                  <ExerciseBlockList blocks={accessories.blocks} ctx={dayList} actions={blockActions} hintFor={hintFor} />
-                  {!accessories.blocks.length && !isRecord && (
-                    <p className="mb-2 text-sm text-mute">
-                      {isPreview
-                        ? `Nothing to carry over yet — the accessories you log on a ${weekday} show up here.`
-                        : `Add the accessories for ${isToday ? "today" : weekday} — next ${weekday} they'll be here waiting.`}
-                    </p>
-                  )}
-                  {!isRecord && (
-                    <SubFoot
-                      label="Accessories"
-                      onAdd={accessories.onAdd}
-                      blocksFull={accessories.blocksFull}
-                      fullId={`${hintId}-full`}
-                      onReorder={accessories.blocks.length + coreBlocks.length > 1 ? accessories.onReorder : undefined}
-                    />
-                  )}
-                </>
-              )}
-            </Sub>
-          )}
-          {showCore && core && (
-            <Sub
-              label="Core"
-              right={
-                skips && (
-                  <SubState
-                    label="Core"
-                    state={skips.core}
-                    skipped={coreSkip.shown}
-                    onSkip={coreSkip.shown ? undefined : skipAction("core", coreSkip)}
-                  />
-                )
-              }
-            >
-              {coreSkip.shown ? (
-                <SkippedRow label="Core" names={heldNames(coreBlocks, exName)} onBringBack={bringBackAction("core", coreSkip)} />
-              ) : (
-                <>
-                  <ExerciseBlockList blocks={coreBlocks} ctx={dayList} actions={blockActions} hintFor={hintFor} />
-                  {!coreBlocks.length && !isRecord && (
-                    // Core work already in Accessories moves here from its options or the order sheet.
-                    <p className="mb-2 text-sm text-mute" data-core-empty="">
-                      Move core work here from{" "}
-                      <span aria-hidden className="text-fg-2">
-                        ⋯
-                      </span>
-                      <span className="sr-only">an exercise's options</span> or Reorder
-                    </p>
-                  )}
-                  {!isRecord && (
-                    <SubFoot label="Core" onAdd={core.onAdd} blocksFull={accessories.blocksFull} fullId={`${hintId}-core-full`} />
-                  )}
-                </>
-              )}
-            </Sub>
-          )}
-          {/* After the last strength list: one per page, whatever is skipped (folds.ts `foldInPlace`). */}
-          {foldEnd}
-          {isPreview && (accessories.blocks.length > 0 || coreBlocks.length > 0 || primaryBlock) && (
-            <p className="mt-6 text-xs leading-relaxed text-mute">
-              {accessories.blocks.length + coreBlocks.length > 0
-                ? `Carried over from your last ${weekday}${primaryBlock ? "; main-lift loads use today's max and move with any AMRAP before then" : ""}.`
-                : "Main-lift loads use today's max and move with any AMRAP before then."}
-            </p>
-          )}
-        </>
-      )}
+                )}
+              </>
+            )}
+          </Sub>
+        )}
+        {showCore && (
+          <Sub
+            label="Core"
+            right={
+              <SubState
+                label="Core"
+                state={skips.core}
+                skipped={coreSkip.shown}
+                onSkip={coreSkip.shown ? undefined : skipAction("core", coreSkip)}
+              />
+            }
+          >
+            {coreSkip.shown ? (
+              <SkippedRow label="Core" names={heldNames(coreBlocks, exName)} onBringBack={bringBackAction("core", coreSkip)} />
+            ) : (
+              <>
+                <ExerciseBlockList blocks={coreBlocks} ctx={list} actions={blockActions} hintFor={hintFor} />
+                {!coreBlocks.length && !isRecord && (
+                  // Core work already in Accessories moves here from its options or the order sheet.
+                  <p className="mb-2 text-sm text-mute" data-core-empty="">
+                    Move core work here from{" "}
+                    <span aria-hidden className="text-fg-2">
+                      ⋯
+                    </span>
+                    <span className="sr-only">an exercise's options</span> or Reorder
+                  </p>
+                )}
+                {!isRecord && (
+                  <SubFoot label="Core" onAdd={core.onAdd} blocksFull={accessories.blocksFull} fullId={`${hintId}-core-full`} />
+                )}
+              </>
+            )}
+          </Sub>
+        )}
+        {/* After the last strength list: one per page, whatever is skipped (folds.ts `foldInPlace`). */}
+        {foldEnd}
+        {isPreview && (accessories.blocks.length > 0 || coreBlocks.length > 0 || primaryBlock) && (
+          <p className="mt-6 text-xs leading-relaxed text-mute">
+            {accessories.blocks.length + coreBlocks.length > 0
+              ? `Carried over from your last ${weekday}${primaryBlock ? "; main-lift loads use today's max and move with any AMRAP before then" : ""}.`
+              : "Main-lift loads use today's max and move with any AMRAP before then."}
+          </p>
+        )}
+      </>
       {children}
     </>
   );
 
-  // A day of one section passes no index: the head shows without one.
-  if (!dayMode || !section) return body;
-  // The training day's numbered Strength section.
+  // The day's numbered Strength section (a day of one section passes no index: the head shows without one).
   const status = section.status;
   const shownSkipped = strengthSkip.shown;
   const state = shownSkipped ? "skipped" : status === "skipped" ? "todo" : SECTION_STATE[status];

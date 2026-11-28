@@ -134,7 +134,6 @@ export function DayRail({
           <li key={node.id} className="flex min-w-0 justify-center">
             <a
               href={`#${node.id}`}
-              aria-label={railNodeName(node)}
               aria-current={node.current ? "step" : undefined}
               data-state={node.state}
               className={clsx("tap flex min-h-11 max-w-full min-w-11 flex-col items-center pb-1 text-center", !tight && "px-1")}
@@ -145,6 +144,9 @@ export function DayRail({
               }}
             >
               <RailDot node={node} />
+              {/* The name in words ("Strength, in progress, 5 of 16 sets") is the link's content, not an aria-label
+                  over what it shows: its visible words ("5/16") are a shorthand of it (WCAG 2.5.3 is about labels). */}
+              <span className="sr-only">{railNodeName(node)}</span>
               <span
                 aria-hidden
                 className={clsx(

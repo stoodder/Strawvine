@@ -18,7 +18,7 @@ import type { BuildContext } from "../session";
 const dir = process.argv[2]!;
 const pack = JSON.parse(gunzipSync(readFileSync(`${dir}/inputs.json.gz`)).toString()) as Pack;
 const recorded = pack.calls.map(([fn, ref]) => run(fn, argsOf(pack, ref), "old"));
-// The same pre-fill calls as a Train with the flag off makes them: the old answer, without the Core rule.
+// The same pre-fill calls without the Core option (as an older build makes them): the old answer, without the Core rule.
 const recordedOff = pack.calls.map(([fn, ref]) => (PREFILL_OFF[fn] ? run(PREFILL_OFF[fn], argsOf(pack, ref), "old") : null));
 const recalc = pack.calls.map(([fn, ref]) => {
   if (fn !== "planChanged" && fn !== "mainLiftAdded") return null;

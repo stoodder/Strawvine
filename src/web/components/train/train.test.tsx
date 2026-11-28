@@ -1,7 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Block, BlockExercise, Session, SetEntry } from "../../../shared/schemas";
-import { recapLines } from "./FinishPanel";
 import { plateChips, useRestTimer } from "./RestTimer";
 import { describeSet, editorChange, nextOpenSet, replaceSetAndPropagate, resolveExRef, resolveSetRef } from "./sessionEdit";
 
@@ -90,15 +89,6 @@ describe("plateChips", () => {
   });
   it("folds pairs too when there would be more than four chips", () => {
     expect(plateChips([45, 45, 25, 10, 5, 2.5]).map((g) => `${g.plate}x${g.count}`)).toEqual(["45x2", "25x1", "10x1", "5x1", "2.5x1"]);
-  });
-});
-
-describe("recapLines", () => {
-  it("notes a skipped main lift and ignores its sets", () => {
-    const s = session([
-      { id: "main", kind: "primary", skipped: true, exercises: [ex(1, [set({ amrap: true, done: true, reps: 9, targetReps: 6 })])] },
-    ]);
-    expect(recapLines(s, () => "Bench press")).toEqual([{ text: "Bench press skipped today", gold: false }]);
   });
 });
 

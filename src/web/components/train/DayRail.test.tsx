@@ -46,7 +46,10 @@ describe("DayRail", () => {
     render(<DayRail nodes={nodes} label="Today's sections" />);
     const nav = screen.getByRole("navigation", { name: "Today's sections" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((a) => a.getAttribute("aria-label"))).toEqual(cases.slice(0, 4).map(([, name]) => name));
+    // The words are the link's content (no aria-label over a shorthand of it: WCAG 2.5.3).
+    for (const a of links) expect(a.hasAttribute("aria-label")).toBe(false);
+    for (const [, name] of cases.slice(0, 4)) expect(within(nav).getByRole("link", { name })).toBeTruthy();
+    expect(links.map((a) => a.querySelector(".sr-only")!.textContent)).toEqual(cases.slice(0, 4).map(([, name]) => name));
   });
 
   it("makes each node a link to its section's anchor, marking the current one", () => {
@@ -69,7 +72,8 @@ describe("DayRail", () => {
         ]}
       />,
     );
-    const texts = screen.getAllByRole("link").map((a) => a.textContent);
+    // What shows (the words for a screen reader aside).
+    const texts = screen.getAllByRole("link").map((a) => [...a.querySelectorAll("[aria-hidden]")].map((el) => el.textContent).join(""));
     expect(texts).toEqual(["MetconDone", "Strength5/16", "Zone 235 min", "RehabNot today"]);
   });
 

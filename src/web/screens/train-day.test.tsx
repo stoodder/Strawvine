@@ -1,10 +1,10 @@
 /**
- * The day on Train (flag `trainDay`; SPEC §6.7), against a (mocked, reactive) store: the day line
+ * The day on Train (SPEC §6.7), against a (mocked, reactive) store: the day line
  * and the rail over the numbered sections in the day's order; a rest day holding only Add to the
  * day, where a section added is view state (nothing saved) until something is logged in it, with
  * Remove while it is empty; Strength added as the extra session; a past day with no Skip; a
  * preview, one line per exercise, nothing to press; a plan done early ("Done Sunday"); the notes
- * at the end of the day; and the flag off, Train as before.
+ * at the end of the day.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -16,7 +16,6 @@ import { buildSession } from "../../shared/session";
 import { DockProvider } from "../components/Dock";
 import { forgetAddedSections } from "../components/train/AddToDay";
 import { forgetFolds } from "../components/train/folds";
-import { FLAGS_KEY } from "../lib/features";
 import { TrainScreen } from "./Train";
 
 interface Data {
@@ -119,7 +118,6 @@ Element.prototype.scrollIntoView = () => {};
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem(FLAGS_KEY, "trainDay");
   forgetFolds();
   forgetAddedSections();
   store.toasts.length = 0;
@@ -139,7 +137,7 @@ describe("the day on Train", () => {
     expect([...document.querySelectorAll("[data-index]")].map((el) => el.textContent)).toEqual(["01", "02", "03"]);
     expect(dayLine()).toBe("Next: Metcon");
     const links = within(rail()!).getAllByRole("link");
-    expect(links.map((a) => [a.getAttribute("href"), a.getAttribute("aria-label")])).toEqual([
+    expect(links.map((a) => [a.getAttribute("href"), a.querySelector(".sr-only")!.textContent])).toEqual([
       ["#metcon", "Metcon, to do"],
       ["#strength", expect.stringMatching(/^Strength, to do, 0 of \d+ sets$/)],
       ["#zone2", "Zone 2, to do"],
@@ -245,14 +243,5 @@ describe("the day on Train", () => {
     fireEvent.click(within(rail()!).getByRole("link", { name: "Metcon, done" }));
     expect(screen.getByRole("textbox", { name: "Metcon notes" })).toBeTruthy();
     expect(store.dayPatches).toEqual([]);
-  });
-
-  it("with the flag off, Train is as before: no day line, no rail, no Add to the day", () => {
-    localStorage.removeItem(FLAGS_KEY);
-    renderTrain(`/train/${SUNDAY}`);
-    expect(document.querySelector("[data-day-line]")).toBeNull();
-    expect(rail()).toBeNull();
-    expect(document.querySelector("[data-add-to-day]")).toBeNull();
-    expect(screen.getByText(/No lifting was scheduled for Sunday/)).toBeTruthy();
   });
 });

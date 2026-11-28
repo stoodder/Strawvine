@@ -4,7 +4,6 @@ import { Check } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Session } from "../../../shared/schemas";
 import { allLogged } from "../../../shared/session";
-import { fmt } from "../../lib/format";
 import { DOCK_PRIORITY, DockItem, useDockHeight } from "../Dock";
 import { afterLayout, useOnScreenAboveNav, useRevealAboveDock } from "./reveal";
 
@@ -63,79 +62,8 @@ export function dockFinishShown({
   return dock && allLogged({ done: doneSets, total: totalSets }) && !confirming && inlineOnScreen === false;
 }
 
-export interface RecapLine {
-  text: string;
-  gold: boolean;
-}
-
 /**
- * AMRAP results and applied max bumps, for the recap (exercises skipped today don't count; a
- * skipped main lift gets a quiet line of its own).
- */
-export function recapLines(session: Session, exName: (id: number) => string): RecapLine[] {
-  const out: RecapLine[] = [];
-  for (const b of session.blocks) {
-    if (b.skipped) {
-      const main = b.exercises[0];
-      if (b.kind === "primary" && main) out.push({ text: `${exName(main.exerciseId)} skipped today`, gold: false });
-      continue;
-    }
-    for (const e of b.exercises) {
-      if (e.skipped) continue;
-      for (const s of e.sets) {
-        if (!s.amrap || !s.done || s.reps === null) continue;
-        const over = s.targetReps !== null ? s.reps - s.targetReps : 0;
-        const w = s.weight ?? s.targetWeight;
-        out.push({
-          text: `${exName(e.exerciseId)} AMRAP · ${s.reps}${w ? ` × ${w}` : ""}${over > 0 ? ` · +${over} over target` : ""}`,
-          gold: over > 0,
-        });
-        if (s.appliedProgressionLb) out.push({ text: `New max · +${s.appliedProgressionLb} lb`, gold: true });
-      }
-    }
-  }
-  return out;
-}
-
-/** A ring that fills to `value`, then draws a check. Plays once on mount. */
-function DoneMark({ value }: { value: number }) {
-  const size = 72;
-  const stroke = 3;
-  const r = (size - stroke) / 2;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="overflow-visible">
-      <circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.07)" strokeWidth={stroke} fill="none" />
-      <motion.circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        stroke="var(--color-accent)"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        fill="none"
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        initial={{ pathLength: 0 }}
-        animate={{ pathLength: Math.max(0.02, Math.min(1, value)) }}
-        transition={{ duration: 0.9, ease: EASE }}
-        style={{ filter: "drop-shadow(0 0 6px var(--color-accent))" }}
-      />
-      <motion.path
-        d="M24 37 l8 8 l16 -18"
-        stroke="var(--color-accent)"
-        strokeWidth={3}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        initial={{ pathLength: 0, opacity: 0 }}
-        animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ delay: 0.75, duration: 0.35, ease: EASE }}
-      />
-    </svg>
-  );
-}
-
-/**
- * The Finish guardrail of the training day (DESIGN A.4): with sets left, Finish asks first ("8 sets
+ * The Finish guardrail (DESIGN A.4): with sets left, Finish asks first ("8 sets
  * left: Main lift 4, Accessories 4." — "Finish, skip the rest" / "Keep going"); once Strength has
  * begun, the line under the button counts what is left ("8 sets to go").
  */
@@ -161,7 +89,7 @@ export function setsLeftSentence(parts: ReadonlyArray<{ label: string; left: num
 }
 
 /**
- * Strength finished, on the training day (DESIGN A.6): the section's head already carries the lit
+ * Strength finished (DESIGN A.6): the section's head already carries the lit
  * check, what was moved and any AMRAP or new max (gold, in its meta), so all that stays here is one
  * quiet row — "✓ Strength complete" and Reopen — taking the room of the Finish button and its
  * line, so finishing moves nothing that follows.
@@ -196,27 +124,22 @@ export function FinishPanel({
   session,
   doneSets,
   totalSets,
-  volume,
-  exName,
   onFinish,
   onReopen,
   allowEmpty = false,
   dock = false,
   layoutChangedAt = 0,
-  noun = "session",
   guardrail = null,
 }: {
   session: Session;
   doneSets: number;
   totalSets: number;
-  volume: number;
-  exName: (id: number) => string;
   onFinish: () => void;
   onReopen: () => void;
   /** Finishing needs no logged set (the main lift was skipped today: the day can still close). */
   allowEmpty?: boolean;
   /**
-   * Also offer Finish from the bottom dock ("Finish · 7/7 sets") once every set is logged — the
+   * Also offer Finish from the bottom dock ("Finish strength · 7/7 sets") once every set is logged — the
    * moment it's the next thing to do — and only while the button here is off screen, so the two
    * never sit on top of each other. Until then the dock is left to the workout (the rest pill,
    * an Undo): Finish is at the end of the page. Same press as the button here.
@@ -224,13 +147,9 @@ export function FinishPanel({
   dock?: boolean;
   /** When a block was last folded or opened by hand (`performance.now()`; 0: never): see DOCK_FINISH_HOLD_MS. */
   layoutChangedAt?: number;
-  /** What Finish finishes: "Finish session" — or on the training day, "Finish strength". */
-  noun?: "session" | "strength";
-  /** The training day's guardrail (sets left: mark the rest not today). Null: the plain question. */
+  /** The guardrail (sets left: mark the rest not today). Null: the plain question. */
   guardrail?: FinishGuardrail | null;
 }) {
-  const Noun = noun === "strength" ? "Strength" : "Session";
-  const RecapHeading = noun === "strength" ? "h3" : "h2";
   const [confirming, setConfirming] = useState(false);
   const hintId = useId();
   const unlogged = totalSets - doneSets;
@@ -283,88 +202,25 @@ export function FinishPanel({
     [revealAboveDock],
   );
 
-  // The training day: what is left, said once Strength has begun ("8 sets to go"), on a line that is
-  // always there (blank before), so logging never changes the height under the button.
-  const dayMode = noun === "strength";
-  const aheadLine = dayMode && unlogged > 0 && doneSets > 0;
+  // What is left, said once Strength has begun ("8 sets to go"), on a line that is always there
+  // (blank before), so logging never changes the height under the button.
+  const aheadLine = unlogged > 0 && doneSets > 0;
 
-  if (session.completedAt) {
-    if (dayMode)
-      return (
-        <StrengthDone
-          headingRef={recapHeading}
-          onReopen={() => {
-            focusNext.current = "finish";
-            onReopen();
-          }}
-        />
-      );
-    const lines = recapLines(session, exName);
+  if (session.completedAt)
     return (
-      <motion.div
-        data-recap=""
-        className="flex flex-col items-center text-center"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: EASE }}
-      >
-        <DoneMark value={totalSets ? doneSets / totalSets : 1} />
-        {/* Inside the day's Strength section (its own h2), the recap is a subsection's heading. */}
-        <RecapHeading ref={recapHeading} tabIndex={-1} className="label mt-4 text-accent">
-          {Noun} complete
-        </RecapHeading>
-        <dl className="mt-4 flex flex-wrap justify-center gap-x-8 gap-y-3">
-          <div>
-            <dt className="label">Sets</dt>
-            <dd className="num mt-1 text-2xl font-light">
-              {doneSets}
-              <span className="text-sm text-mute">/{totalSets}</span>
-            </dd>
-          </div>
-          {volume > 0 && (
-            <div>
-              <dt className="label">Moved</dt>
-              <dd className="num mt-1 text-2xl font-light whitespace-nowrap">
-                {fmt(volume)}
-                <span className="ml-1 text-sm text-mute">lb</span>
-              </dd>
-            </div>
-          )}
-        </dl>
-        {lines.length > 0 && (
-          <ul className="mt-4 space-y-1 text-sm text-balance wrap-anywhere">
-            {lines.map((l, i) => (
-              <motion.li
-                key={i}
-                className={clsx(l.gold ? "glow-gold text-gold" : "text-fg-2")}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 1 + i * 0.12, duration: 0.3 }}
-              >
-                {l.text}
-              </motion.li>
-            ))}
-          </ul>
-        )}
-        <button
-          type="button"
-          className="btn-ghost mt-6"
-          onClick={() => {
-            focusNext.current = "finish";
-            onReopen();
-          }}
-        >
-          Reopen
-        </button>
-      </motion.div>
+      <StrengthDone
+        headingRef={recapHeading}
+        onReopen={() => {
+          focusNext.current = "finish";
+          onReopen();
+        }}
+      />
     );
-  }
-
   if (doneSets === 0 && !allowEmpty)
     return (
-      <div className={clsx("flex w-full flex-col items-center", dayMode ? "gap-3" : "gap-2")}>
+      <div className="flex w-full flex-col items-center gap-3">
         <button type="button" disabled aria-describedby={hintId} className="btn-ghost w-full py-3.5 text-base">
-          Finish {noun}
+          Finish strength
         </button>
         <p
           id={hintId}
@@ -372,7 +228,7 @@ export function FinishPanel({
           ref={(el) => {
             if (el && focusNext.current === "finish") focusNext.current = null;
           }}
-          className={clsx("text-xs text-mute", dayMode && "h-4 leading-4")}
+          className="h-4 text-xs leading-4 text-mute"
         >
           Log a set to finish.
         </p>
@@ -467,18 +323,16 @@ export function FinishPanel({
               onClick={press}
               aria-describedby={aheadLine ? `${hintId}-ahead` : undefined}
             >
-              Finish {noun}
+              Finish strength
             </button>
-            {dayMode && (
-              // What is left, once Strength has begun (not from the first view). The line is always there.
-              <p id={`${hintId}-ahead`} aria-hidden={!aheadLine || undefined} className="mt-3 h-4 text-center text-xs leading-4 text-mute">
-                {aheadLine && (
-                  <>
-                    <span className="num text-fg-2">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} to go
-                  </>
-                )}
-              </p>
-            )}
+            {/* What is left, once Strength has begun (not from the first view). The line is always there. */}
+            <p id={`${hintId}-ahead`} aria-hidden={!aheadLine || undefined} className="mt-3 h-4 text-center text-xs leading-4 text-mute">
+              {aheadLine && (
+                <>
+                  <span className="num text-fg-2">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} to go
+                </>
+              )}
+            </p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -490,7 +344,7 @@ export function FinishPanel({
           <motion.button
             type="button"
             // The visible text, spelled out with its spaces (the parts are separate flex items).
-            aria-label={`Finish${noun === "strength" ? " strength" : ""} · ${doneSets}/${totalSets} sets`}
+            aria-label={`Finish strength · ${doneSets}/${totalSets} sets`}
             onClick={press}
             className={clsx(
               // A very short screen (a phone at 200% zoom, landscape) keeps the dock for what can't
@@ -504,7 +358,7 @@ export function FinishPanel({
             animate={{ y: 0, opacity: 1 }}
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
           >
-            <span>{noun === "strength" ? "Finish strength" : "Finish"}</span>
+            <span>Finish strength</span>
             <span aria-hidden className="opacity-60">
               ·
             </span>

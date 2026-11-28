@@ -109,7 +109,8 @@ describe("SupersetSheet", () => {
     await user.click(within(sheet).getByRole("button", { name: "Add Dips to Superset A" }));
     expect(onAddExisting).toHaveBeenCalledWith("12-0");
     expect(within(sheet).getByRole("button", { name: "Add another exercise" })).toBeTruthy();
-    for (const n of ["Rows", "Curls"]) expect(within(sheet).getByRole("button", { name: `Remove ${n} from Superset A` }).textContent).toBe("Remove");
+    for (const n of ["Rows", "Curls"])
+      expect(within(sheet).getByRole("button", { name: `Remove ${n} from Superset A` }).textContent).toBe("Remove");
     expect(within(sheet).getByText(/^Remove keeps it in the workout/)).toBeTruthy();
   });
 
@@ -240,11 +241,17 @@ describe("WorkoutOrderSheet", () => {
         open
         onClose={() => {}}
         mainLift="Bench press"
-        blocks={list.map((b) => ({
-          key: b.id,
-          title: b.exercises.length > 1 ? `Superset ${letters.get(b.id)}` : names[b.exercises[0]!.exerciseId]!,
-          members: b.exercises.length > 1 ? b.exercises.map((e) => names[e.exerciseId]!) : [],
-        }))}
+        groups={[
+          {
+            key: "accessories",
+            label: "Accessories",
+            blocks: list.map((b) => ({
+              key: b.id,
+              title: b.exercises.length > 1 ? `Superset ${letters.get(b.id)}` : names[b.exercises[0]!.exerciseId]!,
+              members: b.exercises.length > 1 ? b.exercises.map((e) => names[e.exerciseId]!) : [],
+            })),
+          },
+        ]}
         status={status}
         onMove={(i, d) => {
           setS(moveBlock(s, list[i]!.id, i + d));
@@ -262,12 +269,13 @@ describe("WorkoutOrderSheet", () => {
       within(sheet)
         .getAllByRole("listitem")
         .map((li) => li.textContent);
-    expect(rows()[0]).toMatch(/^Main liftBench press/);
-    expect(rows()[1]).toMatch(/^Superset A: Rows · , Curls/);
+    // The main lift first, fixed (not a row that moves), then the group's blocks.
+    expect(within(sheet).getByText("Stays first").parentElement!.textContent).toMatch(/^Main liftBench press/);
+    expect(rows()[0]).toMatch(/^Superset A: Rows · , Curls/);
     expect(within(sheet).queryByRole("button", { name: /Bench press/ })).toBeNull();
     const up = within(sheet).getByRole("button", { name: "Move Dips up in workout" });
     await user.click(up);
-    expect(rows()[1]).toBe("Dips");
+    expect(rows()[0]).toBe("Dips");
     expect(document.activeElement).toBe(up);
     expect(up.getAttribute("aria-disabled")).toBe("true");
     expect(within(sheet).getByRole("status").textContent).toBe("moved to 1 of 2");

@@ -1,10 +1,9 @@
 /**
- * Program › Rehab (behind the `rehab` flag): the empty state sets up the first rehab block; a
+ * Program › Rehab: the empty state sets up the first rehab block; a
  * block in force reads its week, dates and sessions and edits its days, length, start and carry;
  * "+ A week" says what it will do; End today / Cancel; earlier blocks; a new block starts where
  * `newRehabStart` says and an overlap is refused with its reason. Every change has an Undo on the
- * settings as they are when it is tapped, putting back only its own field. Without the flag,
- * Program and Settings are exactly as before.
+ * settings as they are when it is tapped, putting back only its own field. Settings links to it.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,8 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../shared/defaults";
 import type { Exercise, RehabProgram, Session, Settings } from "../../shared/schemas";
-import { FLAGS_KEY } from "../lib/features";
-import { programJumps, ProgramScreen } from "./Program";
+import { ProgramScreen } from "./Program";
 import { SettingsScreen } from "./Settings";
 
 // A Wednesday: Knee rehab (from Mon Oct 19) is in its week 3.
@@ -177,13 +175,14 @@ const reset = (settings: Settings = base(), sessions: Session[] = []) => store.r
 
 let clock = 0;
 beforeEach(() => {
-  window.localStorage.setItem(FLAGS_KEY, "rehab");
+  // A device that previewed Rehab before launch still holds the flag: it means nothing now.
+  window.localStorage.setItem("strawvine:flags", "rehab");
   reset();
   clock = Date.parse("2026-11-04T10:00:00Z");
   vi.spyOn(Date, "now").mockImplementation(() => clock);
 });
 afterEach(() => {
-  window.localStorage.removeItem(FLAGS_KEY);
+  window.localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -209,29 +208,8 @@ const jumpNames = () =>
 const described = (el: HTMLElement) => document.getElementById(el.getAttribute("aria-describedby")!)!.textContent;
 const day = (group: string, name: string) => within(screen.getByRole("group", { name: group })).getByRole("button", { name });
 
-describe("the rehab flag", () => {
-  it("off: Program has no Rehab section or jump, and Settings no Rehab row — exactly as before", () => {
-    window.localStorage.removeItem(FLAGS_KEY);
-    reset(withRehab(knee()));
-    const { unmount } = show();
-    expect(sectionHeadings()).toEqual([
-      "Now",
-      "Weekly layout",
-      "Targets & days",
-      "Cycle weeks",
-      "Rules",
-      "Rep-max table",
-      "Exercise library",
-    ]);
-    expect(jumpNames()).toEqual(["Now", "Layout", "Targets", "Weeks", "Rules", "Rep-max", "Library"]);
-    expect(document.getElementById("rehab")).toBeNull();
-    unmount();
-    show("/settings");
-    expect(document.querySelector('[data-program-link="rehab"]')).toBeNull();
-    expect(document.querySelectorAll("[data-program-link]")).toHaveLength(2);
-  });
-
-  it("on: Rehab sits between Targets & days and Cycle weeks, in the jump list too; Settings links to it", () => {
+describe("Rehab on Program and Settings", () => {
+  it("Rehab sits between Targets & days and Cycle weeks, in the jump list too; Settings links to it — whatever a stale flag says", () => {
     const { unmount } = show();
     expect(sectionHeadings()).toEqual([
       "Now",
@@ -244,55 +222,18 @@ describe("the rehab flag", () => {
       "Exercise library",
     ]);
     expect(jumpNames()).toEqual(["Now", "Layout", "Targets", "Rehab", "Weeks", "Rules", "Rep-max", "Library"]);
-    expect(programJumps(false).map(([id]) => id)).not.toContain("rehab");
     unmount();
     show("/settings");
     const row = screen.getByRole("link", { name: /^Rehab/ });
     expect(row.getAttribute("href")).toBe("/program#rehab");
-  });
-});
-
-describe("Settings › Previews (the flags, for the app on the Home Screen: its own storage, no address bar)", () => {
-  const toggle = (name: string) => screen.getByRole("switch", { name });
-
-  it("turns each preview on or off for this device, saying so; the Rehab row comes and goes with it", async () => {
-    const user = userEvent.setup();
-    window.localStorage.removeItem(FLAGS_KEY);
-    show("/settings");
-    const previews = document.getElementById("previews")!;
-    expect(within(previews).getByRole("heading", { level: 2 }).textContent).toBe("Previews");
-    expect(within(previews).getAllByText("Only on this device · still being built")).toHaveLength(2);
-    expect(toggle("New Train (preview)").getAttribute("aria-checked")).toBe("false");
-    expect(toggle("Rehab (preview)").getAttribute("aria-checked")).toBe("false");
-    expect(document.querySelector('[data-program-link="rehab"]')).toBeNull();
-
-    await user.click(toggle("Rehab (preview)"));
-    expect(window.localStorage.getItem(FLAGS_KEY)).toBe("rehab");
-    expect(toggle("Rehab (preview)").getAttribute("aria-checked")).toBe("true");
-    expect(lastToast().message).toBe("Rehab preview on for this device");
-    expect(document.querySelector('[data-program-link="rehab"]')).not.toBeNull();
-
-    await user.click(toggle("New Train (preview)"));
-    expect(window.localStorage.getItem(FLAGS_KEY)).toBe("trainDay,rehab");
-    await user.click(toggle("Rehab (preview)"));
-    expect(window.localStorage.getItem(FLAGS_KEY)).toBe("trainDay");
-    expect(lastToast().message).toBe("Rehab preview off for this device");
-    expect(document.querySelector('[data-program-link="rehab"]')).toBeNull();
-  });
-
-  it("says so when this device's storage refuses it, and shows what is stored", async () => {
-    const user = userEvent.setup();
-    window.localStorage.removeItem(FLAGS_KEY);
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("QuotaExceededError");
-    });
-    show("/settings");
-    await user.click(toggle("Rehab (preview)"));
-    expect(lastToast()).toMatchObject({
-      message: "Couldn't change the Rehab preview: this device didn't let Strawvine save it",
-      tone: "warn",
-    });
-    expect(toggle("Rehab (preview)").getAttribute("aria-checked")).toBe("false");
+    expect(document.querySelectorAll("[data-program-link]")).toHaveLength(3);
+    // No Previews any more.
+    expect(document.getElementById("previews")).toBeNull();
+    cleanup();
+    // A device that never previewed it: the same.
+    window.localStorage.clear();
+    show();
+    expect(jumpNames()).toEqual(["Now", "Layout", "Targets", "Rehab", "Weeks", "Rules", "Rep-max", "Library"]);
   });
 });
 

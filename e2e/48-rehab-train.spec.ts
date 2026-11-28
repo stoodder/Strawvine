@@ -1,5 +1,5 @@
 /**
- * The Rehab section on Train (the training day, flag `trainDay`; SPEC §6.8): "Knee rehab · 6
+ * The Rehab section on Train (the training day; SPEC §6.8): "Knee rehab · 6
  * weeks · M/W/F". Monday's first session is set up from "+ Exercise" (3 × default), and Wednesday
  * starts from it as a live draft that saves with its first edit; a superset logs a round from
  * under its members and starts the rest timer; Not today and Bring back (its Undo while the toast
@@ -20,7 +20,6 @@ import {
   toastMessage,
 } from "./helpers";
 
-const FLAGS_KEY = "strawvine:flags";
 const WEDNESDAY = new Date(2026, 9, 28, 10, 0, 0);
 const WEDNESDAY_ISO = "2026-10-28";
 const SATURDAY = new Date(2026, 9, 31, 10, 0, 0);
@@ -100,7 +99,6 @@ async function seedLastFriday(page: Page, ids: { squat: number; tke: number; ste
 
 test.describe("with the training day", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((key) => window.localStorage.setItem(key, "trainDay"), FLAGS_KEY);
     await onboardedOn(page, MONDAY);
   });
 

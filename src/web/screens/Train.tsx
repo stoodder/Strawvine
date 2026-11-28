@@ -63,7 +63,6 @@ import {
   templateSource,
 } from "../../shared/session";
 import {
-  accessoryBlocks,
   blockGroup,
   groupBlocks,
   MAX_BLOCKS,
@@ -90,7 +89,7 @@ import {
   type SwapRefusal,
 } from "../../shared/swap";
 import { useDockHeight, useDockTop } from "../components/Dock";
-import { Empty, Section, Sheet } from "../components/ui";
+import { Section, Sheet } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { addStandings, rejoinSuperset } from "../../shared/sessionStructureUndo";
 import { AddExerciseSheet, type ExerciseMark } from "../components/train/AddExerciseSheet";
@@ -141,7 +140,6 @@ import { useHeldWhile, useTyping } from "../components/useHeldWhileTyping";
 import { JournalText } from "../components/TextArea";
 import { fmt } from "../lib/format";
 import { success, tick } from "../lib/haptics";
-import { feature } from "../lib/features";
 import { currentData } from "../lib/sync";
 import {
   cachedSession,
@@ -159,6 +157,9 @@ import { useTitle } from "../components/useTitle";
 
 /** How far ahead the planned sessions can be previewed (read-only). */
 const PREVIEW_DAYS = 14;
+
+/** Strength read in its subsections, Accessories then Core (pre-fill files blocks into them too: SPEC §6.5). */
+const CORE = { core: true } as const;
 
 /** Mark a set done at its targets (an unweighted exercise's without a load). */
 const logAsPlanned = (s: SetEntry, weighted: boolean): SetEntry => (loggable(s) ? logAtTargets(s, weighted) : s);
@@ -226,26 +227,24 @@ export function TrainScreen() {
   const weekday = weekdayName(date);
 
   /**
-   * How pre-fill files the accessories: into Strength's subsections (Core) only with the new
-   * training day (flag `trainDay`); without it exactly as before subsections existed.
+   * How the structure is read, and how pre-fill files the accessories: in Strength's subsections
+   * (Accessories, Core), as the page shows them (SPEC §6.5).
    */
-  const core = feature("trainDay");
-  /** How the structure is read: with Strength's subsections (Core) on the training day. */
-  const structure = { core };
+  const structure = CORE;
   /**
-   * Today's plan as the program + history would build it right now. With the training day it holds
-   * strength only on a day Strength is scheduled (`scheduledProgramDay`, as `daySections` reads it):
+   * Today's plan as the program + history would build it right now. It holds strength only on a day
+   * Strength is scheduled (`scheduledProgramDay`, as `daySections` reads it):
    * before the first cycle or in a pause (SPEC §6.4) the day has no Strength section, and its notes or
    * rehab saved alone must not save a strength draft that would make one appear above them.
    */
   const fresh = useMemo(
     () => {
-      const built = buildSession(date, data, { core });
-      if (!core || scheduledProgramDay(data.settings.program, date) || !built.blocks.length) return built;
+      const built = buildSession(date, data, CORE);
+      if (scheduledProgramDay(data.settings.program, date) || !built.blocks.length) return built;
       return { ...built, blocks: [], primaryMaxLb: null, planSig: null };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [date, core, data.settings, data.maxEntries, data.exercises, data.sessions],
+    [date, data.settings, data.maxEntries, data.exercises, data.sessions],
   );
   /**
    * An unsaved day is shown as a live draft: it follows plan changes until the first real edit
@@ -263,7 +262,7 @@ export function TrainScreen() {
   /** The session as saved (or the live draft). */
   const stored = saved ?? draft!;
   /**
-   * With the training day, the day's rehab is shown as a live draft (SPEC §6.8, `withRehabDraft`)
+   * The day's rehab is shown as a live draft (SPEC §6.8, `withRehabDraft`)
    * for every rehab block planned on it that the session holds nothing of yet: it follows the
    * last session until an edit of it saves it. The same template keeps the same blocks (ids), so a
    * sheet open on a draft set stays valid across unrelated data changes.
@@ -272,9 +271,8 @@ export function TrainScreen() {
   /** Sections added for the day (view state until something is logged in them: `AddToDay`). */
   const addedSections = useAddedSections(date);
   /** Rehab added for the day (a block in force, not planned on it): shown as a live draft as well. */
-  const rehabAdded = core && !isPreview && addedSections.has("rehab");
+  const rehabAdded = !isPreview && addedSections.has("rehab");
   const shown = useMemo(() => {
-    if (!core) return stored;
     let withDraft = withRehabDraft(stored, data);
     if (rehabAdded)
       for (const p of rehabProgramsAt(data.settings, date)) {
@@ -289,7 +287,7 @@ export function TrainScreen() {
     if (rehabDraft.current?.sig !== sig) rehabDraft.current = { sig, blocks: added };
     return { ...stored, blocks: [...stored.blocks, ...rehabDraft.current.blocks] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [core, rehabAdded, stored, date, data.settings, data.sessions, data.exercises]);
+  }, [rehabAdded, stored, date, data.settings, data.sessions, data.exercises]);
   /**
    * What the screen shows and logs: an exercise with nothing logged follows the exercise's current
    * measure (`effectiveSession`). Edits are made on it; `commit` saves only what they touched.
@@ -308,7 +306,7 @@ export function TrainScreen() {
    */
   const skipsShown = useRef({ date, session });
   if (!typing || skipsShown.current.date !== date) skipsShown.current = { date, session };
-  const view = core ? withSkipsAsShown(session, skipsShown.current.session) : session;
+  const view = withSkipsAsShown(session, skipsShown.current.session);
   /**
    * A Metcon or Zone 2 shown on this page without being planned — held by what was logged or typed in
    * it — stays for the page's life (view state, per day), as one added for the day does: it doesn't
@@ -319,14 +317,14 @@ export function TrainScreen() {
   if (seenSections.current.date !== date) seenSections.current = { date, keys: new Set() };
   const heldAdded = [...new Set([...addedSections.added, ...seenSections.current.keys])];
   /**
-   * The training day's sections (flag `trainDay`; SPEC §6.7, sections.ts) in the day's order —
+   * The training day's sections (SPEC §6.7, sections.ts) in the day's order —
    * Metcon, Strength, Rehab (one per rehab block), Zone 2 — each with its status. Derived on every
    * render from the data, the session as shown and the sections added for the day.
    */
-  const sections = core ? daySections(date, data, { today, session: view, added: heldAdded }) : [];
+  const sections = daySections(date, data, { today, session: view, added: heldAdded });
   for (const x of sections) if ((x.key === "metcon" || x.key === "zone2") && x.added) seenSections.current.keys.add(x.key);
-  /** A day with strength: planned, or a saved session holding it (with the training day, rehab alone doesn't). */
-  const isPlannedDay = !!programDay || (!!saved && (!core || holdsStrength(saved)));
+  /** A day with strength: planned, or a saved session holding it (rehab or notes alone don't). */
+  const isPlannedDay = !!programDay || (!!saved && holdsStrength(saved));
   /** The page is a record — a finished session, or a day that isn't today: its logged rows are its content. */
   const isRecord = !!session.completedAt || !isToday;
   /**
@@ -343,9 +341,9 @@ export function TrainScreen() {
   const earlyDone = sessionDoneEarly(date, data.sessions);
   /**
    * The plan done early is what the day shows for Strength while the day holds no session of its own
-   * holding strength (with the training day a rehab or notes document doesn't: `holdsStrength`).
+   * holding strength (a rehab or notes document doesn't: `holdsStrength`).
    */
-  const shownEarly = saved && (!core || holdsStrength(saved)) ? null : earlyDone;
+  const shownEarly = saved && holdsStrength(saved) ? null : earlyDone;
 
   // What the open sheets hold, re-located in the latest session on every render: a merge with
   // another device's edit (or a revalidation) can move or remove what a sheet points at. A ref
@@ -409,9 +407,9 @@ export function TrainScreen() {
    */
   const commit: Commit = (input, undo) => {
     // What this page's own edit changed of the skip flags shows at once, typing or not (`view`).
-    if (core && typing) skipsShown.current = { date, session: skipsShownAfter(input, session, skipsShown.current.session) };
+    if (typing) skipsShown.current = { date, session: skipsShownAfter(input, session, skipsShown.current.session) };
     // A rehab block the session holds a block of again (+ Exercise, Start from) is no longer cleared.
-    const edited = core ? withClearedRehab(input, input) : input;
+    const edited = withClearedRehab(input, input);
     if (!draftRehabIds.size) return commitEdit(edited, undo);
     const drafts = new Map<string, Block[]>();
     for (const b of session.blocks) if (draftRehabIds.has(b.id)) drafts.set(b.rehab ?? "", [...(drafts.get(b.rehab ?? "") ?? []), b]);
@@ -533,7 +531,7 @@ export function TrainScreen() {
    */
   const plannedFor = session.plannedFor ?? null;
   const planFresh = useMemo(
-    () => (plannedFor ? buildSessionFrom(plannedFor, date, data, null, { core }) : fresh),
+    () => (plannedFor ? buildSessionFrom(plannedFor, date, data, null, CORE) : fresh),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [plannedFor, fresh],
   );
@@ -815,7 +813,7 @@ export function TrainScreen() {
   const doThisToday = () => {
     if (!isPreview || todayBusy) return;
     const before = todaySaved;
-    const moved = buildSessionFrom(date, today, data, todaySaved, { core });
+    const moved = buildSessionFrom(date, today, data, todaySaved, CORE);
     saveSession(before?.notes ? { ...moved, notes: before.notes } : moved);
     tick();
     navigate("/train");
@@ -872,20 +870,18 @@ export function TrainScreen() {
       if (into === "core") block.section = "core";
       const next = { ...session, blocks: [...session.blocks, block] };
       // Into its subsection: stored main, Accessories, Core, rehab (the page's order).
-      commit(core ? normalizeSectionOrder(next, structure) : next);
+      commit(normalizeSectionOrder(next, structure));
     }
     tick();
     setAdding(null);
   };
 
   // --- Superset & workout structure (src/shared/sessionStructure) ---------------------------
-  // Without the training day this page shows no subsections: Core is read as accessories —
-  // listed, lettered and moved among them in stored order (sessionStructure's default), as an
-  // older build reads a document holding Core. With it, Strength holds Accessories and Core, and
-  // letters run through the page: Accessories, Core, then Rehab. `section` is kept by every edit.
+  // Strength holds Accessories and Core, and letters run through the page: Accessories, Core, then
+  // Rehab. `section` is kept by every edit.
   const letters = supersetLetters(session, structure);
-  const accessories = core ? groupBlocks(view, "accessories", structure) : accessoryBlocks(session);
-  const coreBlocks = core ? groupBlocks(view, "core", structure) : [];
+  const accessories = groupBlocks(view, "accessories", structure);
+  const coreBlocks = groupBlocks(view, "core", structure);
   /**
    * A main-lift day of a later plan that nothing carries into (SPEC §6.5, pre-fill: no earlier day
    * had its main lift or its name): it starts with its main lift only — said once, while unsaved.
@@ -916,7 +912,7 @@ export function TrainScreen() {
   const exAt = (p: ExPlace) => session.blocks.find((b) => b.id === p.blockId)?.exercises[p.exIdx];
   /** The key and announcement of a block's last member, after an edit that added it. */
   const joined = (next: Session, blockId: string, name: string) => {
-    const letter = supersetLetters(next).get(blockId) ?? "";
+    const letter = supersetLetters(next, structure).get(blockId) ?? "";
     const list = next.blocks.find((b) => b.id === blockId)?.exercises ?? [];
     const n = list.length;
     return {
@@ -928,7 +924,7 @@ export function TrainScreen() {
     const e = exAt({ blockId, exIdx });
     if (!e) return;
     const next = reorderInBlock(session, blockId, exIdx, exIdx + delta);
-    const letter = supersetLetters(next).get(blockId) ?? "";
+    const letter = supersetLetters(next, structure).get(blockId) ?? "";
     const n = next.blocks.find((b) => b.id === blockId)?.exercises.length ?? 0;
     restructure(next, `${exName(e.exerciseId)} moved ${delta < 0 ? "up" : "down"} · now ${letter}${exIdx + delta + 1} of ${n}`);
   };
@@ -1041,7 +1037,7 @@ export function TrainScreen() {
   /** A block as the order sheet and its announcements name it: "Superset A", or its exercise. */
   const blockTitle = (b: Block, ls: ReadonlyMap<string, string> = letters) =>
     b.exercises.length > 1 ? `Superset ${ls.get(b.id) ?? ""}` : exName(b.exercises[0]!.exerciseId);
-  /** The groups the order sheet lists (the training day): Strength's Accessories and Core, or one rehab block's. */
+  /** The groups the order sheet lists: Strength's Accessories and Core, or one rehab block's. */
   const orderGroups =
     typeof ordering === "object"
       ? // This rehab block's own blocks only (`""`: those naming none) — the ones `moveBlock` moves among.
@@ -1104,19 +1100,6 @@ export function TrainScreen() {
     });
     return `${what} moved to ${where}, position ${pos}${now && now !== letters.get(blockId) ? ` · now Superset ${now}` : ""}`;
   };
-  const moveAccessory = (index: number, delta: -1 | 1) => {
-    const b = accessories[index];
-    if (!b) return;
-    const next = moveBlock(session, b.id, index + delta);
-    const was = letters.get(b.id);
-    const now = supersetLetters(next).get(b.id);
-    const what = was ? `Superset ${was}` : exName(b.exercises[0]!.exerciseId);
-    restructure(
-      next,
-      `${what} moved ${delta < 0 ? "up" : "down"} · ${index + delta + 1} of ${accessories.length}${was && now !== was ? ` · now Superset ${now}` : ""}`,
-    );
-  };
-
   /** Log every still-open set of one exercise, or of a whole superset block, at its targets. */
   const logRemaining = (scope: ExRef | { blockId: string }, what: string) => {
     let n = 0;
@@ -1170,7 +1153,7 @@ export function TrainScreen() {
     tick();
     commit(next, { message: `${what} · round logged`, scope: { blockId } });
     rest.start(restFor("accessory"));
-    setLastLogged(core ? first : null);
+    setLastLogged(first);
   };
 
   /**
@@ -1227,7 +1210,7 @@ export function TrainScreen() {
           if (cur.blocks.length >= MAX_BLOCKS) return `Can't undo: a session holds up to ${MAX_BLOCKS} blocks`;
           const blocks = [...cur.blocks];
           blocks.splice(Math.min(at, blocks.length), 0, block);
-          out = core ? normalizeSectionOrder({ ...cur, blocks }, structure) : { ...cur, blocks };
+          out = normalizeSectionOrder({ ...cur, blocks }, structure);
         }
         // A rehab block it cleared holds it again: no longer cleared.
         return block.kind === "rehab" ? withClearedRehab(out, out) : out;
@@ -1329,13 +1312,13 @@ export function TrainScreen() {
     setRestDate(date);
     setLastLogged(null);
   }
-  // Strength finished, rehab still goes on (the training day): what comes next is rehab's.
+  // Strength finished, rehab still goes on: what comes next is rehab's.
   const nextUp =
     isPreview || (!lastLogged && !isStrengthStarted(session))
       ? null
       : !session.completedAt
         ? nextOpenSet(session, lastLogged, structure)
-        : core && lastLogged && session.blocks.find((b) => b.id === lastLogged.blockId)?.kind === "rehab"
+        : lastLogged && session.blocks.find((b) => b.id === lastLogged.blockId)?.kind === "rehab"
           ? nextOpenSet({ ...session, blocks: session.blocks.filter((b) => b.kind === "rehab") }, lastLogged, structure)
           : null;
   const nextIsBarbell =
@@ -1374,7 +1357,7 @@ export function TrainScreen() {
   /** What every block list on the page reads (superset letters run through the page). */
   const list: BlockListContext = { isPreview, isRecord, letters, exName, exWeighted, folded: folds.folded };
   /** Rehab's lists: finishing strength doesn't make rehab a record (only another day does). */
-  const rehabList: BlockListContext = { ...list, isRecord: !isToday, ...(core && { dayMode: true }) };
+  const rehabList: BlockListContext = { ...list, isRecord: !isToday };
   /** What a block list's controls do: the same for every list on the page. */
   const blockActions: BlockActions = {
     onFold: setFolded,
@@ -1399,13 +1382,11 @@ export function TrainScreen() {
       dismissHint(exerciseId);
       focusAfter(exControl(ref, "options"));
     },
-    // The training day: a superset's next round from under its members (mockups 01, 04).
-    onLogRound: core
-      ? (blockId) => {
-          logRound(blockId, `Superset ${letters.get(blockId) ?? ""}`);
-          revealNextAfterBlock(blockId);
-        }
-      : undefined,
+    // A superset's next round from under its members (mockups 01, 04).
+    onLogRound: (blockId) => {
+      logRound(blockId, `Superset ${letters.get(blockId) ?? ""}`);
+      revealNextAfterBlock(blockId);
+    },
   };
   /** An accessory's progression hint, while it still says something and isn't dismissed for the day. */
   const hintFor = (e: BlockExercise) => {
@@ -1421,13 +1402,11 @@ export function TrainScreen() {
     return !!hint && hintApplies(hint, e.sets) && !hintDismissed(e.exerciseId) ? hint : null;
   };
 
-  // --- The training day's sections (flag `trainDay`; SPEC §6.7, sections.ts) -------------------
+  // --- The training day's sections (SPEC §6.7, sections.ts) -----------------------------------
   // Numbered in the day's order (`sections`, above): Metcon, Strength, each rehab block, Zone 2.
   const strengthInfo = sections.find((x) => x.key === "strength") ?? null;
   const rehabInfos = sections.filter((x) => x.key === "rehab");
-  const currentKey = core ? currentSection(sections) : null;
-  /** The day has Strength: with the training day as `daySections` says; without it, a planned day or one with a session. */
-  const hasStrength = core ? !!strengthInfo : isPlannedDay || !!saved;
+  const currentKey = currentSection(sections);
   /** A section's number and whether it is the current one — neither with a single section on the day (nothing to count or point at). */
   const sectionPlace = (info: DaySectionInfo) =>
     sections.length > 1 ? { index: sections.indexOf(info) + 1, current: currentKey === info } : { index: undefined, current: false };
@@ -1449,59 +1428,48 @@ export function TrainScreen() {
     }),
   );
   /** The Finish guardrail: what is left by subsection, and finishing with the untouched exercises marked Not today. */
-  const finishGuardrail: FinishGuardrail | null = core
-    ? {
-        // Nothing of Strength logged (its main lift skipped): finishing would record a Strength done with nothing
-        // in it — Skip Strength is the way to say it isn't happening today.
-        left:
-          doneSets === 0 && setsLeft && skippable(scopeState(session, "strength")).canSkip
-            ? `${setsLeft} Nothing is logged yet — not lifting today? Skip Strength instead.`
-            : setsLeft,
-        // Marking needs something of Strength logged: with nothing logged it would finish a Strength all Not today.
-        onFinishMarkingRest:
-          doneSets > 0 && markRestNotToday(session) !== session
-            ? () => {
-                const before = session;
-                const finishedAt = new Date().toISOString();
-                success();
-                retireUndo();
-                commit(
-                  { ...markRestNotToday(session), completedAt: finishedAt },
-                  {
-                    message: "Strength finished · the rest not today",
-                    // On the session as it is then: the flags of Strength as they were, and open again if still finished so.
-                    revert: (cur) => {
-                      const flags = restoreSkips(cur, before, "strength");
-                      return cur.completedAt === finishedAt ? { ...flags, completedAt: before.completedAt } : flags;
-                    },
-                    onUndone: () => focusWhenReady(finishButton),
-                  },
-                );
-                rest.stop();
-              }
-            : null,
-      }
-    : null;
+  const finishGuardrail: FinishGuardrail = {
+    // Nothing of Strength logged (its main lift skipped): finishing would record a Strength done with nothing
+    // in it — Skip Strength is the way to say it isn't happening today.
+    left:
+      doneSets === 0 && setsLeft && skippable(scopeState(session, "strength")).canSkip
+        ? `${setsLeft} Nothing is logged yet — not lifting today? Skip Strength instead.`
+        : setsLeft,
+    // Marking needs something of Strength logged: with nothing logged it would finish a Strength all Not today.
+    onFinishMarkingRest:
+      doneSets > 0 && markRestNotToday(session) !== session
+        ? () => {
+            const before = session;
+            const finishedAt = new Date().toISOString();
+            success();
+            retireUndo();
+            commit(
+              { ...markRestNotToday(session), completedAt: finishedAt },
+              {
+                message: "Strength finished · the rest not today",
+                // On the session as it is then: the flags of Strength as they were, and open again if still finished so.
+                revert: (cur) => {
+                  const flags = restoreSkips(cur, before, "strength");
+                  return cur.completedAt === finishedAt ? { ...flags, completedAt: before.completedAt } : flags;
+                },
+                onUndone: () => focusWhenReady(finishButton),
+              },
+            );
+            rest.stop();
+          }
+        : null,
+  };
   /**
    * Finishing needs no logged set when the main lift was skipped today (the day can still close) —
-   * on the training day only while something of Strength isn't skipped: Strength all Not today
-   * offers no Finish, and rehab never finishes it.
+   * only while something of Strength isn't skipped: Strength all Not today offers no Finish, and
+   * rehab never finishes it.
    */
-  const allowEmptyFinish = primarySkipped && (!core || !strengthSkipped(session));
+  const allowEmptyFinish = primarySkipped && !strengthSkipped(session);
 
-  /** Without the training day: Reset to plan / Discard session as before (a session without rehab is deleted). */
-  const legacyReset = () => {
-    const before = stored;
-    const rehab = stored.blocks.filter((b) => b.kind === "rehab");
-    const kept = !rehab.length ? null : earlyDone ? { ...stored, blocks: rehab } : resetStrength(stored, data, { core });
-    if (kept) saveSession(kept);
-    else deleteSession(date);
-    offerUndo(earlyDone ? "Session discarded" : "Reset to plan", () => saveSession(before));
-  };
   /** An extra session's strength on a day whose plan has none: the control reads "Remove strength". */
-  const removesStrength = core && !!strengthInfo && !strengthInfo.planned;
+  const removesStrength = !!strengthInfo && !strengthInfo.planned;
   /**
-   * The training day's Reset to plan / Discard session / Remove strength — strength only: the day's
+   * Reset to plan / Discard session / Remove strength — strength only: the day's
    * notes, rehab and cleared rehab stay. Reset rebuilds strength from the plan (`resetStrength`); Discard
    * (a plan done early) and Remove leave a document that holds no Strength (`holdsStrength`: the plan's
    * label, never the extra session's), or none when nothing else is left. The Undo puts back only
@@ -1513,8 +1481,7 @@ export function TrainScreen() {
     const rehab = stored.blocks.filter((b) => b.kind === "rehab");
     const others = { notes: stored.notes, blocks: rehab, ...(stored.rehabCleared && { rehabCleared: stored.rehabCleared }) };
     const anyOther = rehab.length > 0 || !!stored.notes || !!stored.rehabCleared?.length;
-    const kept =
-      earlyDone || removing ? (anyOther ? { ...fresh, ...others, completedAt: null } : null) : resetStrength(stored, data, { core });
+    const kept = earlyDone || removing ? (anyOther ? { ...fresh, ...others, completedAt: null } : null) : resetStrength(stored, data, CORE);
     if (kept) saveSession(kept);
     else deleteSession(date);
     offerUndo(earlyDone ? "Session discarded" : removing ? "Strength removed" : "Reset to plan", () => {
@@ -1545,13 +1512,10 @@ export function TrainScreen() {
         allowEmpty={allowEmptyFinish}
         doneSets={shownCounts.done}
         totalSets={shownCounts.total}
-        volume={volume}
-        exName={exName}
-        noun={core ? "strength" : "session"}
         guardrail={finishGuardrail}
         onFinish={() => {
           // Strength finished only with something of it logged (or its main lift skipped): rehab never finishes it.
-          if (core && doneSets === 0 && !allowEmptyFinish) return;
+          if (doneSets === 0 && !allowEmptyFinish) return;
           success();
           // A leftover Undo (a set logged a moment ago) would undo into a finished session.
           retireUndo();
@@ -1561,7 +1525,7 @@ export function TrainScreen() {
         onReopen={() => commit({ ...session, completedAt: null })}
       />
       {saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt && (
-        <button type="button" className="label min-h-11 px-3 text-mute" onClick={() => (core ? resetOrRemoveStrength() : legacyReset())}>
+        <button type="button" className="label min-h-11 px-3 text-mute" onClick={resetOrRemoveStrength}>
           {earlyDone ? "Discard session" : removesStrength ? "Remove strength" : "Reset to plan"}
         </button>
       )}
@@ -1581,8 +1545,8 @@ export function TrainScreen() {
     </Section>
   );
 
-  /** The Strength part of the day (`info`: the training day's section, else Train as before). */
-  const strengthSection = (info: DaySectionInfo | null) => (
+  /** The day's Strength section. */
+  const strengthSection = (info: DaySectionInfo) => (
     <StrengthSection
       day={day}
       session={view}
@@ -1630,30 +1594,28 @@ export function TrainScreen() {
       list={list}
       blockActions={blockActions}
       hintFor={hintFor}
-      {...(info && {
-        // The day's one fold end is the screen's, after the last section.
-        foldEnd: false,
-        section: info,
-        pageTitle: title,
-        ...sectionPlace(info),
-        anchor: "strength",
-        counts: shownCounts,
-        volume,
-        core: { blocks: coreBlocks, onAdd: () => setAdding({ mode: "new", into: "core" }) },
-        skips: {
-          strength: skippable(scopeState(view, "strength")),
-          accessories: skippable(scopeState(view, "accessories")),
-          core: skippable(scopeState(view, "core")),
-          onSkip: (scope: StrengthScope) => skipPart(scope),
-          onBringBack: (scope: StrengthScope) => bringBackPart(scope),
-        },
-      })}
+      // The day's one fold end is the screen's, after the last section.
+      foldEnd={false}
+      section={info}
+      pageTitle={title}
+      {...sectionPlace(info)}
+      anchor="strength"
+      counts={shownCounts}
+      volume={volume}
+      core={{ blocks: coreBlocks, onAdd: () => setAdding({ mode: "new", into: "core" }) }}
+      skips={{
+        strength: skippable(scopeState(view, "strength")),
+        accessories: skippable(scopeState(view, "accessories")),
+        core: skippable(scopeState(view, "core")),
+        onSkip: (scope: StrengthScope) => skipPart(scope),
+        onBringBack: (scope: StrengthScope) => bringBackPart(scope),
+      }}
     >
-      {info && !isPreview ? finishAndReset : null}
+      {!isPreview ? finishAndReset : null}
     </StrengthSection>
   );
 
-  /** One rehab block's section of the day (the training day). */
+  /** One rehab block's section of the day. */
   const rehabSection = (info: DaySectionInfo) => {
     const id = info.rehab?.id ?? "";
     const scope = { rehab: id };
@@ -1712,32 +1674,28 @@ export function TrainScreen() {
     );
   };
 
-  // --- The day on Train (flag `trainDay`; SPEC §6.7) ----------------------------------------------
+  // --- The day on Train (SPEC §6.7) -------------------------------------------------------------
   // The day line and the rail over the numbered sections, Add to the day, the notes at the end.
   /** The day's log (Metcon, Zone 2), and its save: a per-field patch, as Today saves it (`fillZone2Machine` applies). */
-  const dayLog = core ? (data.days.find((d) => d.date === date) ?? emptyDayLog(date)) : null;
+  const dayLog = data.days.find((d) => d.date === date) ?? emptyDayLog(date);
   const patchDay = (p: DayLogPatch) => saveDay(date, p);
-  const complete = core && !isPreview && dayComplete(sections);
-  const dayLine = core
-    ? describeDay(sections, { preview: isPreview, complete, current: currentKey, past: !isToday && !isPreview })
-    : undefined;
-  const nodes = core
-    ? railNodes(sections, {
-        anchor: anchorOf,
-        current: currentKey,
-        zone2: { minutes: dayLog?.zone2Minutes ?? null, planned: planTargets(data.settings, date).zone2Minutes },
-      })
-    : [];
+  const complete = !isPreview && dayComplete(sections);
+  const dayLine = describeDay(sections, { preview: isPreview, complete, current: currentKey, past: !isToday && !isPreview });
+  const nodes = railNodes(sections, {
+    anchor: anchorOf,
+    current: currentKey,
+    zone2: { minutes: dayLog.zone2Minutes ?? null, planned: planTargets(data.settings, date).zone2Minutes },
+  });
   /** Whether the rail is there (two or more sections) — held while a field is typed in: it would move everything under it. */
   const railShown = useHeldWhile(nodes.length > 1, typing, date);
   /** What the chips offer — held while a field is typed in, so the block under the sections keeps its height. */
   const addKeys = useHeldWhile(
-    core && !isPreview ? addableSections(sections, rehabProgramsAt(data.settings, date).length > 0).join(" ") : "",
+    !isPreview ? addableSections(sections, rehabProgramsAt(data.settings, date).length > 0).join(" ") : "",
     typing,
     date,
   );
   /** Whether the notes are there: on a day with a section, or holding notes (held while typing, as they are typed in). */
-  const showNotes = useHeldWhile(core && !isPreview && (sections.length > 0 || !!session.notes), typing, date);
+  const showNotes = useHeldWhile(!isPreview && (sections.length > 0 || !!session.notes), typing, date);
   const headingOf = (anchor: string) => () => document.querySelector<HTMLElement>(`[id="${anchor}"] [data-section-heading]`);
   /** Add a section to the day, in its fixed place; focus goes to its heading. Strength saves the extra session. */
   const addSection = (key: SectionKey) => {
@@ -1776,7 +1734,7 @@ export function TrainScreen() {
   const hash = location.hash.slice(1);
   const [openedHash, setOpenedHash] = useState("");
   const hashKey = `${location.key}|${hash}`;
-  if (core && openedHash !== hashKey && sections.length) {
+  if (openedHash !== hashKey && sections.length) {
     setOpenedHash(hashKey);
     if ((hash === "metcon" || hash === "zone2") && folds.folded(hash)) folds.setFolded(hash, false);
   }
@@ -1802,7 +1760,7 @@ export function TrainScreen() {
    * The page's title: the plan's label when Strength is planned on the day; else — and for a session of
    * the day's own beside a plan done early or on a day without one ("Extra session") — the weekday.
    */
-  const title = core && (!strengthInfo?.planned || session.label === EXTRA_SESSION_LABEL) ? weekday : session.label;
+  const title = !strengthInfo?.planned || session.label === EXTRA_SESSION_LABEL ? weekday : session.label;
 
   /** A plan done on another day ("Do this session today"), the day holding no session of its own: Strength is done there. */
   const doneEarlySection = (info: DaySectionInfo, early: NonNullable<typeof shownEarly>) => (
@@ -1927,7 +1885,7 @@ export function TrainScreen() {
         day={day}
         {...sectionPlace(info)}
         anchor={info.key}
-        log={dayLog!}
+        log={dayLog}
         patch={patchDay}
         section={info}
         folded={folds.folded(info.key)}
@@ -1950,10 +1908,6 @@ export function TrainScreen() {
         title={title}
         shownEarly={shownEarly}
         planDoneEarly={shownEarly ? null : earlyDone}
-        doneSets={doneSets}
-        totalSets={totalSets}
-        volume={volume}
-        isPlannedDay={isPlannedDay}
         suggestion={suggestion}
         suggestionLive={suggestionLive}
         onSuggestion={() => suggestion && swapTo(suggestion.suggest, () => document.querySelector<HTMLElement>("[data-train-title]"))}
@@ -1978,7 +1932,6 @@ export function TrainScreen() {
         focusAfter={focusAfter}
         dayLine={dayLine}
         complete={complete}
-        moveLabel={core ? "Do this strength session today" : undefined}
         rail={
           railShown && nodes.length > 0 ? (
             // A tap on a node also opens the section it leads to when folded (view state); the link does the rest.
@@ -1989,63 +1942,11 @@ export function TrainScreen() {
         }
       />
 
-      {core ? (
-        <>
-          {sections.map(daySection)}
-          {/* Where the day's sections end: what follows moves as one when blocks fold (folds.ts `foldInPlace`). One per page. */}
-          {sections.length > 0 && <div data-fold-end="" />}
-          <AddToDay keys={addKeys ? (addKeys.split(" ") as SectionKey[]) : []} onAdd={addSection} className="mt-(--section-gap)" />
-          {showNotes && notes}
-        </>
-      ) : shownEarly ? (
-        <div className="mt-10">
-          <Empty>
-            {`${weekday}'s ${shownEarly.label} was done on ${weekdayName(shownEarly.date)}.`}
-            {isPreview ? " Nothing else is planned for the day." : ""}
-          </Empty>
-          {!isPreview && (
-            <button
-              type="button"
-              className="btn-ghost whitespace-nowrap"
-              onClick={() => commit({ ...session, label: "Extra session", blocks: [] })}
-            >
-              <Plus size={16} /> Log a session anyway
-            </button>
-          )}
-        </div>
-      ) : !hasStrength ? (
-        <div className="mt-10">
-          <Empty>
-            {isToday
-              ? "Rest from the barbell today. Metcon, zone 2 and steps still count toward closing the day."
-              : isPreview
-                ? `No lifting scheduled for ${weekday}.`
-                : `No lifting was scheduled for ${weekday}.`}
-          </Empty>
-          {!isPreview && (
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className="btn-ghost whitespace-nowrap" onClick={() => commit({ ...session, label: "Extra session" })}>
-                <Plus size={16} /> {isToday ? "Start a session anyway" : "Log a session anyway"}
-              </button>
-              {isToday && (
-                <Link to="/" className="btn-ghost whitespace-nowrap">
-                  Back to today
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
-          {strengthSection(strengthInfo)}
-          {!isPreview && (
-            <>
-              {notes}
-              {finishAndReset}
-            </>
-          )}
-        </>
-      )}
+      {sections.map(daySection)}
+      {/* Where the day's sections end: what follows moves as one when blocks fold (folds.ts `foldInPlace`). One per page. */}
+      {sections.length > 0 && <div data-fold-end="" />}
+      <AddToDay keys={addKeys ? (addKeys.split(" ") as SectionKey[]) : []} onAdd={addSection} className="mt-(--section-gap)" />
+      {showNotes && notes}
 
       {/* Room for whatever the bottom dock holds (rest pill, toasts, sync), so it never covers the last controls. */}
       <div aria-hidden style={{ height: dockHeight }} />
@@ -2236,7 +2137,7 @@ export function TrainScreen() {
           if (c) addExisting(managed.id, c);
         }}
         moveTo={
-          core && managed?.kind === "accessory"
+          managed?.kind === "accessory"
             ? {
                 to: blockGroup(managed, structure) === "core" ? "Accessories" : "Core",
                 onMove: () => {
@@ -2259,27 +2160,18 @@ export function TrainScreen() {
         onClose={() => setOrdering(false)}
         title={typeof ordering === "object" ? "Rehab order" : "Workout order"}
         mainLift={typeof ordering !== "object" && primaryBlock && primaryExId != null ? primaryName : null}
-        blocks={accessories.map((b) => ({
-          key: b.id,
-          title: b.exercises.length > 1 ? `Superset ${letters.get(b.id)}` : exName(b.exercises[0]!.exerciseId),
-          members: b.exercises.length > 1 ? b.exercises.map((e) => exName(e.exerciseId)) : [],
+        // Grouped under ACCESSORIES and CORE (or one rehab block's), moves crossing between them.
+        groups={orderGroups.map((g) => ({
+          key: g.key,
+          label: g.label,
+          blocks: g.blocks.map((b) => ({
+            key: b.id,
+            title: blockTitle(b),
+            members: b.exercises.length > 1 ? b.exercises.map((e) => exName(e.exerciseId)) : [],
+          })),
         }))}
-        // The training day: grouped under ACCESSORIES and CORE (or one rehab block's), moves crossing between them.
-        groups={
-          core
-            ? orderGroups.map((g) => ({
-                key: g.key,
-                label: g.label,
-                blocks: g.blocks.map((b) => ({
-                  key: b.id,
-                  title: blockTitle(b),
-                  members: b.exercises.length > 1 ? b.exercises.map((e) => exName(e.exerciseId)) : [],
-                })),
-              }))
-            : undefined
-        }
         status={structureStatus}
-        onMove={core ? moveInOrder : moveAccessory}
+        onMove={moveInOrder}
       />
 
       <Sheet open={!!actionsEx} onClose={() => setActions(null)} title={actionsEx ? exName(actionsEx.exerciseId) : ""}>
@@ -2462,7 +2354,7 @@ export function TrainScreen() {
                   </span>
                 </button>
               )}
-              {core && actionsBlock.kind === "accessory" && (
+              {actionsBlock.kind === "accessory" && (
                 <button
                   type="button"
                   data-move-section=""

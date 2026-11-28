@@ -421,10 +421,10 @@ export function mainLiftAdded(
 }
 
 /**
- * How a pre-fill files accessory blocks. `core` (the new Train, flag `trainDay`): into Strength's
+ * How a pre-fill files accessory blocks. `core` (what Train asks for): into Strength's
  * subsections (SPEC §6.5). Without it a pre-fill is exactly what it was before subsections existed
- * — the template's accessory blocks in their order, no `section` written — which is what every
- * Train without the subsections must get (an older build, or this one with the flag off).
+ * — the template's accessory blocks in their order, no `section` written — which is what a build
+ * from before the subsections computes, and what callers that only read the main lift get.
  */
 export interface PrefillOpts {
   core?: boolean;

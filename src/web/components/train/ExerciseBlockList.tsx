@@ -75,11 +75,6 @@ export interface BlockListContext {
   exWeighted: (exerciseId: number) => boolean;
   /** Whether a block shows as its summary row (view state: `useFolds`). */
   folded: (blockId: string) => boolean;
-  /**
-   * The training day's words (flag `trainDay`): an exercise skipped today reads NOT TODAY with
-   * "Bring back", as a skipped section and subsection do. Absent: "Skipped today · Unskip".
-   */
-  dayMode?: boolean;
 }
 
 /** What a block list's controls do: each goes through the screen (its commit, sheets and focus). */
@@ -92,7 +87,7 @@ export interface BlockActions {
   onEditSet: (ref: SetRef) => void;
   /** An exercise's ⋯: its options sheet. */
   onOptions: (ref: HeldEx) => void;
-  /** A skipped exercise's Unskip (focus goes to its options button). */
+  /** A skipped exercise's Bring back (focus goes to its options button). */
   onUnskip: (ref: ExRef) => void;
   /** "+ set" under an exercise. */
   onAddSet: (ref: ExRef) => void;
@@ -103,8 +98,8 @@ export interface BlockActions {
   /** A progression hint dismissed for the day (focus goes to the options button). */
   onDismissHint: (ref: ExRef, exerciseId: number) => void;
   /**
-   * A superset's "Log next round" under its members (the training day, mockups 01 and 04): the
-   * next open set of each member at its targets. Absent: no such row (the options sheet has it).
+   * A superset's "Log next round" under its members (mockups 01 and 04): the next open set of each
+   * member at its targets. Absent: no such row (the options sheet has it).
    */
   onLogRound?: (blockId: string) => void;
 }
@@ -119,7 +114,7 @@ export interface BlockListProps {
 }
 
 export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListProps) {
-  const { isPreview, isRecord, letters, exName, exWeighted, folded, dayMode = false } = ctx;
+  const { isPreview, isRecord, letters, exName, exWeighted, folded } = ctx;
   return (
     <>
       {blocks.map((b) => {
@@ -188,15 +183,8 @@ export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListPr
                           {name}
                         </div>
                         <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end">
-                          <span className="label">
-                            {dayMode ? (
-                              "Not today"
-                            ) : (
-                              <>
-                                Skipped<span className="max-[16rem]:hidden"> today</span>
-                              </>
-                            )}
-                          </span>
+                          {/* Skipped today (SPEC §6.5): Not today, as a skipped section and subsection read. */}
+                          <span className="label">Not today</span>
                           {!isPreview && (
                             <>
                               <span className="label px-1.5" aria-hidden>
@@ -204,13 +192,13 @@ export function ExerciseBlockList({ blocks, ctx, actions, hintFor }: BlockListPr
                               </span>
                               <button
                                 type="button"
-                                aria-label={`${dayMode ? "Bring back" : "Unskip"} ${name}`}
+                                aria-label={`Bring back ${name}`}
                                 data-ex={`${b.id}:${exIdx}`}
                                 data-control="unskip"
                                 className="tap label -mr-2 min-h-11 px-2 whitespace-nowrap text-accent"
                                 onClick={() => actions.onUnskip(ref)}
                               >
-                                {dayMode ? "Bring back" : "Unskip"}
+                                Bring back
                               </button>
                             </>
                           )}

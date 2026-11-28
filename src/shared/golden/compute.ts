@@ -11,11 +11,12 @@
  * - **random**: seeded random worlds (settings, exercises incl. core-category ones, maxes, day logs
  *   and sessions without rehab or Core), every reading computed over them (stored as hashes).
  *
- * The one intended change for legacy data is pre-fill's Core rule (SPEC §6.5), and only where the
- * new Train asks for it (`{ core: true }`, flag `trainDay`): `legacyCore` is that rule as a pure
- * transform, applied to the *old* output only, so the new code has to produce it by itself. Without
- * the option (every Train with the flag off), pre-fill must give exactly the old output: the
- * `…FlagOff` cases compare it with the old answer untouched.
+ * The one intended change for legacy data is pre-fill's Core rule (SPEC §6.5), and only where
+ * Train asks for it (`{ core: true }`): `legacyCore` is that rule as a pure transform, applied to
+ * the *old* output only, so the new code has to produce it by itself. Without the option (what a
+ * build from before Strength's subsections asks, and every caller but Train), pre-fill must give
+ * exactly the old output: the `…FlagOff` cases (named when the option was a flag) compare it with
+ * the old answer untouched.
  */
 import { createHash } from "node:crypto";
 import { addDays, type ISODate } from "../dates";
@@ -86,7 +87,7 @@ export const FNS: Record<string, Fn> = {
  * output, and the new code is asked for it (`{ core: true }`).
  */
 export const PREFILL = new Set(["buildSession", "buildSessionFrom"]);
-/** The same pre-fills without the option (the flag off): the old output as it was. */
+/** The same pre-fills without the option (as an older build asks): the old output as it was. */
 export const PREFILL_OFF: Record<string, string> = { buildSession: "buildSessionFlagOff", buildSessionFrom: "buildSessionFromFlagOff" };
 
 /** The arguments of a new-side pre-fill call with the new Train's option. */

@@ -1,13 +1,13 @@
 /**
  * The top of a Train day: the date bar (‹ date › and the program link), the cycle's end note, the
  * title and the line under it, and the day's chips — the swap suggestion, "Planned for …" with
- * its revert, "Plan done … · view", "← Today", "Do this session today" (with its confirm) and the
+ * its revert, "Plan done … · view", "Do this strength session today" (with its confirm) and the
  * recalculation.
  *
  * Everything it shows comes from the screen; its only state is the "Replace today's saved
  * session?" confirm, which goes when the day changes.
  *
- * On the training day (flag `trainDay`, SPEC §6.7) the line under the title is the **day line**
+ * The line under the title is the **day line** (SPEC §6.7)
  * (`dayLine`, from `describeDay`): one line that is always there and never wraps, so its height
  * never changes — "Strength in progress", "Next: Metcon", "Not done: Metcon, Zone 2", "Rest day ·
  * Zone 2 added", "DAY COMPLETE · Rehab not today", "PREVIEW · 4 sections planned". It says where
@@ -167,12 +167,6 @@ export interface TrainHeaderProps {
   shownEarly: DayRef | null;
   /** This day's plan was done on another day, and the day holds a session of its own. */
   planDoneEarly: DayRef | null;
-  doneSets: number;
-  totalSets: number;
-  /** lb moved. */
-  volume: number;
-  /** The program plans lifting on the day, or it has a session. */
-  isPlannedDay: boolean;
   /** Swapping between days (`swapSuggestion`, held while a field has focus). */
   suggestion: ReturnType<typeof swapSuggestion>;
   /** The suggestion can be taken (else it is held: the same words, nothing to tap). */
@@ -193,14 +187,12 @@ export interface TrainHeaderProps {
   recalc: { label: string; onRecalc: () => void } | null;
   /** The screen's focus hand-off (one pending request at a time, page-wide). */
   focusAfter: (find: () => HTMLElement | null) => void;
-  /** The training day: the day line in place of the sets line (`describeDay`). */
-  dayLine?: DayLineView;
-  /** The training day: the day's rail (`DayRail`), under the chips. */
+  /** The day line under the title (`describeDay`). */
+  dayLine: DayLineView;
+  /** The day's rail (`DayRail`), under the chips. */
   rail?: ReactNode;
-  /** The training day is complete: the title glows. */
+  /** The day is complete: the title glows. */
   complete?: boolean;
-  /** The words of "Do this session today" (the training day: "Do this strength session today"). */
-  moveLabel?: string;
 }
 
 /**
@@ -226,10 +218,6 @@ export function TrainHeader({
   title,
   shownEarly,
   planDoneEarly,
-  doneSets,
-  totalSets,
-  volume,
-  isPlannedDay,
   suggestion,
   suggestionLive,
   onSuggestion,
@@ -246,7 +234,6 @@ export function TrainHeader({
   dayLine,
   rail,
   complete = false,
-  moveLabel = "Do this session today",
 }: TrainHeaderProps) {
   const { date, today, isToday, isPreview, weekday } = day;
   const hintId = useId();
@@ -337,65 +324,17 @@ export function TrainHeader({
         >
           {title}
         </h1>
-        {dayLine ? (
-          // One line, always there: its height never changes with what it says.
-          <p data-day-line="" className="mt-3 h-6 truncate text-sm leading-6 text-mute">
-            {dayLine.badge && <span className="label mr-2 rounded-full bg-white/[0.05] px-2 py-0.5 text-fg-2">{dayLine.badge}</span>}
-            {dayLine.lead && (
-              <>
-                <span className="label glow-text text-accent">{dayLine.lead}</span>
-                {dayLine.text && " · "}
-              </>
-            )}
-            {dayLine.text}
-          </p>
-        ) : (
-          <p className="mt-3 text-sm text-mute">
-            {shownEarly ? (
-              <>
-                Done {weekdayName(shownEarly.date, true)} · <span className="text-fg-2">{shownEarly.label}</span> —{" "}
-                <Link
-                  to={trainPath(shownEarly.date)}
-                  aria-label={`View ${weekdayName(shownEarly.date)}'s ${shownEarly.label} session`}
-                  className="-mx-1 -my-3 inline-block px-1 py-3 text-accent"
-                >
-                  view
-                </Link>
-              </>
-            ) : isPreview ? (
-              <>
-                <span className="label mr-2 rounded-full bg-white/[0.05] px-2 py-1 text-fg-2">Preview</span>
-                {totalSets ? (
-                  <>
-                    <span className="num text-fg-2">{totalSets}</span> sets planned
-                  </>
-                ) : isPlannedDay ? (
-                  "Nothing planned yet"
-                ) : (
-                  "Rest day"
-                )}
-              </>
-            ) : totalSets ? (
-              <>
-                <span className="num text-fg-2">{doneSets}</span>/{totalSets} sets
-                {volume > 0 && (
-                  <>
-                    {" "}
-                    · <span className="num text-fg-2">{fmt(volume)}</span> lb moved
-                  </>
-                )}
-              </>
-            ) : isPlannedDay ? (
-              isToday ? (
-                "Build today's work below."
-              ) : (
-                `Build ${weekday}'s work below.`
-              )
-            ) : (
-              "Rest day."
-            )}
-          </p>
-        )}
+        {/* One line, always there: its height never changes with what it says. */}
+        <p data-day-line="" className="mt-3 h-6 truncate text-sm leading-6 text-mute">
+          {dayLine.badge && <span className="label mr-2 rounded-full bg-white/[0.05] px-2 py-0.5 text-fg-2">{dayLine.badge}</span>}
+          {dayLine.lead && (
+            <>
+              <span className="label glow-text text-accent">{dayLine.lead}</span>
+              {dayLine.text && " · "}
+            </>
+          )}
+          {dayLine.text}
+        </p>
         {suggestion && !shownEarly && (
           // Swapping between days: this day's lift was done earlier this week in another day's place.
           <p data-swap-suggestion className="mt-1 text-sm text-mute">
@@ -441,15 +380,10 @@ export function TrainHeader({
             </Link>
           </p>
         )}
-        {dayLine && <DayCompleteAnnouncer complete={complete && isToday} />}
-        {/* The training day goes back to today from the date bar: no chip of its own. */}
-        {((!isToday && (!dayLine || canMove)) || recalc) && (
+        <DayCompleteAnnouncer complete={complete && isToday} />
+        {/* Back to today is the date bar's: no chip of its own. */}
+        {((!isToday && canMove) || recalc) && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-            {!isToday && !dayLine && (
-              <Link to="/train" className="label inline-flex min-h-11 items-center text-accent">
-                ← Today
-              </Link>
-            )}
             {canMove &&
               (confirmMove ? (
                 <div role="group" aria-labelledby={`${hintId}-move`} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
@@ -487,7 +421,7 @@ export function TrainHeader({
                   }}
                 >
                   <CalendarCheck size={12} className="mr-1.5" />
-                  {moveLabel}
+                  Do this strength session today
                 </button>
               ))}
             {recalc && (

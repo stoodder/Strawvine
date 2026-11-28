@@ -5,9 +5,9 @@
  * Recalculate. See compute.ts: the expected answers were computed by the code before (b60f4e3,
  * generate.ts) over (1) the arguments of every call the existing suites made, recorded there, and
  * (2) seeded random worlds; the only intended difference, pre-fill's Core rule — asked for by the
- * new Train only (`{ core: true }`, flag `trainDay`) — is applied to the old answers by
- * `legacyCore`, so the new code must produce it on its own; without the option (the flag off)
- * pre-fill must give the old answers untouched (`recordedOff`, the `…FlagOff` cases). Never
+ * Train only (`{ core: true }`) — is applied to the old answers by `legacyCore`, so the new code
+ * must produce it on its own; without the option (as an older build asks) pre-fill must give the
+ * old answers untouched (`recordedOff`, the `…FlagOff` cases). Never
  * regenerate `expected.json.gz` from the current code.
  */
 import { readFileSync } from "node:fs";

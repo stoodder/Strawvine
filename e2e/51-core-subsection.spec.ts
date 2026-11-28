@@ -1,5 +1,5 @@
 /**
- * Strength's subsections on the training day (flag `trainDay`, set on this device): Main lift,
+ * Strength's subsections on the training day: Main lift,
  * Accessories and Core (SPEC §6.5). Last Monday — saved before subsections existed — carries into
  * next Monday with its core couplet in Core (the legacy pre-fill rule); a block moves to Core from
  * its options and back through the grouped Reorder sheet; Core "Not today" collapses it to one
@@ -20,7 +20,6 @@ import {
   toastMessage,
 } from "./helpers";
 
-const FLAGS_KEY = "strawvine:flags";
 const NEXT_MONDAY = new Date(2026, 10, 2, 10, 0, 0);
 const NEXT_MONDAY_ISO = "2026-11-02";
 
@@ -100,7 +99,6 @@ async function openNextMonday(page: Page) {
 
 test.describe("with the training day", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((key) => window.localStorage.setItem(key, "trainDay"), FLAGS_KEY);
     await onboardedOn(page, MONDAY);
   });
 

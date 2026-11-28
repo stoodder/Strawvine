@@ -1,5 +1,5 @@
 /**
- * The day on Train (the training day, flag `trainDay`; SPEC §6.7): the day line and the rail over
+ * The day on Train (the training day; SPEC §6.7): the day line and the rail over
  * numbered sections in the day's order — Metcon, Strength (Main lift, Accessories, Core), Rehab,
  * Zone 2 — then Add to the day and the notes. Skip and Bring back a metcon; add Zone 2 on a rest
  * day (view state until something is logged); the day becoming complete (one sweep along the
@@ -25,7 +25,6 @@ import {
   toastMessage,
 } from "./helpers";
 
-const FLAGS_KEY = "strawvine:flags";
 const TUESDAY = new Date(2026, 9, 27, 10, 0, 0);
 const THURSDAY = new Date(2026, 9, 29, 10, 0, 0);
 const SATURDAY = new Date(2026, 9, 31, 10, 0, 0);
@@ -165,8 +164,6 @@ async function noCelebration(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
 }
 
-const flagOn = (page: Page) => page.addInitScript((key) => window.localStorage.setItem(key, "trainDay"), FLAGS_KEY);
-
 /** The day's section headings, in page order. */
 const headings = (page: Page) =>
   page.locator("main [data-section-heading]").evaluateAll((els) => els.filter((el) => el.tagName === "H2").map((el) => el.textContent));
@@ -183,7 +180,6 @@ async function noOverflow(page: Page) {
 
 test.describe("the day on Train", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test.beforeEach(async ({ page }) => flagOn(page));
 
   test("a full Monday: Metcon, Strength with its subsections, Rehab and Zone 2 in order, under the day line and the rail", async ({
     page,
@@ -458,7 +454,6 @@ const sessionOn = async (page: Page, date: string) => (await serverData(page)).s
 
 test.describe("the day on Train: what a section is, kept straight", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test.beforeEach(async ({ page }) => flagOn(page));
 
   test("Log a session anyway beside a plan done early: a session of the day's own, to do — titled by the weekday", async ({ page }) => {
     await onboardedOn(page, WEDNESDAY);
@@ -603,7 +598,6 @@ for (const width of [390, 320]) {
   test.describe(`screenshots at ${width}`, () => {
     test.skip(!SHOTS, "E2E_SHOTS_DIR not set");
     test.use({ viewport: { width, height: width === 390 ? 844 : 640 }, deviceScaleFactor: 2 });
-    test.beforeEach(async ({ page }) => flagOn(page));
     const shot = (page: Page, name: string, fullPage = true) =>
       page.screenshot({ path: `${SHOTS}/${name}-${width}.png`, fullPage, animations: "disabled" });
 

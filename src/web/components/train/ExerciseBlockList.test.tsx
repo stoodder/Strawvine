@@ -90,18 +90,10 @@ describe("ExerciseBlockList", () => {
     expect(a.onAddSet).toHaveBeenCalledWith({ blockId: "b1", exIdx: 0 });
   });
 
-  it("shows a skipped exercise as one row with Unskip", async () => {
+  it("a skipped exercise is one row: NOT TODAY with Bring back, as a skipped part reads", async () => {
     const user = userEvent.setup();
     const a = list([block("ss", ex(10), ex(11, { skipped: true }))], { letters: new Map([["ss", "A"]]) });
     expect(screen.queryByRole("list", { name: "Curls sets" })).toBeNull();
-    expect(screen.getByText(/Skipped/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Unskip Curls" }));
-    expect(a.onUnskip).toHaveBeenCalledWith({ blockId: "ss", exIdx: 1 });
-  });
-
-  it("on the training day a skipped exercise reads NOT TODAY with Bring back, as a skipped part does", async () => {
-    const user = userEvent.setup();
-    const a = list([block("ss", ex(10), ex(11, { skipped: true }))], { letters: new Map([["ss", "A"]]), dayMode: true });
     expect(screen.getByText("Not today")).toBeTruthy();
     expect(screen.queryByText(/Skipped/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Bring back Curls" }));

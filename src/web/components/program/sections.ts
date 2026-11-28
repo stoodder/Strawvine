@@ -3,6 +3,7 @@ export const PROGRAM_SECTIONS = [
   ["now", "Now"],
   ["layout", "Layout"],
   ["targets", "Targets"],
+  ["rehab", "Rehab"],
   ["weeks", "Weeks"],
   ["rules", "Rules"],
   ["rep-max", "Rep-max"],

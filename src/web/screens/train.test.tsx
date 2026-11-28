@@ -14,7 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../shared/defaults";
-import type { Exercise, MaxEntry, Session, Settings } from "../../shared/schemas";
+import type { DayLog, Exercise, MaxEntry, Session, Settings } from "../../shared/schemas";
 import { blankSet, buildSession } from "../../shared/session";
 import { DockProvider } from "../components/Dock";
 import { forgetFolds } from "../components/train/folds";
@@ -25,6 +25,7 @@ interface Data {
   settings: Settings;
   exercises: Exercise[];
   sessions: Session[];
+  days: DayLog[];
   maxEntries: MaxEntry[];
   seenAchievements: [];
 }
@@ -103,7 +104,7 @@ const exercises = [
 const maxEntries: MaxEntry[] = [
   { id: 1, exerciseId: BENCH, date: "2026-11-01", valueLb: 225, source: "manual", note: null, createdAt: "2026-11-01T10:00:00.000Z" },
 ];
-const base = (): Data => ({ settings, exercises, sessions: [], maxEntries, seenAchievements: [] });
+const base = (): Data => ({ settings, exercises, sessions: [], days: [], maxEntries, seenAchievements: [] });
 /** Today's session as planned, plus accessories: unweighted reps, weighted reps with no load yet, weighted time. */
 const planned = (date = TODAY): Session => ({
   ...buildSession(date, { ...base(), sessions: [] }),
@@ -182,7 +183,7 @@ const folded = (name: string, status?: string) => {
 const queryFolded = (name: string) => foldToggle(name, false);
 const openToggle = (name: string) => foldToggle(name, true);
 const dock = () => within(screen.getByRole("region", { name: "Notifications" }));
-const finishInDock = () => dock().queryByRole("button", { name: /^Finish · / });
+const finishInDock = () => dock().queryByRole("button", { name: /^Finish strength · / });
 const restPill = () => dock().queryByRole("group", { name: "Rest timer" });
 /** Every set of a session logged at its targets (`except`: set ids left open). */
 const allLogged = (s: Session, except: string[] = []): Session => ({
@@ -422,13 +423,13 @@ describe("set rows on Train", () => {
     expect(screen.getByRole("button", { name: "Pull-up set 3: 8 reps" })).toBeTruthy();
   });
 
-  it("a preview shows the same rows, with nothing to press", () => {
+  it("a preview shows the plan one line per exercise, with nothing to press", () => {
     store.data = { ...base(), sessions: [{ ...planned("2026-11-09"), completedAt: "2026-11-09T18:00:00.000Z" }] };
     renderTrain("/train/2026-11-23");
-    const pull = within(screen.getByRole("list", { name: "Pull-up sets" }));
-    expect(pull.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Set 1: 8 reps1 8 reps", "Set 2: 8 reps2 8 reps"]);
-    expect(pull.queryByRole("button")).toBeNull();
-    expect(within(screen.getByRole("list", { name: "Bench press sets" })).queryByRole("button")).toBeNull();
+    const strength = document.getElementById("strength")!;
+    expect(strength.textContent).toContain("Pull-up");
+    expect(screen.queryByRole("list", { name: "Pull-up sets" })).toBeNull();
+    expect(within(strength).queryByRole("button")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add Pull-up set" })).toBeNull();
   });
 });
@@ -526,13 +527,11 @@ describe("the main lift's plates", () => {
     expect(plates()).toBeNull();
   });
 
-  it("a preview shows the first set's plates without naming a set", () => {
+  it("a preview names no set to load: it is the plan, one line per exercise", () => {
     store.data = { ...base(), sessions: [] };
     renderTrain("/train/2026-11-23");
-    expect(screen.getByText("Preview")).toBeTruthy();
-    expect(plates()!.getAttribute("aria-label")).toMatch(/^Plates per side: /);
-    expect(plates()!.textContent).toMatch(/^per side/);
-    expect(plates()!.textContent).not.toMatch(/Set \d/);
+    expect(document.querySelector("[data-day-line]")!.textContent).toMatch(/^Preview/);
+    expect(plates()).toBeNull();
   });
 });
 
@@ -541,25 +540,27 @@ describe("Finish in the dock", () => {
     const user = userEvent.setup();
     renderTrain();
     expect(finishInDock()).toBeNull();
-    expect(screen.getByRole("button", { name: "Finish session" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Finish strength" })).toHaveProperty("disabled", true);
     await user.click(check(/^Pull-up set 1: /));
     expect(finishInDock()).toBeNull();
-    expect(screen.getByRole("button", { name: "Finish session" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Finish strength" })).toHaveProperty("disabled", false);
   });
 
   it("the page's button asks about unlogged sets, then finishes — the dock stays clear throughout", async () => {
     const user = userEvent.setup();
     renderTrain();
     await user.click(check(/^Pull-up set 1: /));
-    await user.click(screen.getByRole("button", { name: "Finish session" }));
-    const question = await screen.findByRole("group", { name: /Finish with 7 sets unlogged\?/ });
+    await user.click(screen.getByRole("button", { name: "Finish strength" }));
+    const question = await screen.findByRole("group", { name: "7 sets left: Main lift 4, Accessories 3." });
     expect(finishInDock()).toBeNull();
     expect(today().completedAt).toBeNull();
-    await user.click(within(question).getByRole("button", { name: "Keep logging" }));
-    await user.click(await screen.findByRole("button", { name: "Finish session" }));
-    await user.click(within(await screen.findByRole("group", { name: /unlogged\?/ })).getByRole("button", { name: "Finish" }));
+    await user.click(within(question).getByRole("button", { name: "Keep going" }));
+    await user.click(await screen.findByRole("button", { name: "Finish strength" }));
+    await user.click(
+      within(await screen.findByRole("group", { name: /sets left/ })).getByRole("button", { name: "Finish, skip the rest" }),
+    );
     expect(today().completedAt).not.toBeNull();
-    expect(await screen.findByRole("heading", { name: "Session complete" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Strength complete" })).toBeTruthy();
     expect(finishInDock()).toBeNull();
   });
 
@@ -569,8 +570,8 @@ describe("Finish in the dock", () => {
     renderTrain();
     expect(finishInDock()).toBeNull();
     await user.click(check(/^Pull-up set 2: /));
-    expect(finishInDock()!.textContent).toBe("Finish·8/8 sets");
-    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish · 8/8 sets");
+    expect(finishInDock()!.textContent).toBe("Finish strength·8/8 sets");
+    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish strength · 8/8 sets");
     expect(finishInDock()!.className).toContain("bg-accent");
     await user.click(check(/^Pull-up set 2: /));
     expect(finishInDock()).toBeNull();
@@ -580,13 +581,13 @@ describe("Finish in the dock", () => {
     const user = userEvent.setup();
     store.data = { ...base(), sessions: [allLogged(planned())] };
     renderTrain();
-    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish · 8/8 sets");
+    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish strength · 8/8 sets");
     await user.click(finishInDock()!);
     expect(screen.queryByText(/unlogged\?/)).toBeNull();
     expect(today().completedAt).not.toBeNull();
     expect(finishInDock()).toBeNull();
     // Focus lands on the recap that replaced it.
-    expect(document.activeElement).toBe(await screen.findByRole("heading", { name: "Session complete" }));
+    expect(document.activeElement).toBe(await screen.findByRole("heading", { name: "Strength complete" }));
   });
 
   it("only while the page's own Finish button is off screen", async () => {
@@ -609,7 +610,7 @@ describe("Finish in the dock", () => {
     await user.click(check(/^Pull-up set 2: /));
     expect(finishInDock()).toBeNull();
     await scrollPage(false);
-    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish · 8/8 sets");
+    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish strength · 8/8 sets");
   });
 
   it("a skipped main lift counts for nothing: no dock Finish with nothing logged, one once the rest is", async () => {
@@ -619,7 +620,7 @@ describe("Finish in the dock", () => {
     store.data = { ...base(), sessions: [skipped] };
     renderTrain();
     // The day can be finished empty — from the page, not the dock.
-    expect(screen.getByRole("button", { name: "Finish session" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Finish strength" })).toHaveProperty("disabled", false);
     expect(finishInDock()).toBeNull();
     for (const name of [/^Pull-up set 1: /, /^Pull-up set 2: /, /^Hang set 1: /]) await user.click(check(name));
     // Curl's set is still open (it needs a load).
@@ -629,17 +630,17 @@ describe("Finish in the dock", () => {
     await user.click(editor.getByRole("button", { name: "Increase load" }));
     await user.click(editor.getByRole("button", { name: "Log set" }));
     await screen.findByRole("button", { name: "Curl set 1: 10 reps at 5 lb" });
-    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish · 4/4 sets");
+    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish strength · 4/4 sets");
   });
 
-  it("a session with only a skipped main lift never puts Finish in the dock", () => {
+  it("a session with only a skipped main lift is Strength all Not today: no Finish, on the page or in the dock", () => {
     const s = planned();
     store.data = {
       ...base(),
       sessions: [{ ...s, blocks: s.blocks.filter((b) => b.kind === "primary").map((b) => ({ ...b, skipped: true })) }],
     };
     renderTrain();
-    expect(screen.getByRole("button", { name: "Finish session" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("button", { name: "Finish strength" })).toBeNull();
     expect(finishInDock()).toBeNull();
   });
 
@@ -655,13 +656,13 @@ describe("Finish in the dock", () => {
       ],
     };
     renderTrain();
-    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish · 7/7 sets");
+    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish strength · 7/7 sets");
   });
 
   it("is not offered on a finished session", () => {
     store.data = { ...base(), sessions: [{ ...allLogged(planned()), completedAt: `${TODAY}T18:00:00.000Z` }] };
     renderTrain();
-    expect(screen.getByRole("heading", { name: "Session complete" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Strength complete" })).toBeTruthy();
     expect(finishInDock()).toBeNull();
   });
 
@@ -670,7 +671,7 @@ describe("Finish in the dock", () => {
     renderTrain("/train/2026-11-23");
     expect(screen.getByText("Preview")).toBeTruthy();
     expect(finishInDock()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Finish session" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Finish strength" })).toBeNull();
   });
 });
 
@@ -692,7 +693,7 @@ describe("rehab blocks on this Train (saved by a device with the training day; n
   it("rehab logged, strength not: nothing to finish — Finish waits for a strength set, the counts are strength's", () => {
     store.data = { ...base(), sessions: [withRehab(planned(), true)] };
     renderTrain();
-    expect(screen.getByRole("button", { name: "Finish session" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Finish strength" })).toHaveProperty("disabled", true);
     expect(screen.getByText("Log a set to finish.")).toBeTruthy();
     expect(finishInDock()).toBeNull();
   });
@@ -701,13 +702,13 @@ describe("rehab blocks on this Train (saved by a device with the training day; n
     const user = userEvent.setup();
     store.data = { ...base(), sessions: [withRehab(allLogged(planned()), false)] };
     renderTrain();
-    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish · 8/8 sets");
+    expect(finishInDock()!.getAttribute("aria-label")).toBe("Finish strength · 8/8 sets");
     await user.click(finishInDock()!);
     expect(screen.queryByText(/unlogged\?/)).toBeNull();
     expect(today().completedAt).not.toBeNull();
     // Unlogging every strength set reopens it, whatever rehab holds.
     store.set({ ...store.data, sessions: [{ ...withRehab(planned(), true), completedAt: today().completedAt }] });
-    expect(await screen.findByRole("heading", { name: "Session complete" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Strength complete" })).toBeTruthy();
   });
 
   it("Reset to plan resets strength only: the rehab blocks stay (rehab logged doesn't hold it back)", async () => {
@@ -732,7 +733,7 @@ describe("rehab blocks on this Train (saved by a device with the training day; n
     const deadliftMax: MaxEntry = { ...maxEntries[0]!, id: 2, exerciseId: DEADLIFT, valueLb: 315 };
     store.data = { ...base(), maxEntries: [...maxEntries, deadliftMax], sessions: [withRehab(planned(), true)] };
     renderTrain("/train/2026-11-17");
-    await user.click(screen.getByRole("button", { name: /Do this session today/ }));
+    await user.click(screen.getByRole("button", { name: /Do this strength session today/ }));
     await user.click(screen.getByRole("button", { name: "Replace" }));
     expect(today().plannedFor).toBe("2026-11-17");
     expect(today().blocks.filter((b) => b.kind === "rehab")).toEqual([rehabBlock(true)]);
@@ -827,7 +828,7 @@ describe("Train's header", () => {
   it("is there on a rest day and on a day from before the program", () => {
     store.data = { ...base(), sessions: [] };
     renderTrain("/train/2026-11-15");
-    expect(screen.getByText(/No lifting was scheduled/)).toBeTruthy();
+    expect(document.getElementById("strength")).toBeNull();
     expect(link().getAttribute("aria-label")).toBe("Program: Week 2 of 5");
     reload();
     renderTrain("/train/2026-10-27"); // before the cycle start, seen after it
@@ -877,10 +878,11 @@ describe("Train and Program, together", () => {
     expect(store.data.settings.program.cycleStartDate).toBe("2026-11-23");
     await user.click(screen.getByRole("link", { name: /Back/ }));
     expect(where()).toBe("/train");
-    // No main lift is calculated before the start — and it isn't for want of a max.
+    // No main lift is calculated before the start — and it isn't for want of a max: before the first
+    // cycle the day holds no Strength (SPEC §6.4), and the header's link says when it starts.
     expect(screen.queryByRole("list", { name: "Bench press sets" })).toBeNull();
+    expect(document.getElementById("strength")).toBeNull();
     expect(screen.getByRole("link", { name: "Program: starts Mon Nov 23" })).toBeTruthy();
-    expect(screen.getByText(/Your program starts Monday, Nov 23\./)).toBeTruthy();
     expect(screen.queryByText(/Set a max/)).toBeNull();
     expect(screen.queryByRole("button", { name: /Set max/ })).toBeNull();
   });
@@ -888,9 +890,9 @@ describe("Train and Program, together", () => {
 
 describe("in place of a main lift", () => {
   const TUE = "2026-11-10"; // last Tuesday — Pull: deadlift
-  const mainLift = () => within(screen.getByRole("heading", { level: 2, name: "Main lift" }).closest("section")!);
+  const mainLift = () => within(screen.getByRole("heading", { level: 3, name: "Main lift" }).closest("section")!);
 
-  it("before the program starts: when it starts, with a link to the program — not a max prompt (the lift has one)", async () => {
+  it("before the program starts: no Strength on the day, and no max prompt (the lift has one) — the header says when it starts", async () => {
     const user = userEvent.setup();
     store.data = {
       ...base(),
@@ -899,19 +901,19 @@ describe("in place of a main lift", () => {
       sessions: [],
     };
     renderTrain(`/train/${TUE}`);
-    expect(mainLift().getByText(/Your program starts Monday, Nov 23\./)).toBeTruthy();
+    expect(document.getElementById("strength")).toBeNull();
     expect(screen.queryByText(/Set a max/)).toBeNull();
-    const open = mainLift().getByRole("link", { name: "Open the program →" });
+    const open = screen.getByRole("link", { name: "Program: starts Mon Nov 23" });
     expect(open.getAttribute("href")).toBe("/program");
     await user.click(open);
     expect(where()).toBe("/program");
     expect(navState()).toEqual({ from: `/train/${TUE}` });
   });
 
-  it("before the program starts, without a max: still when it starts", () => {
+  it("before the program starts, without a max: still no max prompt", () => {
     store.data = { ...base(), settings: { ...settings, program: { ...settings.program, cycleStartDate: "2026-11-23" } }, sessions: [] };
     renderTrain(`/train/${TUE}`);
-    expect(mainLift().getByText(/Your program starts Monday, Nov 23\./)).toBeTruthy();
+    expect(document.getElementById("strength")).toBeNull();
     expect(screen.queryByText(/Set a max/)).toBeNull();
   });
 
@@ -943,10 +945,9 @@ describe("a preview's footnote says only what's true", () => {
     expect(screen.queryByText(/Nothing to carry over yet/)).toBeNull();
   });
 
-  it("nothing carried over: says so, and nothing claims a carry-over", () => {
+  it("nothing carried over: nothing claims a carry-over", () => {
     store.data = { ...base(), sessions: [] };
     renderTrain("/train/2026-11-23");
-    expect(screen.getByText(/Nothing to carry over yet — the accessories you log on a Monday show up here\./)).toBeTruthy();
     expect(screen.queryByText(/Carried over from your last/)).toBeNull();
     // The main lift's note stands on its own.
     expect(screen.getByText("Main-lift loads use today's max and move with any AMRAP before then.")).toBeTruthy();
@@ -977,6 +978,7 @@ describe("exercise options", () => {
       "Edit set 2: 8 reps",
       "Delete set 2",
       expect.stringMatching(/^Superset with another exercise/),
+      expect.stringMatching(/^Move to Core/),
       expect.stringMatching(/^Skip today/),
       expect.stringMatching(/^Edit exercise/),
       expect.stringMatching(/^Remove — also from future Mondays/),
@@ -1035,7 +1037,7 @@ describe("done exercises fold to a summary row", () => {
     expect(queryFolded("Pull-up")).toBeNull();
     expect(openToggle("Pull-up")).toBeNull();
     // The counts are the session's, folded or not.
-    expect(document.body.textContent).toContain("7/8 sets");
+    expect(document.getElementById("strength")!.textContent).toContain("7 of 8 sets");
     // Each folded row is a full touch target (52 px; the main lift's 60).
     expect(folded("Curl").className).toContain("min-h-[3.25rem]");
     expect(folded("Bench press").className).toContain("min-h-[3.75rem]");
@@ -1254,7 +1256,7 @@ describe("done exercises fold to a summary row", () => {
     };
     store.data = { ...base(), sessions: [skipped] };
     renderTrain();
-    expect(screen.getByRole("button", { name: "Unskip Hang" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bring back Hang" })).toBeTruthy();
     expect(queryFolded("Hang")).toBeNull();
   });
 
@@ -1333,7 +1335,7 @@ describe("done exercises fold to a summary row", () => {
     await user.click(folded("Hang"));
     expect(rows("Bench press")).not.toBeNull();
     // On to today, in the same screen: it opens folded, whatever is open on the other day.
-    await user.click(screen.getByRole("link", { name: "← Today" }));
+    for (let i = 0; i < 7; i++) await user.click(screen.getByRole("button", { name: "Next day" }));
     expect(where()).toBe("/train");
     expect(rows("Bench press")).toBeNull();
     expect(folded("Bench press")).toBeTruthy();
@@ -1360,12 +1362,12 @@ describe("done exercises fold to a summary row", () => {
     const ahead = "2026-11-23";
     store.data = { ...base(), sessions: [allLogged(planned(ahead))] };
     renderTrain(`/train/${ahead}`);
-    expect(screen.getByText("Preview")).toBeTruthy();
+    expect(document.querySelector("[data-day-line]")!.textContent).toMatch(/^Preview/);
     expect(screen.queryByRole("button", { name: /all sets logged/ })).toBeNull();
-    expect(document.querySelector("[data-folded]")).toBeNull();
+    expect(document.querySelector("#strength [data-folded]")).toBeNull();
     foreground();
-    expect(document.querySelector("[data-folded]")).toBeNull();
-    expect(rows("Bench press")).not.toBeNull();
+    expect(document.querySelector("#strength [data-folded]")).toBeNull();
+    expect(document.getElementById("strength")!.textContent).toContain("Bench press");
   });
 
   it("the dock's Finish doesn't come or go in the moment after a fold by hand — the page's own button coming on screen waits", async () => {

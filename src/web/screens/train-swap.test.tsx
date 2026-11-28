@@ -22,6 +22,7 @@ interface Data {
   settings: Settings;
   exercises: Exercise[];
   sessions: Session[];
+  days: [];
   maxEntries: MaxEntry[];
   seenAchievements: [];
 }
@@ -61,7 +62,12 @@ vi.mock("../lib/store", async () => {
     useSaveSettings: () => vi.fn(),
     // A max saved shows at once (as the real store's local entry does).
     useAddMax: () => async (input: Omit<MaxEntry, "id" | "createdAt" | "note"> & { note?: string | null }) => {
-      const entry: MaxEntry = { id: -1 - store.data.maxEntries.length, createdAt: "2026-11-17T10:00:00Z", ...input, note: input.note ?? null };
+      const entry: MaxEntry = {
+        id: -1 - store.data.maxEntries.length,
+        createdAt: "2026-11-17T10:00:00Z",
+        ...input,
+        note: input.note ?? null,
+      };
       store.set({ ...store.data, maxEntries: [...store.data.maxEntries, entry] });
       return entry;
     },
@@ -167,7 +173,7 @@ beforeEach(() => {
   forgetFolds();
   store.toasts.length = 0;
   store.today = TUE;
-  store.data = { settings, exercises, sessions: [lastPull], maxEntries, seenAchievements: [] };
+  store.data = { settings, exercises, sessions: [lastPull], days: [], maxEntries, seenAchievements: [] };
 });
 
 describe("swapping the main lift on Train", () => {

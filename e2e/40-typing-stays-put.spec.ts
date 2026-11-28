@@ -394,7 +394,6 @@ for (const viewport of [
     test("Train, the training day: typing a metcon's notes and Zone 2's minutes moves nothing — nor does what their saves change", async ({
       page,
     }) => {
-      await page.addInitScript((key) => window.localStorage.setItem(key, "trainDay"), "strawvine:flags");
       await onboardedOn(page, MONDAY);
       await page.goto("/train");
       const metcon = page.locator("#metcon");

@@ -13,7 +13,6 @@ import { useToast } from "../components/Toast";
 import { useFocusAfter } from "../components/useFocusAfter";
 import { Field, Section, Toggle } from "../components/ui";
 import { useTitle } from "../components/useTitle";
-import { feature, FEATURE_LABELS, FEATURES, features, flagNotice, setFeatures, type Feature } from "../lib/features";
 import { forgetDevice, signOut, useSyncInfo } from "../lib/store";
 import { noteOfflineSignOut } from "./Login";
 
@@ -41,8 +40,6 @@ export function SettingsScreen() {
 function SettingsBody() {
   const { settings: s, error, save } = useSettingsEditor();
   const display = displayPrefs(s);
-  // A preview turned on or off (Previews) changes what this screen offers (the Rehab row): read the flags again.
-  const [, setFlagsSeen] = useState(0);
   useTitle("Settings");
   useJumpToHash();
 
@@ -65,16 +62,13 @@ function SettingsBody() {
       <Section label="Training" id="plan">
         {/* The daily targets, training days, lifting days, cycle and rules are the plan, not a
             preference: they live on Program (a new cycle can change them without touching the days
-            before it), whose back control returns here (state.from: this section). Two rows: the
-            targets people come here for go straight to theirs. */}
+            before it), whose back control returns here (state.from: this section). The targets and
+            the rehab blocks people come here for go straight to theirs. */}
         <div className="divide-y divide-white/[0.04]">
           {(
             [
               ["/program#targets", "Steps, Zone 2 & metcon", "Daily targets and training days", "targets"],
-              // Behind the `rehab` flag (lib/features.ts): without it, the two rows as before.
-              ...(feature("rehab")
-                ? ([["/program#rehab", "Rehab", "Rehab blocks: their days, length and history", "rehab"]] as const)
-                : []),
+              ["/program#rehab", "Rehab", "Rehab blocks: their days, length and history", "rehab"],
               ["/program", "Training program", "Lifting days, cycles, rules, rest timers and the exercise library", "program"],
             ] as const
           ).map(([to, title, hint, key]) => (
@@ -201,43 +195,11 @@ function SettingsBody() {
         <ForgetDevice />
       </Section>
 
-      <Previews onChange={() => setFlagsSeen((n) => n + 1)} />
       {/* decor: a sign-off, not information (aria-hidden; mute so it still clears 4.5:1 for anyone reading it) */}
       <p aria-hidden className="mt-12 text-center text-[0.6875rem] text-mute">
         Strawvine · built for pushing boundaries
       </p>
     </div>
-  );
-}
-
-/**
- * Previews (lib/features.ts): this device's opt-in to UI built but not launched yet — the only way
- * for the app installed on the Home Screen, whose storage is its own (apart from Safari's, where a
- * `?flags=` link would land) and which has no address bar. Quiet, at the foot of the page, out of
- * the jump list. Each toggle says what changed in a toast, or that the device's storage refused it
- * (the toggle then shows what is stored). Self-contained: it goes at launch, with the flags.
- */
-function Previews({ onChange }: { onChange: () => void }) {
-  const toast = useToast();
-  const [on, setOn] = useState(features);
-  const set = (f: Feature, v: boolean) => {
-    const saved = setFeatures({ [f]: v });
-    const now = features();
-    setOn(now);
-    onChange();
-    const message = flagNotice({ [f]: v }, saved && now[f] === v);
-    if (message) toast.show({ message, tone: message.startsWith("Couldn't") ? "warn" : "default" });
-  };
-  return (
-    <Section label="Previews" id="previews">
-      <div className="divide-y divide-white/[0.04]" data-previews="">
-        {FEATURES.map((f) => (
-          <Field key={f} label={`${FEATURE_LABELS[f]} (preview)`} hint="Only on this device · still being built">
-            <Toggle label={`${FEATURE_LABELS[f]} (preview)`} on={on[f]} onChange={(v) => set(f, v)} />
-          </Field>
-        ))}
-      </div>
-    </Section>
   );
 }
 

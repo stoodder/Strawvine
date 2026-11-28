@@ -11,10 +11,11 @@
  * that block's subsection), never one of rehab, nor rehab exercises one of Strength or of another
  * rehab block.
  *
- * Core is a group only where the page shows Strength's subsections (`StructureOpts.core`: the new
- * Train, flag `trainDay`). Without it every accessory block is one list in stored order, `section`
- * or not — the letters, block moves and their indices exactly as before subsections existed, and
- * as an older build reads a document holding Core. `section` itself is kept whatever moves.
+ * Core is a group only where the page shows Strength's subsections (`StructureOpts.core`: Train
+ * asks for it). Without it every accessory block is one list in stored order, `section` or not —
+ * the letters, block moves and their indices exactly as before subsections existed, as an older
+ * build reads a document holding Core (and as the merge and its tests compare them). `section`
+ * itself is kept whatever moves.
  *
  * Every operation keeps the identity of what it doesn't change — an exercise moved or reordered is
  * the same object (with its sets, logged or not, and their ids), a block it doesn't touch is the

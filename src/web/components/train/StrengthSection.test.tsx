@@ -1,5 +1,5 @@
 /**
- * Strength on the training day (flag `trainDay`): the numbered section with Main lift, Accessories
+ * Strength on the training day: the numbered section with Main lift, Accessories
  * and Core as subsections (h3 under its h2), each label row with its state and Not today while
  * nothing in it is logged, a part skipped shown as one muted line with Bring back, "+ Exercise"
  * per subsection, Reorder at Accessories' foot, and the one `data-fold-end` after the last
@@ -252,19 +252,6 @@ describe("StrengthSection on the training day", () => {
     act(() => field.blur());
     await waitFor(() => expect(subsection("core").querySelector("[data-skipped-row]")).not.toBeNull());
     field.remove();
-  });
-
-  it("without `section` it is Train as before: no head, no Core, Reorder in Accessories' label row", () => {
-    const s = session([main, rows, dips]);
-    const { p } = props(s);
-    show({ ...p, section: undefined, index: undefined, core: undefined, skips: undefined });
-    expect(screen.queryByRole("region", { name: "Strength" })).toBeNull();
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Main lift", "Accessories"]);
-    expect(document.querySelector("[data-subsection]")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Not today/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Exercise" })).toBeTruthy();
-    expect(document.querySelectorAll("[data-fold-end]")).toHaveLength(1);
   });
 
   it("the subsection label row reads 0/4 · Skip until skipped; NOT TODAY only once skipped", () => {

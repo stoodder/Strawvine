@@ -1,12 +1,12 @@
 /**
- * Program › Rehab (behind the `rehab` flag, set on this device in localStorage): set up "Knee
+ * Program › Rehab: set up "Knee
  * rehab · 6 weeks · M/W/F" from the empty state; "+ A week" says what it will do, does it, and
  * Undo takes it back; End today sends it to the earlier blocks (and drops today's unlogged rehab
  * draft from today's session, which its Undo puts back) — or, with nothing logged in it at all,
  * removes it; a new block that would overlap is
- * refused with the reason; an Undo after another device's edit puts back only its own field. With
- * the flag off there is no Rehab section; `?flags=rehab` turns it on for the device (merged into
- * its flags, said in a toast), `?flags=-rehab` off.
+ * refused with the reason; an Undo after another device's edit puts back only its own field. A
+ * preview flag left on a device from before launch (`strawvine:flags`, `?flags=-rehab`) changes
+ * nothing, and the stale key goes.
  */
 import type { Page } from "@playwright/test";
 import {
@@ -22,6 +22,7 @@ import {
   toastMessage,
 } from "./helpers";
 
+/** Where devices opted into previews before launch: stale now, and removed on boot. */
 const FLAGS_KEY = "strawvine:flags";
 const MWF = [false, true, false, true, false, true, false];
 /** Knee rehab from the Monday before the suite's (Oct 19): today, Mon Oct 26, is in its week 2. */
@@ -79,9 +80,8 @@ async function seedRehab(page: Page, programs: unknown[]) {
   await expect(rehab(page).getByRole("heading", { level: 2, name: "Rehab" })).toBeVisible();
 }
 
-test.describe("with the rehab flag", () => {
+test.describe("Program › Rehab", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((key) => window.localStorage.setItem(key, "rehab"), FLAGS_KEY);
     await onboardedOn(page, MONDAY);
   });
 
@@ -258,36 +258,18 @@ test.describe("with the rehab flag", () => {
   });
 });
 
-test("flag off: Program has no Rehab section; ?flags=rehab turns it on for this device (merged, said in a toast), -rehab off, empty changes nothing", async ({
+test("a preview flag left from before launch changes nothing: Rehab is on Program and Settings, and the stale key goes", async ({
   page,
 }) => {
   await onboardedOn(page, MONDAY);
-  await page.goto("/program");
-  await expect(page.getByRole("heading", { level: 2, name: "Cycle weeks" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Rehab" })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Program sections" }).getByRole("link", { name: "Rehab" })).toHaveCount(0);
-  await page.goto("/settings");
-  await expect(page.locator('[data-program-link="rehab"]')).toHaveCount(0);
-
-  // Opened with ?flags=rehab: on, said in the dock, and the address bar loses the parameter.
+  // A device that turned the Rehab preview off, opening an old `?flags=` link.
   await page.evaluate((key) => localStorage.setItem(key, "trainDay"), FLAGS_KEY);
-  await page.goto("/program?flags=rehab");
+  await page.goto("/program?flags=-rehab");
   await expect(page.getByRole("heading", { level: 2, name: "Rehab" })).toBeVisible();
-  await expect(toastMessage(page, "Rehab preview on for this device")).toBeVisible();
-  expect(new URL(page.url()).search).toBe("");
-  // Merged: what the device had stays.
-  expect(await page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY)).toBe("trainDay,rehab");
+  await expect(page.getByRole("navigation", { name: "Program sections" }).getByRole("link", { name: "Rehab" })).toBeVisible();
+  await expect(toastMessage(page, /preview/)).toHaveCount(0);
+  expect(await page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY)).toBeNull();
   await page.goto("/settings");
   await expect(page.locator('[data-program-link="rehab"]')).toBeVisible();
-
-  // An empty value changes nothing.
-  await page.goto("/program?flags=");
-  await expect(page.getByRole("heading", { level: 2, name: "Rehab" })).toBeVisible();
-  expect(new URL(page.url()).search).toBe("");
-
-  await page.goto("/program?flags=-rehab");
-  await expect(page.getByRole("heading", { level: 2, name: "Cycle weeks" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Rehab" })).toHaveCount(0);
-  await expect(toastMessage(page, "Rehab preview off for this device")).toBeVisible();
-  expect(await page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY)).toBe("trainDay");
+  await expect(page.getByRole("heading", { level: 2, name: "Previews" })).toHaveCount(0);
 });

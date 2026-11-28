@@ -14,7 +14,14 @@ import { blankSet, buildSession } from "../../../shared/session";
 import { TrainScreen } from "../../screens/Train";
 
 const store = vi.hoisted(() => ({
-  data: null as unknown as { settings: Settings; exercises: Exercise[]; sessions: Session[]; maxEntries: []; seenAchievements: [] },
+  data: null as unknown as {
+    settings: Settings;
+    exercises: Exercise[];
+    sessions: Session[];
+    days: [];
+    maxEntries: [];
+    seenAchievements: [];
+  },
   save: vi.fn(),
 }));
 vi.mock("../../lib/store", () => ({
@@ -85,7 +92,7 @@ describe("Train after a measure change", () => {
       blankSet({ id: "r1", targetReps: 8, targetWeight: 50 }),
       blankSet({ id: "r2", targetReps: 8, targetWeight: 50 }),
     ]);
-    store.data = { settings, exercises, sessions: [lastWeek, today], maxEntries: [], seenAchievements: [] };
+    store.data = { settings, exercises, sessions: [lastWeek, today], days: [], maxEntries: [], seenAchievements: [] };
     renderTrain();
     expect(rows().map((b) => b.getAttribute("aria-label"))).toEqual(["Rows set 1: 30s at 50 lb", "Rows set 2: 30s at 50 lb"]);
     // Nothing saved by looking, and no hint from last week's reps for a timed block.
@@ -105,7 +112,7 @@ describe("Train after a measure change", () => {
 
   it("keeps a block with a logged set in its measure, with the hint read in that measure", () => {
     const today = withRows(TODAY, [logged(12, 12, 50), blankSet({ targetReps: 12, targetWeight: 50 })]);
-    store.data = { settings, exercises, sessions: [lastWeek, today], maxEntries: [], seenAchievements: [] };
+    store.data = { settings, exercises, sessions: [lastWeek, today], days: [], maxEntries: [], seenAchievements: [] };
     renderTrain();
     expect(rows().map((b) => b.getAttribute("aria-label"))).toEqual(["Rows set 1: 12 reps at 50 lb", "Rows set 2: 12 reps at 50 lb"]);
     // Last week's reps say something about today's reps: all met at 50 → try 55.

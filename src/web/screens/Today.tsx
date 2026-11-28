@@ -23,7 +23,6 @@ import { NextSession } from "../components/today/NextSession";
 import { PendingSyncChip } from "../components/today/PendingSyncChip";
 import { SavedTick, useSavedFlash } from "../components/today/saved";
 import { Signals } from "../components/today/Signals";
-import { feature } from "../lib/features";
 import { fmt, signed } from "../lib/format";
 import { success } from "../lib/haptics";
 import { useData, usePendingDates, useSaveDay } from "../lib/store";
@@ -85,7 +84,7 @@ export function TodayScreen() {
   const dayTargets = planTargets(data.settings, date);
   // This day's plan, moved to (and maybe done on) another day ("Do this session today").
   const doneEarly = session ? null : sessionDoneEarly(date, data.sessions);
-  const draft = programDay && !session && !doneEarly ? buildSession(date, data, { core: feature("trainDay") }) : null;
+  const draft = programDay && !session && !doneEarly ? buildSession(date, data, { core: true }) : null;
   const sess = session ?? doneEarly ?? draft;
   const primaryBlock = sess?.blocks.find((b) => b.kind === "primary");
   const primaryEx = primaryBlock?.exercises[0];

@@ -1,5 +1,5 @@
 /**
- * The day on Train, kept clean (flag `trainDay`; SPEC §6.7): progress said once (the rail counts,
+ * The day on Train, kept clean (SPEC §6.7): progress said once (the rail counts,
  * the hairline fills, no count beside it, no count in the day line); one skip vocabulary (the
  * action is always "Skip", the state NOT TODAY only once skipped); the Finish guardrail's words
  * ("8 sets left: …", "Finish, skip the rest" / "Keep going", on one line each at 320); finishing
@@ -14,7 +14,6 @@
 import type { Page } from "@playwright/test";
 import { APP_HEADERS, expect, MONDAY, MONDAY_ISO, onboardedOn, pageOverflow, serverData, SUNDAY, test } from "./helpers";
 
-const FLAGS_KEY = "strawvine:flags";
 const TUESDAY = new Date(2026, 9, 27, 10, 0, 0);
 const THURSDAY = new Date(2026, 9, 29, 10, 0, 0);
 const MWF = [false, true, false, true, false, true, false];
@@ -229,7 +228,6 @@ async function noCelebration(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
 }
 
-const flagOn = (page: Page) => page.addInitScript((key) => window.localStorage.setItem(key, "trainDay"), FLAGS_KEY);
 const rail = (page: Page) => page.getByRole("navigation", { name: "The day's sections" });
 const dayLine = (page: Page) => page.locator("[data-day-line]");
 const section = (page: Page, id: string) => page.locator(`[id="${id}"]`);
@@ -246,7 +244,6 @@ async function noOverflow(page: Page) {
 
 test.describe("the day on Train, kept clean", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test.beforeEach(async ({ page }) => flagOn(page));
 
   test("mid-workout: progress said once, one skip vocabulary, Log next round a quiet action", async ({ page }) => {
     await onboardedOn(page, MONDAY);
@@ -401,7 +398,6 @@ for (const width of [390, 320]) {
   test.describe(`screenshots at ${width}`, () => {
     test.skip(!SHOTS, "E2E_SHOTS_DIR not set");
     test.use({ viewport: { width, height: width === 390 ? 844 : 640 }, deviceScaleFactor: 2 });
-    test.beforeEach(async ({ page }) => flagOn(page));
     const shot = (page: Page, name: string, fullPage = true) =>
       page.screenshot({ path: `${SHOTS}/${name}-${width}.png`, fullPage, animations: "disabled" });
 
