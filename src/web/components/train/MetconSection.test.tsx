@@ -13,14 +13,39 @@ import { defaultSettings } from "../../../shared/defaults";
 import { emptyDayLog } from "../../../shared/empty";
 import type { DayLog, DayLogPatch } from "../../../shared/schemas";
 import type { DayData } from "../../../shared/sections";
+import type { Achievement } from "../../../shared/gamify";
+import { Celebrations, EDIT_CALM_MS } from "../Celebrations";
 import { DockProvider } from "../Dock";
 import { SectionHarness, type HarnessControl } from "../sections/harness";
 import { ToastProvider } from "../Toast";
 import { forgetFolds } from "./folds";
 import { MetconSection } from "./MetconSection";
 
-const store = vi.hoisted(() => ({ data: null as unknown }));
-vi.mock("../../lib/store", () => ({ useData: () => ({ data: store.data }) }));
+const store = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    data: null as unknown,
+    /** What Celebrations is given (`achievements`), and its subscribers. */
+    achievements: [] as import("../../../shared/gamify").Achievement[],
+    listeners,
+    setAchievements(a: import("../../../shared/gamify").Achievement[]) {
+      this.achievements = a;
+      for (const l of listeners) l();
+    },
+  };
+});
+vi.mock("../../lib/store", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (l: () => void) => (store.listeners.add(l), () => void store.listeners.delete(l));
+  return {
+    useData: () => {
+      const achievements = useSyncExternalStore(subscribe, () => store.achievements);
+      return { data: store.data, today: "2026-11-10", achievements };
+    },
+    useMarkSeen: () => () => {},
+  };
+});
+vi.mock("../../lib/haptics", async (importOriginal) => ({ ...(await importOriginal<object>()), celebrate: vi.fn() }));
 vi.mock("../../lib/sync", () => ({ currentData: () => store.data }));
 
 const TODAY = "2026-11-10"; // a Tuesday: metcon is planned (Mon–Sat)
@@ -178,6 +203,10 @@ describe("MetconSection", () => {
     setup({ days: [FRAN_BEFORE, day(TODAY, { metconDone: true, metconNotes: "EMOM 12: 10 burpees + 12 KB swings\nfelt good" })] });
     expect(notes()).toBeNull();
     expect(meta()).toBe("EMOM 12: 10 burpees + 12 KB swings");
+    // Opened: the notes are in their field, and said once — the head names it "CrossFit".
+    fireEvent.click(screen.getByRole("button", { name: "Show Metcon" }));
+    expect((notes() as HTMLTextAreaElement).value).toContain("EMOM 12");
+    expect(meta()).toBe("CrossFit");
     cleanup();
     setup({ date: "2026-11-09", days: [] });
     expect(meta()).toBe("Not done · CrossFit");
@@ -196,7 +225,7 @@ describe("MetconSection", () => {
     expect(notes()).toBeNull();
     expect(screen.queryByRole("button", { name: "Metcon complete" })).toBeNull();
     // What was skipped, and that the checklist still has it open.
-    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("CrossFit · open on Today");
+    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("CrossFit · still open in Close the day");
     await vi.waitFor(() => expect(document.activeElement).toBe(bringBack()));
     expect(live()).toContain("Metcon: not today");
 
@@ -338,19 +367,86 @@ describe("MetconSection", () => {
 describe("Metcon on Train and the celebrations", () => {
   const holding = () => !!document.querySelector("[data-celebration-hold]");
 
-  it("written in, it holds celebrations while it stays open — as Today's open editor did — and lets them go once folded", async () => {
-    const user = userEvent.setup();
+  afterEach(() => {
+    vi.useRealTimers();
+    store.setAchievements([]);
+  });
+  const dayClosed: Achievement = { key: "close-1", title: "Day closed", detail: "Every box checked.", date: TODAY, tier: "streak" };
+  const fran: Achievement = { key: "bench-fran", title: "Fran PR", detail: "4:12", date: TODAY, tier: "pr" };
+  /** The celebration up, if any. */
+  const shown = () => document.querySelector('[role="dialog"] h2')?.textContent ?? null;
+  /** Time passes, a little at a time (an effect started by one timer runs before the next is due). */
+  const wait = (ms: number) => {
+    for (let left = ms; left > 0; left -= 50) act(() => void vi.advanceTimersByTime(Math.min(50, left)));
+  };
+
+  it("an open section holds nothing: only a focused field, and a short calm after its last edit", () => {
+    vi.useFakeTimers();
     setup();
-    // Merely open (nothing written here): nothing is held.
+    // Open, nothing written: nothing is held.
     expect(holding()).toBe(false);
-    await user.type(field("Benchmark name"), "Fran");
-    await user.click(field("Benchmark score"));
-    await user.type(field("Benchmark score"), "4:12");
-    await user.tab();
-    // Done by what was entered, still open: a PR it earned waits.
-    expect(section().dataset.state).toBe("done");
+    const n = notes()!;
+    act(() => n.focus());
+    fireEvent.change(n, { target: { value: "21-15-9" } });
+    act(() => n.blur());
+    // Left, its edit saved: held for a moment — the next field is a tap away…
     expect(holding()).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Fold Metcon" }));
+    wait(EDIT_CALM_MS - 100);
+    expect(holding()).toBe(true);
+    // …then let go, though the section is still open (Metcon never folds by itself).
+    wait(200);
     expect(holding()).toBe(false);
+    expect(notes()).toBeTruthy();
+  });
+
+  it("Day closed shows on Train once the metcon's notes are written and left — the section still open", () => {
+    vi.useFakeTimers();
+    setup();
+    render(<Celebrations />);
+    const n = notes()!;
+    act(() => n.focus());
+    fireEvent.change(n, { target: { value: "21-15-9 thrusters, pull-ups" } });
+    // The day closes meanwhile (the metcon was its last item): not over the field being typed in.
+    act(() => store.setAchievements([dayClosed]));
+    wait(3000);
+    expect(shown()).toBeNull();
+    act(() => n.blur());
+    // Not the instant it is left (the calm after the edit)…
+    wait(EDIT_CALM_MS);
+    expect(shown()).toBeNull();
+    // …but soon after, with the section still open — not when Train is left.
+    wait(2000);
+    expect(shown()).toBe("Day closed");
+    expect(section().dataset.folded).toBeUndefined();
+    expect(notes()).toBeTruthy();
+  });
+
+  it("a benchmark PR its score earns doesn't pop over the field moved to next", () => {
+    vi.useFakeTimers();
+    setup();
+    render(<Celebrations />);
+    const name = field("Benchmark name");
+    act(() => name.focus());
+    fireEvent.change(name, { target: { value: "Fran" } });
+    const score = field("Benchmark score");
+    // From the name to the score, and the score left for the notes: each saved as its field is left.
+    act(() => score.focus());
+    fireEvent.change(score, { target: { value: "4:12" } });
+    act(() => notes()!.focus());
+    act(() => store.setAchievements([fran]));
+    // Typing in the notes, for as long as it takes: the PR waits.
+    fireEvent.change(notes()!, { target: { value: "Unbroken thrusters" } });
+    wait(5000);
+    expect(shown()).toBeNull();
+    // Moving from field to field in under the calm: still nothing.
+    act(() => notes()!.blur());
+    wait(EDIT_CALM_MS / 2);
+    act(() => score.focus());
+    wait(3000);
+    expect(shown()).toBeNull();
+    // Done writing: it comes.
+    act(() => score.blur());
+    wait(EDIT_CALM_MS + 1500);
+    expect(shown()).toBe("Fran PR");
   });
 });

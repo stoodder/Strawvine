@@ -8,34 +8,56 @@
  * Before anything is logged the head says "CrossFit" ("Added for today" for a section added for
  * the day, with Remove). A preview shows the head alone.
  *
- * Once it is written in on this page, celebrations wait while it stays open (`data-celebration-hold`,
- * as Today's open editor held them): a benchmark PR earned in it shows once the section is folded or
- * the page is left — not mid-entry, the next field a tap away. View state only.
+ * While it is being written in, celebrations wait (`data-celebration-hold`): while a field of it has
+ * focus, and for a short calm after its last edit (`EDIT_CALM_MS`) — so a benchmark PR its score
+ * earned doesn't pop over the field moved to next. Then they come, the section open or not: Metcon
+ * never folds by itself (`openOnly`), so holding while it is open would hold every celebration —
+ * "Day closed" included — for as long as Train is up. View state only.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DayLogPatch } from "../../../shared/schemas";
 import { useData } from "../../lib/store";
+import { EDIT_CALM_MS } from "../Celebrations";
 import { LogSection, skippedLine, type LogSectionInput } from "../sections/LogSection";
 import { MetconBody } from "../sections/MetconBody";
 import { dotted, METCON_PLAN, metconSummary } from "../sections/summary";
 
 export type MetconSectionProps = LogSectionInput;
 
+/**
+ * The short calm after the editor's last edit, or after one of its fields was left (`EDIT_CALM_MS`): `writing` while it
+ * lasts. A field with focus holds celebrations by itself (Celebrations' `isBusy`), so nothing here tracks focus — and
+ * nothing can hold for longer than the calm: a field removed while focused leaves no hold behind. `edited` is called
+ * on every edit; `onBlur` goes on the editor's wrapper.
+ */
+function useWriting() {
+  const [writing, setWriting] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const calm = () => {
+    window.clearTimeout(timer.current);
+    setWriting(true);
+    timer.current = window.setTimeout(() => setWriting(false), EDIT_CALM_MS);
+  };
+  return { writing, edited: calm, onBlur: calm };
+}
+
 export function MetconSection(props: MetconSectionProps) {
   const { data } = useData();
   const { log, patch, section, onRemove } = props;
   const status = section.status;
-  /** The day it was written in on this page (its editor in use, as an open editor on Today was). */
-  const [writtenOn, setWrittenOn] = useState<string | null>(null);
-  const written = writtenOn === log.date;
+  const { writing, edited, onBlur } = useWriting();
+  /** Shown as its head alone (LogSection folds only a done section). */
+  const folded = props.folded === true && status === "done";
   const write = (p: DayLogPatch) => {
-    setWrittenOn(log.date);
+    edited();
     patch(p);
   };
   const meta =
     status === "done" || status === "progress"
-      ? // "New best" once, where it is seen: in the body's line while the section is open, here only when folded.
-        metconSummary(log, data.days, { best: props.folded === true && status === "done" })
+      ? // "New best" and the notes once each, where they are seen: in the body while the section is open (the best's line,
+        // the notes' field), here only when folded.
+        metconSummary(log, data.days, { best: folded, notes: folded })
       : onRemove && status === "todo"
         ? "Added for today"
         : status === "notDone"
@@ -51,7 +73,7 @@ export function MetconSection(props: MetconSectionProps) {
       meta={meta}
       skippedLine={skippedLine(METCON_PLAN, props.day.isToday)}
     >
-      <div data-celebration-hold={written && !props.folded ? "" : undefined}>
+      <div onBlur={onBlur} data-celebration-hold={writing ? "" : undefined}>
         <MetconBody key={log.date} day={log} patch={write} />
       </div>
     </LogSection>

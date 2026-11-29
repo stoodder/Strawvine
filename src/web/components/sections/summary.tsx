@@ -35,12 +35,13 @@ export const METCON_PLAN = "CrossFit";
  * "CrossFit"), the score, and — with `best`, and only for a metcon done — "New best" (gold: a
  * benchmark PR is a PR) when it beat the best before the day. `days`: the day logs (the best is of
  * earlier days). The section asks for it only when folded: open, the body's line under the notes
- * says it, and it is said once.
+ * says it, and it is said once. So with the notes (`notes: false`): open, they are right there in
+ * their field, and the head names the metcon without them ("CrossFit").
  */
-export function metconSummary(log: DayLog, days: ReadonlyArray<DayLog>, opts: { best?: boolean } = {}): ReactNode {
+export function metconSummary(log: DayLog, days: ReadonlyArray<DayLog>, opts: { best?: boolean; notes?: boolean } = {}): ReactNode {
   const name = text(log.metconBenchmark);
   const score = text(log.metconScore);
-  const parts: ReactNode[] = [name ?? firstLine(log.metconNotes) ?? METCON_PLAN];
+  const parts: ReactNode[] = [name ?? (opts.notes !== false ? firstLine(log.metconNotes) : null) ?? METCON_PLAN];
   if (score) parts.push(<Num>{score}</Num>);
   if (opts.best && log.metconDone && name && score) {
     const best = benchmarkBest(days, name, log.date);

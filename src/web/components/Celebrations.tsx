@@ -55,13 +55,21 @@ const TIER_LABEL: Record<Achievement["tier"], string> = {
 /** How often to re-check whether the moment is right, and how many calm checks in a row it takes. */
 const CHECK_MS = 500;
 const CALM_CHECKS = 2;
+/**
+ * The calm a celebration waits for once nothing is busy. An editor that stays on the page (Train's
+ * Metcon) holds for as long again after its last edit — the next field is a tap away — and then
+ * lets go, whether or not it stays open.
+ */
+export const EDIT_CALM_MS = CHECK_MS * CALM_CHECKS;
 /** Taps that land in the first instant of the overlay were meant for what was underneath. */
 const ARM_MS = 450;
 
 /**
- * True while showing an overlay would interrupt data entry. An expanded checklist editor
- * (`data-celebration-hold`) holds celebrations for as long as it stays open — the moment comes
- * when it collapses or the person leaves the screen, not after some idle time mid-entry.
+ * True while showing an overlay would interrupt data entry: a field focused, the app hidden, a
+ * sheet open, or an element marked `data-celebration-hold` — an expanded checklist editor on Today,
+ * for as long as it stays open (the moment comes when it collapses or the person leaves the
+ * screen), and Train's Metcon only while a field of it has focus and for `EDIT_CALM_MS` after its
+ * last edit (an open section alone holds nothing: it would hold every celebration while Train is up).
  */
 function isBusy(): boolean {
   if (document.visibilityState !== "visible") return true;
