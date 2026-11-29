@@ -1,16 +1,11 @@
 /**
- * The rows Settings and Program are made of: a number that validates on commit, a rest time
- * typed as m:ss, and a row of weekdays.
+ * The rows Settings and Program are made of: a number that validates on commit and a rest time
+ * typed as m:ss. (A row of weekdays is ui.tsx's `WeekdayPicker`.)
  */
-import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
-import { WEEKDAY_SHORT } from "../../../shared/dates";
 import { fmt } from "../../lib/format";
 import { BoxNumber, Field, useFieldIds } from "../ui";
 import { formatRest, parseRest } from "./restTime";
-
-/** Weekday order shown Monday-first; values are JS weekday indices. */
-export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 /** Inline range check for a number setting; returns a message or null. */
 function rangeError(v: number | null, min: number, max: number, opts: { unit?: string; optional?: boolean } = {}): string | null {
@@ -161,36 +156,5 @@ function RestInput({ label, value, onCommit }: { label: string; value: number; o
         className="field num w-[5.5ch] min-w-0 text-right text-base"
       />
     </label>
-  );
-}
-
-export function DayPicker({ label, value, onChange }: { label: string; value: boolean[]; onChange: (v: boolean[]) => void }) {
-  return (
-    <div role="group" aria-label={`${label} days`}>
-      <div className="mb-1 text-sm text-fg-2">{label}</div>
-      {/* Seven equal cells: each is a full 44px-tall target around a small round day. */}
-      <div className="grid max-w-sm grid-cols-7">
-        {WEEK_ORDER.map((d) => (
-          <button
-            key={d}
-            type="button"
-            aria-pressed={value[d]}
-            aria-label={WEEKDAY_SHORT[d]}
-            onClick={() => onChange(value.map((x, i) => (i === d ? !x : x)))}
-            className="tap grid h-11 place-items-center"
-          >
-            <span
-              className={clsx(
-                // 32px round; shrinks (never overlaps its neighbour) when seven don't fit.
-                "grid aspect-square w-full max-w-8 place-items-center rounded-full text-[0.6875rem] font-medium",
-                value[d] ? "bg-accent text-accent-ink" : "bg-white/[0.04] text-mute",
-              )}
-            >
-              {WEEKDAY_SHORT[d]![0]}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }

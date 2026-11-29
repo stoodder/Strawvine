@@ -20,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, Minus, Plus, X } from "lucide-react";
+import { WEEKDAY_SHORT } from "../../shared/dates";
 import { parseNum } from "../lib/format";
 import { tick } from "../lib/haptics";
 
@@ -1356,5 +1357,195 @@ export function ChoiceChip({
       {on && <Check size={12} strokeWidth={3} aria-hidden />}
       {children}
     </button>
+  );
+}
+
+/** Weekdays as shown, Monday first; the values are JS weekday indices (0 = Sunday), as `days` flags are stored. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+/**
+ * The days of the week as seven round toggles (Monday first), each a 44px-tall target that shrinks
+ * — never overlaps its neighbour — when seven don't fit. A group (`name`, e.g. "Metcon days": it
+ * contains the visible label) of toggle buttons (aria-pressed), each named by its day ("Mon"). The
+ * label slot sits beside the days; where both don't fit at their least (zoomed in) the days drop
+ * under it, right-aligned. A picked day fills lime; the letters are mono, as Train's labels; an
+ * unpicked one has an edge in high contrast.
+ */
+export function WeekdayPicker({
+  label,
+  name,
+  value,
+  onChange,
+  describedBy,
+  groupRef,
+  ...data
+}: {
+  /** What the row is: a styled node (the picker sits in rows of more than one voice). */
+  label: ReactNode;
+  /** The group's accessible name. */
+  name: string;
+  /** Seven flags, index 0 = Sunday. */
+  value: ReadonlyArray<boolean>;
+  onChange: (days: boolean[]) => void;
+  describedBy?: string;
+  groupRef?: RefObject<HTMLDivElement | null>;
+} & { [attr: `data-${string}`]: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+      <div className="min-w-0 shrink-0">{label}</div>
+      <div
+        ref={groupRef}
+        role="group"
+        aria-label={name}
+        aria-describedby={describedBy}
+        {...data}
+        // Beside the label while seven 32px days fit (14rem), else on a line of its own; at most 16.5rem.
+        className="ml-auto grid max-w-[16.5rem] min-w-0 flex-[1_1_14rem] grid-cols-7"
+      >
+        {WEEK_ORDER.map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={!!value[d]}
+            aria-label={WEEKDAY_SHORT[d]}
+            onClick={() => (tick(), onChange(value.map((x, i) => (i === d ? !x : x))))}
+            className="tap grid h-11 min-w-0 place-items-center"
+          >
+            <span
+              className={clsx(
+                "grid aspect-square w-full max-w-8 place-items-center rounded-full font-mono text-[0.6875rem]",
+                value[d] ? "bg-accent text-accent-ink" : "hc-edge bg-white/[0.05] text-fg-2",
+              )}
+            >
+              {WEEKDAY_SHORT[d]![0]}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One choice of a `Segmented` control. */
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+  /** Extra attributes on its button (`data-*`: tests and focus targets). */
+  data?: { [attr: `data-${string}`]: string };
+}
+
+/**
+ * A segmented control: two to a few choices on one track, the chosen one on a lighter pill that
+ * slides to it — brighter and heavier too, not colour alone; the others fg-2. The track has an
+ * edge in high contrast (`hc-edge`). Each segment looks 36px and takes a 44px-tall tap (it reaches
+ * into the track's padding); a label keeps its chosen weight's width, so choosing never nudges a
+ * neighbour. A tap on the chosen one does nothing.
+ *
+ * - Without `tabs`: a group of toggle buttons (aria-pressed, exactly one pressed) — the choice of
+ *   a setting. Tab goes through each.
+ * - With `tabs`: an ARIA tablist with automatic activation — one tab stop, ← → Home End move and
+ *   select; `tabs.id` gives each tab's id, `tabs.panel` the panel they control (the caller renders
+ *   it).
+ *
+ * `wide`: it spans the row, the segments sharing it equally (none narrower than its label); too
+ * narrow for them all, it scrolls sideways inside itself — the page never does. Otherwise it is as
+ * wide as its segments.
+ */
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  tabs,
+  wide = false,
+  describedBy,
+  listRef,
+}: {
+  /** The group's (or tablist's) accessible name. */
+  label: string;
+  options: ReadonlyArray<SegmentedOption<T>>;
+  value: T;
+  onChange: (value: T) => void;
+  tabs?: { id: (value: T) => string; panel: string };
+  wide?: boolean;
+  describedBy?: string;
+  listRef?: RefObject<HTMLDivElement | null>;
+}) {
+  const pill = `${useId()}-pill`;
+  const choose = (v: T) => {
+    if (v === value) return;
+    tick();
+    onChange(v);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (!tabs) return;
+    const i = options.findIndex((o) => o.value === value);
+    const n = options.length;
+    const next =
+      e.key === "ArrowRight"
+        ? (i + 1) % n
+        : e.key === "ArrowLeft"
+          ? (i - 1 + n) % n
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? n - 1
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    const v = options[next]!.value;
+    document.getElementById(tabs.id(v))?.focus();
+    choose(v);
+  };
+  return (
+    <motion.div
+      ref={listRef}
+      // The pill's slide accounts for the control's own sideways scroll.
+      layoutScroll
+      role={tabs ? "tablist" : "group"}
+      aria-label={label}
+      aria-describedby={describedBy}
+      onKeyDown={tabs ? onKeyDown : undefined}
+      className={clsx(
+        "hc-edge relative rounded-full bg-white/[0.04] p-1",
+        wide ? "scrollbar-none flex overflow-x-auto overscroll-x-contain" : "inline-flex max-w-full",
+      )}
+    >
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            {...o.data}
+            {...(tabs
+              ? { role: "tab", id: tabs.id(o.value), "aria-selected": selected, "aria-controls": tabs.panel, tabIndex: selected ? 0 : -1 }
+              : { "aria-pressed": selected })}
+            onClick={() => choose(o.value)}
+            className={clsx(
+              // A 36px pill with a 44px-tall target (the invisible ::after reaches into the track's padding).
+              "tap relative flex min-h-9 items-center justify-center rounded-full text-[0.8125rem] after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
+              wide ? "min-w-max flex-1 px-1.5" : "px-4",
+              selected ? "font-medium text-fg" : "text-fg-2",
+            )}
+          >
+            {selected && (
+              <motion.span
+                layoutId={pill}
+                className="absolute inset-0 rounded-full bg-white/[0.08]"
+                transition={{ type: "spring", stiffness: 500, damping: 40 }}
+              />
+            )}
+            {/* The invisible ::after holds the label at its chosen weight, so choosing never nudges its neighbours. */}
+            <span
+              data-label={o.label}
+              className="relative grid after:invisible after:col-start-1 after:row-start-1 after:font-medium after:content-[attr(data-label)]"
+            >
+              <span className="col-start-1 row-start-1 text-center">{o.label}</span>
+            </span>
+          </button>
+        );
+      })}
+    </motion.div>
   );
 }

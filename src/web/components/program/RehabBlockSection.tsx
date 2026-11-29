@@ -65,12 +65,11 @@ import { MAX_BLOCKS } from "../../../shared/sessionStructure";
 import { useDeleteSession, useSaveSession } from "../../lib/store";
 import { currentData } from "../../lib/sync";
 import { InlineText } from "../InlineText";
-import { WEEK_ORDER } from "../settings/fields";
 import type { SettingsUndo } from "../settings/undo";
 import type { useSettingsEditor } from "../settings/useSettingsEditor";
 import { useToast } from "../Toast";
 import { useFocusAfter } from "../useFocusAfter";
-import { Section, Stepper } from "../ui";
+import { Section, Segmented, Stepper, WEEK_ORDER, WeekdayPicker, type SegmentedOption } from "../ui";
 
 type UndoableSettings = ReturnType<typeof useSettingsEditor>["undoableSettings"];
 type Carry = RehabProgram["carry"];
@@ -222,6 +221,7 @@ const CARRY: Array<[Carry, string, string]> = [
   ["last", "The last session", "Wednesday starts from Monday’s session."],
   ["weekday", "The same weekday", "Monday starts from last Monday’s session."],
 ];
+const CARRY_OPTIONS: Array<SegmentedOption<Carry>> = CARRY.map(([value, label]) => ({ value, label, data: { "data-carry": value } }));
 
 // ---------------------------------------------------------------------------
 // Small parts
@@ -237,61 +237,27 @@ function SubHead({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * A label on the left, its control on the right: the control drops under it when both don't fit
- * (zoomed in) — or, with `shrink`, the control narrows instead (the weekday pills).
- */
-function Row({
-  label,
-  hint,
-  children,
-  labelId,
-  shrink = false,
-}: {
-  label: ReactNode;
-  hint?: ReactNode;
-  children: ReactNode;
-  labelId?: string;
-  shrink?: boolean;
-}) {
+/** A row's label, in the card's voice (the weekday picker's label slot takes it too). */
+const ROW_LABEL = "text-[0.9375rem] text-fg";
+
+/** A label on the left, its control on the right: the control drops under it when both don't fit (zoomed in). */
+function Row({ label, hint, children, labelId }: { label: ReactNode; hint?: ReactNode; children: ReactNode; labelId?: string }) {
   return (
-    <div className={clsx("flex items-center justify-between gap-x-3 gap-y-2 py-2", !shrink && "flex-wrap")}>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
       <div className="min-w-0 shrink-0">
-        <div id={labelId} className="text-[0.9375rem] text-fg">
+        <div id={labelId} className={ROW_LABEL}>
           {label}
         </div>
         {hint && <div className="mt-0.5 text-xs whitespace-nowrap text-mute">{hint}</div>}
       </div>
-      <div className={clsx("ml-auto max-w-full", shrink && "flex min-w-0 flex-1 justify-end")}>{children}</div>
+      <div className="ml-auto max-w-full">{children}</div>
     </div>
   );
 }
 
-/** The weekday pills (Monday first, as Targets & days): seven 44px-tall targets that shrink, never overlap. */
-function WeekdayPills({ label, value, onChange }: { label: string; value: ReadonlyArray<boolean>; onChange: (days: boolean[]) => void }) {
-  return (
-    <div role="group" aria-label={label} data-rehab-days="" className="grid w-[16.5rem] max-w-full grid-cols-7">
-      {WEEK_ORDER.map((d) => (
-        <button
-          key={d}
-          type="button"
-          aria-pressed={!!value[d]}
-          aria-label={WEEKDAY_SHORT[d]}
-          onClick={() => onChange(value.map((x, i) => (i === d ? !x : x)))}
-          className="tap grid h-11 place-items-center"
-        >
-          <span
-            className={clsx(
-              "grid aspect-square w-full max-w-8 place-items-center rounded-full font-mono text-[0.6875rem]",
-              value[d] ? "bg-accent text-accent-ink" : "bg-white/[0.05] text-fg-2",
-            )}
-          >
-            {WEEKDAY_SHORT[d]![0]}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
+/** The block's days: the shared weekday picker, labelled "Days" in the card's voice. */
+function DaysRow(props: Omit<Parameters<typeof WeekdayPicker>[0], "label">) {
+  return <WeekdayPicker label={<span className={ROW_LABEL}>Days</span>} data-rehab-days="" {...props} />;
 }
 
 /** − 6 weeks + : a length in weeks. */
@@ -318,23 +284,8 @@ function CarryChoice({ label, value, onChange }: { label: string; value: Carry; 
   return (
     <div className="pt-3">
       <div className="text-[0.9375rem] text-fg">Each session starts from</div>
-      <div role="group" aria-label={label} aria-describedby={noteId} className="mt-2.5 flex rounded-full bg-white/[0.04] p-1">
-        {CARRY.map(([v, text]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={value === v}
-            data-carry={v}
-            onClick={() => value !== v && onChange(v)}
-            className={clsx(
-              // One line each at 320 px.
-              "tap min-h-11 flex-1 rounded-full px-1.5 text-[0.8125rem] min-[24rem]:text-sm",
-              value === v ? "bg-white/[0.08] text-fg" : "text-fg-2",
-            )}
-          >
-            {text}
-          </button>
-        ))}
+      <div className="mt-2.5">
+        <Segmented label={label} options={CARRY_OPTIONS} value={value} onChange={onChange} wide describedBy={noteId} />
       </div>
       <p id={noteId} className="mt-2 grid text-xs text-mute">
         {CARRY.map(([v, , note]) => (
@@ -632,23 +583,21 @@ function BlockCard({ p, ctx, heading }: { p: RehabProgram; ctx: BlockContext; he
       <WeekRail p={p} today={today} />
 
       <div className="mt-4">
-        <Row label="Days" shrink>
-          <WeekdayPills
-            label={`${name} days`}
-            value={p.days}
-            onChange={(days) =>
-              editField<string>(
-                "days",
-                (q) => daysKey(q.days),
-                daysKey(p.days),
-                daysKey(days),
-                (now, key) => editRehab(now, id, { days: [...key].map((c) => c === "1") }, liveSessions(sessions)),
-                `${name} days: ${daysList(days) || "none"}`,
-                inBlock(id, "[data-rehab-days] button"),
-              )
-            }
-          />
-        </Row>
+        <DaysRow
+          name={`${name} days`}
+          value={p.days}
+          onChange={(days) =>
+            editField<string>(
+              "days",
+              (q) => daysKey(q.days),
+              daysKey(p.days),
+              daysKey(days),
+              (now, key) => editRehab(now, id, { days: [...key].map((c) => c === "1") }, liveSessions(sessions)),
+              `${name} days: ${daysList(days) || "none"}`,
+              inBlock(id, "[data-rehab-days] button"),
+            )
+          }
+        />
         <Row label="Length" hint={`Ends ${formatShortDate(last)}`}>
           <div data-rehab-length="">
             <WeeksStepper
@@ -804,7 +753,7 @@ function NewBlockForm({
     <div data-rehab-new="">
       {heading && <SubHead>New rehab block</SubHead>}
       <div className="py-2">
-        <label htmlFor={nameId} className="text-[0.9375rem] text-fg">
+        <label htmlFor={nameId} className={ROW_LABEL}>
           Name
         </label>
         <input
@@ -818,9 +767,7 @@ function NewBlockForm({
           className="field mt-1 w-full py-2 text-base placeholder:text-faint"
         />
       </div>
-      <Row label="Days" shrink>
-        <WeekdayPills label="New rehab block days" value={days} onChange={setDays} />
-      </Row>
+      <DaysRow name="New rehab block days" value={days} onChange={setDays} />
       <Row label="Length" hint={`Ends ${formatShortDate(addDays(start, weeks * 7 - 1))}`}>
         <WeeksStepper weeks={weeks} min={1} label="New rehab block length" onChange={setWeeks} />
       </Row>

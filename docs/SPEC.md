@@ -1014,7 +1014,8 @@ Settings, through the same save path:
   and an **AMRAP** switch. The stored program has no entry for a day that is off, so switching one off is made
   harmless another way: it leaves an Undo toast, and while the screen stays open switching it back on restores its
   name, main lift and AMRAP setting.
-- **Targets & days** (§3, §6.4) — the steps target, Zone 2's default minutes, and the metcon and Zone 2 days.
+- **Targets & days** (§3, §6.4) — the steps target, Zone 2's default minutes, and the metcon and Zone 2 days (seven
+  day toggles, Monday first — the same weekday picker as a rehab block's days).
 - **Rehab** (§6.8) — the rehab blocks: the one in force, one scheduled after it, the earlier ones, a new one.
 - **Cycle weeks** (§6.2; at least 1, at most 16; removing a week leaves an Undo), **Rules** (working weight %,
   rounding, AMRAP last set, auto progression and lb per extra rep, deload accessory load, accessory increment, rest
@@ -1023,7 +1024,8 @@ Settings, through the same save path:
   **This cycle / Next cycle**, sits under Now, above those sections, with a line saying from or until when ("From Mon
   Nov 30. This cycle stays as it is."); nothing above it changes when it is tapped, so it stays under the finger. Each
   of the three sections' headings says which cycle it shows ("Weekly layout · Next cycle"; words, not a control). The
-  switch is on **This cycle** — so a steps target or a metcon day changed mid-cycle applies now — unless Program was
+  switch (a segmented control, as Progress's views and a rehab block's "Each session starts from": one look, an edge in
+  high contrast) is on **This cycle** — so a steps target or a metcon day changed mid-cycle applies now — unless Program was
   opened to review the next plan (setting one up, the note's or Now's Review). Editing the next cycle changes nothing
   before it starts: no plan-changed flag on this week's sessions, no change to this week's checklist. The Rules then
   say "Same for every cycle." (they, the rep-max table and the library are not part of a plan).

@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChoiceChip, DotScale, NumberInput, Sheet, Stepper } from "./ui";
+import { ChoiceChip, DotScale, NumberInput, Segmented, Sheet, Stepper, WeekdayPicker } from "./ui";
 
 const root = () => document.getElementById("root")!;
 
@@ -894,5 +894,116 @@ describe("ChoiceChip", () => {
     expect(chip().getAttribute("aria-pressed")).toBe("false");
     expect(chip().className).not.toContain("bg-accent");
     expect(chip().querySelector("svg")).toBeNull();
+  });
+});
+
+describe("WeekdayPicker", () => {
+  function Harness() {
+    const [days, setDays] = useState([false, true, false, true, false, true, false]);
+    return <WeekdayPicker label={<span>Days</span>} name="Knee rehab days" value={days} onChange={setDays} data-rehab-days="" />;
+  }
+
+  it("is a named group of seven toggle buttons, Monday first, in mono, that toggles a day", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const group = screen.getByRole("group", { name: "Knee rehab days" });
+    expect(group.hasAttribute("data-rehab-days")).toBe(true);
+    const days = () => within(group).getAllByRole("button");
+    expect(days().map((b) => `${b.getAttribute("aria-label")}:${b.getAttribute("aria-pressed")}`)).toEqual([
+      "Mon:true",
+      "Tue:false",
+      "Wed:true",
+      "Thu:false",
+      "Fri:true",
+      "Sat:false",
+      "Sun:false",
+    ]);
+    expect(
+      days()
+        .map((b) => b.textContent)
+        .join(""),
+    ).toBe("MTWTFSS");
+    expect(days()[0]!.firstElementChild!.className).toContain("font-mono");
+    expect(screen.getByText("Days")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Sun" }));
+    expect(screen.getByRole("button", { name: "Sun" }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: "Mon" }));
+    expect(screen.getByRole("button", { name: "Mon" }).getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("Segmented", () => {
+  type V = "a" | "b" | "c";
+  const OPTIONS = [
+    { value: "a" as const, label: "Alpha", data: { "data-choice": "a" } },
+    { value: "b" as const, label: "Beta" },
+    { value: "c" as const, label: "Gamma" },
+  ];
+  function Harness({ tabs, onChange }: { tabs?: boolean; onChange?: (v: V) => void }) {
+    const [v, setV] = useState<V>("a");
+    return (
+      <Segmented<V>
+        label="Choice"
+        options={OPTIONS}
+        value={v}
+        onChange={(x) => {
+          setV(x);
+          onChange?.(x);
+        }}
+        tabs={tabs ? { id: (x) => `tab-${x}`, panel: "panel" } : undefined}
+      />
+    );
+  }
+
+  it("without tabs: a group of toggle buttons, one pressed, each a tab stop; a tap on the pressed one does nothing", async () => {
+    const user = userEvent.setup();
+    const changed = vi.fn();
+    render(<Harness onChange={changed} />);
+    const group = screen.getByRole("group", { name: "Choice" });
+    // An edge in high contrast, as every segmented control has.
+    expect(group.classList.contains("hc-edge")).toBe(true);
+    const pressed = () =>
+      within(group)
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent);
+    expect(pressed()).toEqual(["Alpha"]);
+    expect(screen.getByRole("button", { name: "Alpha" }).getAttribute("data-choice")).toBe("a");
+    await user.click(screen.getByRole("button", { name: "Alpha" }));
+    expect(changed).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Gamma" }));
+    expect(changed).toHaveBeenCalledWith("c");
+    expect(pressed()).toEqual(["Gamma"]);
+    // The others' labels in fg-2; the chosen one's fg and heavier.
+    expect(screen.getByRole("button", { name: "Alpha" }).className).toContain("text-fg-2");
+    expect(screen.getByRole("button", { name: "Gamma" }).className).toContain("font-medium");
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .every((b) => b.tabIndex === 0),
+    ).toBe(true);
+  });
+
+  it("with tabs: a tablist with one tab stop; arrows, Home and End move and select", async () => {
+    const user = userEvent.setup();
+    render(<Harness tabs />);
+    const list = screen.getByRole("tablist", { name: "Choice" });
+    expect(list.classList.contains("hc-edge")).toBe(true);
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    expect(tab("Alpha").getAttribute("aria-selected")).toBe("true");
+    expect(tab("Alpha").getAttribute("aria-controls")).toBe("panel");
+    expect(tab("Alpha").id).toBe("tab-a");
+    expect([tab("Alpha"), tab("Beta"), tab("Gamma")].map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    act(() => tab("Alpha").focus());
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab("Beta"));
+    expect(tab("Beta").getAttribute("aria-selected")).toBe("true");
+    await user.keyboard("{End}");
+    expect(document.activeElement).toBe(tab("Gamma"));
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(tab("Alpha"));
+    await user.keyboard("{ArrowLeft}");
+    expect(document.activeElement).toBe(tab("Gamma"));
+    await user.keyboard("{Home}");
+    expect(tab("Alpha").getAttribute("aria-selected")).toBe("true");
   });
 });

@@ -27,11 +27,11 @@ import {
 import type { Plan, Program, ProgramDay, ProgramWeek, Session, Settings } from "../../../shared/schemas";
 import { useData } from "../../lib/store";
 import { InlineText } from "../InlineText";
-import { DayPicker, NumSetting, RestSetting, WEEK_ORDER } from "../settings/fields";
+import { NumSetting, RestSetting } from "../settings/fields";
 import type { SettingsUndo } from "../settings/undo";
 import type { PlanUndo, TrainingPrefs } from "../settings/useSettingsEditor";
 import { useToast } from "../Toast";
-import { BoxNumber, Field, Section, Toggle } from "../ui";
+import { BoxNumber, Field, Section, Segmented, Toggle, WEEK_ORDER, WeekdayPicker, type SegmentedOption } from "../ui";
 import { CycleEndNote, NextPlanLine, type CycleChoice } from "./CycleEndNote";
 
 interface ProgramEdit {
@@ -68,25 +68,13 @@ export type PlanChoice = "this" | "next";
  * section's heading says which cycle it shows.
  */
 export function PlanSwitch({ value, onChange, nextStart }: { value: PlanChoice; onChange: (v: PlanChoice) => void; nextStart: ISODate }) {
-  const options: Array<[PlanChoice, string]> = [
-    ["this", "This cycle"],
-    ["next", "Next cycle"],
+  const options: Array<SegmentedOption<PlanChoice>> = [
+    { value: "this", label: "This cycle" },
+    { value: "next", label: "Next cycle" },
   ];
   return (
     <div className="mt-10" data-plan-switch-block="">
-      <div role="group" aria-label="Plan to edit" className="inline-flex rounded-full bg-white/[0.04] p-1" data-plan-switch="">
-        {options.map(([v, label]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={value === v}
-            onClick={() => onChange(v)}
-            className={clsx("tap min-h-11 rounded-full px-4 text-sm", value === v ? "bg-white/[0.08] text-fg" : "text-mute")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Plan to edit" options={options} value={value} onChange={onChange} />
       <p className="mt-2 text-xs text-mute">
         {value === "next"
           ? `From ${weekdayName(nextStart, true)} ${formatShortDate(nextStart)}. This cycle stays as it is.`
@@ -635,10 +623,19 @@ export function PlanTargetsSection({ plan, setPlan, caption, id }: PlanEdit) {
           onSave={(v) => v !== null && setPlan({ targets: { ...plan.targets, zone2Minutes: v } })}
         />
       </div>
-      <div className="mt-6">
-        <DayPicker label="Metcon" value={plan.schedule.metcon} onChange={(metcon) => setPlan({ schedule: { ...plan.schedule, metcon } })} />
-        <div className="h-6" />
-        <DayPicker label="Zone 2" value={plan.schedule.zone2} onChange={(zone2) => setPlan({ schedule: { ...plan.schedule, zone2 } })} />
+      <div className="mt-2">
+        <WeekdayPicker
+          label={<span className="text-sm text-fg-2">Metcon</span>}
+          name="Metcon days"
+          value={plan.schedule.metcon}
+          onChange={(metcon) => setPlan({ schedule: { ...plan.schedule, metcon } })}
+        />
+        <WeekdayPicker
+          label={<span className="text-sm text-fg-2">Zone 2</span>}
+          name="Zone 2 days"
+          value={plan.schedule.zone2}
+          onChange={(zone2) => setPlan({ schedule: { ...plan.schedule, zone2 } })}
+        />
       </div>
     </Section>
   );
