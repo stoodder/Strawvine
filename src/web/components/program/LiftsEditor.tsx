@@ -51,7 +51,7 @@ export function LiftsEditor({ id }: { id?: string }) {
         </button>
       }
     >
-      <ul className="divide-y divide-white/[0.04]">
+      <ul className="space-y-1">
         {list.map((e) => (
           <li key={e.id}>
             {/* One tap opens the Edit exercise sheet (name, category, measure, load, max, archive). */}

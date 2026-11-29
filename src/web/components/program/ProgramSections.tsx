@@ -380,7 +380,7 @@ export function CycleNow({
           <CycleEndNote choice={actions} />
         </div>
       )}
-      <div className="mt-3 divide-y divide-white/[0.04]">
+      <div className="mt-3">
         <Field
           label="Cycle start date"
           hint={program.earlierPlans?.length ? "This cycle's plan began on this Monday" : "Snaps to that week's Monday"}
@@ -603,7 +603,7 @@ export function WeeklyLayout({ plan, setPlan, undoable, caption, id }: PlanEdit)
 export function PlanTargetsSection({ plan, setPlan, caption, id }: PlanEdit) {
   return (
     <Section label={planLabel("Targets & days", caption)} id={id}>
-      <div className="divide-y divide-white/[0.04]">
+      <div>
         <NumSetting
           label="Steps"
           value={plan.targets.steps}
@@ -688,6 +688,10 @@ function RepsInput({ value, onCommit, ariaLabel }: { value: number[]; onCommit: 
 }
 
 export function CycleWeeks({ plan, setPlan, undoable, caption, id }: PlanEdit) {
+  const { data, today } = useData();
+  // This week's number is lime (as Train marks only the section that is now); the others are mute.
+  const pos = cyclePosition(data.settings.program, today);
+  const current = pos?.plan.id === plan.id ? pos.weekIndex : null;
   const setWeek = (i: number, w: Partial<ProgramWeek>) => setPlan({ weeks: plan.weeks.map((x, j) => (j === i ? { ...x, ...w } : x)) });
   return (
     <Section label={planLabel("Cycle weeks", caption)} id={id} right={<span className="label">{plan.weeks.length}</span>}>
@@ -696,7 +700,7 @@ export function CycleWeeks({ plan, setPlan, undoable, caption, id }: PlanEdit) {
           <div key={i}>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
               <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-2">
-                <span className="label w-5 shrink-0 text-accent" aria-hidden>
+                <span className={clsx("label w-5 shrink-0", i === current ? "text-accent" : "text-mute")} aria-hidden data-week-number="">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <InlineText
@@ -807,7 +811,7 @@ export function ProgramRules({
   return (
     <Section label="Rules" id={id}>
       {acrossCycles && <p className="-mt-2 mb-2 text-xs text-mute">Same for every cycle.</p>}
-      <div className="divide-y divide-white/[0.04]">
+      <div>
         <NumSetting
           label="Working weight"
           hint="% of the N-rep max"

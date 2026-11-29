@@ -1017,7 +1017,8 @@ Settings, through the same save path:
 - **Targets & days** (§3, §6.4) — the steps target, Zone 2's default minutes, and the metcon and Zone 2 days (seven
   day toggles, Monday first — the same weekday picker as a rehab block's days).
 - **Rehab** (§6.8) — the rehab blocks: the one in force, one scheduled after it, the earlier ones, a new one.
-- **Cycle weeks** (§6.2; at least 1, at most 16; removing a week leaves an Undo), **Rules** (working weight %,
+- **Cycle weeks** (§6.2; at least 1, at most 16; removing a week leaves an Undo; numbered 01, 02…, this week's number
+  in lime — as Train marks only the section that is now — the others muted), **Rules** (working weight %,
   rounding, AMRAP last set, auto progression and lb per extra rep, deload accessory load, accessory increment, rest
   timers), **Rep-max table** (§6.2) and the **Exercise library** (§6.5).
 - The Weekly layout, Targets & days and Cycle weeks edit **a plan**. While a next cycle is set up, **one switch**,

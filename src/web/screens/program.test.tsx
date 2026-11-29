@@ -238,6 +238,20 @@ describe("Program", () => {
     for (const a of jumps) expect(document.getElementById(a.getAttribute("href")!.slice(1))?.tagName).toBe("SECTION");
   });
 
+  it("rows are set apart by spacing, not dividers; the metcon and Zone 2 days are the shared weekday picker", () => {
+    show();
+    for (const a of within(screen.getByRole("navigation", { name: "Program sections" })).getAllByRole("link"))
+      expect(document.getElementById(a.getAttribute("href")!.slice(1))!.querySelector('[class*="divide-"]')).toBeNull();
+    for (const name of ["Metcon days", "Zone 2 days"]) {
+      const group = screen.getByRole("group", { name });
+      const days = within(group).getAllByRole("button");
+      expect(days.map((b) => b.getAttribute("aria-label"))).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+      expect(days.every((b) => b.hasAttribute("aria-pressed"))).toBe(true);
+      // Mono initials, as Train's labels (and as Rehab's days, the same picker).
+      expect(days[0]!.firstElementChild!.className).toContain("font-mono");
+    }
+  });
+
   describe("the way back", () => {
     it.each([
       ["/train", "/train", "Back to Train"],
@@ -503,6 +517,16 @@ describe("Program", () => {
   });
 
   describe("Cycle weeks", () => {
+    it("only this week's number is lime, as Train marks only the section that is now; the others are mute", () => {
+      show();
+      // Wed Nov 4: week 1 of the cycle that began Mon Nov 2.
+      const numbers = [...document.querySelectorAll<HTMLElement>("#weeks [data-week-number]")];
+      expect(numbers.map((n) => n.textContent)).toEqual(["01", "02", "03", "04", "05"]);
+      expect(numbers.map((n) => (n.classList.contains("text-accent") ? "lime" : n.classList.contains("text-mute") ? "mute" : "?"))).toEqual(
+        ["lime", "mute", "mute", "mute", "mute"],
+      );
+    });
+
     it("removes a week with an Undo that puts it back where it was, among the weeks as they are by then", async () => {
       const user = userEvent.setup();
       show();
@@ -1548,7 +1572,11 @@ describe("Program: the next cycle (SPEC §6.4, §6.6)", () => {
     expect(document.querySelector("[data-next-cycle]")!.textContent).toContain("Next: a new plan from Mon Dec 7 · Review");
     expect(switches()).toHaveLength(1);
     expect(pressed()).toEqual(["Next cycle"]);
+    // A segmented control with an edge in high contrast, as Progress's tabs.
+    expect(switches()[0]!.classList.contains("hc-edge")).toBe(true);
     expect(planHeadings()).toEqual(["Weekly layout · Next cycle", "Targets & days · Next cycle", "Cycle weeks · Next cycle"]);
+    // The next cycle's weeks: none of them is this week.
+    expect(document.querySelectorAll("#weeks [data-week-number].text-accent")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Set up a new plan" })).toBeNull();
     undo();
     expect(lastSaved()).toEqual(base());
