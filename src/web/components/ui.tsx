@@ -1367,9 +1367,10 @@ export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
  * The days of the week as seven round toggles (Monday first), each a 44px-tall target that shrinks
  * — never overlaps its neighbour — when seven don't fit. A group (`name`, e.g. "Metcon days": it
  * contains the visible label) of toggle buttons (aria-pressed), each named by its day ("Mon"). The
- * label slot sits beside the days; where both don't fit at their least (zoomed in) the days drop
- * under it, right-aligned. A picked day fills lime; the letters are mono, as Train's labels; an
- * unpicked one has an edge in high contrast.
+ * label slot sits beside the days (a short label still does at 320 px); where both don't fit at
+ * their least (zoomed in) the days drop under it, starting at the gutter as the label does. A picked
+ * day fills lime; the letters are mono, as Train's labels; an unpicked one has an edge in high
+ * contrast.
  */
 export function WeekdayPicker({
   label,
@@ -1399,8 +1400,10 @@ export function WeekdayPicker({
         aria-label={name}
         aria-describedby={describedBy}
         {...data}
-        // Beside the label while seven 32px days fit (14rem), else on a line of its own; at most 16.5rem.
-        className="ml-auto grid max-w-[16.5rem] min-w-0 flex-[1_1_14rem] grid-cols-7"
+        // Beside the label while seven days of about 30px fit (13rem: beside "Metcon" at 320 px), else on a line of its
+        // own — at the gutter, as the row's justify-between leaves a lone item. At most 16.5rem, and below 360 px 13.5rem:
+        // rows under one another then have the same width (not each what its label leaves), so their days line up.
+        className="grid max-w-[16.5rem] min-w-0 flex-[1_1_13rem] grid-cols-7 max-[359px]:max-w-[13.5rem]"
       >
         {WEEK_ORDER.map((d) => (
           <button
@@ -1413,7 +1416,7 @@ export function WeekdayPicker({
           >
             <span
               className={clsx(
-                "grid aspect-square w-full max-w-8 place-items-center rounded-full font-mono text-[0.6875rem]",
+                "grid aspect-square w-[calc(100%-0.25rem)] max-w-8 place-items-center rounded-full font-mono text-caption",
                 value[d] ? "bg-accent text-accent-ink" : "hc-edge bg-white/[0.05] text-fg-2",
               )}
             >
@@ -1447,9 +1450,9 @@ export interface SegmentedOption<T extends string> {
  *   select; `tabs.id` gives each tab's id, `tabs.panel` the panel they control (the caller renders
  *   it).
  *
- * `wide`: it spans the row, the segments sharing it equally (none narrower than its label); too
- * narrow for them all, it scrolls sideways inside itself — the page never does. Otherwise it is as
- * wide as its segments.
+ * `wide`: it spans the row, each segment its label's width with what is left over shared out on
+ * top (so a long label keeps the same side room as a short one); too narrow for them all, it
+ * scrolls sideways inside itself — the page never does. Otherwise it is as wide as its segments.
  */
 export function Segmented<T extends string>({
   label,
@@ -1525,7 +1528,7 @@ export function Segmented<T extends string>({
             className={clsx(
               // A 36px pill with a 44px-tall target (the invisible ::after reaches into the track's padding).
               "tap relative flex min-h-9 items-center justify-center rounded-full text-[0.8125rem] after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']",
-              wide ? "min-w-max flex-1 px-1.5" : "px-4",
+              wide ? "min-w-max flex-auto px-1.5" : "px-4",
               selected ? "font-medium text-fg" : "text-fg-2",
             )}
           >

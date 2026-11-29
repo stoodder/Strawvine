@@ -416,7 +416,8 @@ metcon / Zone 2 counts, and Rehab in a week with rehab), Recovery (sleep · HRV,
 
 ### 4.7 Progress views
 
-Progress is five views behind one segmented control that stays in reach while a view scrolls: **Week** (the check-in,
+Progress is five views behind one segmented control (each its label's width plus an equal share of the room left)
+that stays in reach while a view scrolls: **Week** (the check-in,
 §4.6, and next week's targets), **Body** (bodyweight: scale dots, trend, goal line), **Fuel** (energy balance and the
 7-day intake strip, §3.1), **Activity** (steps, §3.2) and **Strength** (tracked maxes, §6.1, with each lift's strength
 targets as read-only progress; targets are edited on Goals).
@@ -1017,7 +1018,8 @@ Settings, through the same save path:
   harmless another way: it leaves an Undo toast, and while the screen stays open switching it back on restores its
   name, main lift and AMRAP setting.
 - **Targets & days** (§3, §6.4) — the steps target, Zone 2's default minutes, and the metcon and Zone 2 days (seven
-  day toggles, Monday first — the same weekday picker as a rehab block's days).
+  day toggles, Monday first — the same weekday picker as a rehab block's days: beside its label, at 320 px too, the
+  rows' days lined up; where they don't fit, zoomed in, under it from the gutter).
 - **Rehab** (§6.8) — the rehab blocks: the one in force, one scheduled after it, the earlier ones, a new one.
 - **Cycle weeks** (§6.2; at least 1, at most 16; removing a week leaves an Undo; numbered 01, 02…, this week's number
   in lime — as Train marks only the section that is now — the others muted), **Rules** (working weight %,
