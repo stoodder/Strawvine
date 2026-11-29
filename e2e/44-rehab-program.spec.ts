@@ -6,7 +6,7 @@
  * removes it; a new block that would overlap is
  * refused with the reason; an Undo after another device's edit puts back only its own field. A
  * preview flag left on a device from before launch (`strawvine:flags`, `?flags=-rehab`) changes
- * nothing, and the stale key goes.
+ * nothing, and the stale key is left alone (an older build open in another window still reads it).
  */
 import type { Page } from "@playwright/test";
 import {
@@ -22,7 +22,7 @@ import {
   toastMessage,
 } from "./helpers";
 
-/** Where devices opted into previews before launch: stale now, and removed on boot. */
+/** Where devices opted into previews before launch: read by nothing now, and left alone (see src/web/main.tsx). */
 const FLAGS_KEY = "strawvine:flags";
 const MWF = [false, true, false, true, false, true, false];
 /** Knee rehab from the Monday before the suite's (Oct 19): today, Mon Oct 26, is in its week 2. */
@@ -258,7 +258,7 @@ test.describe("Program › Rehab", () => {
   });
 });
 
-test("a preview flag left from before launch changes nothing: Rehab is on Program and Settings, and the stale key goes", async ({
+test("a preview flag left from before launch changes nothing: Rehab is on Program and Settings, and the stale key is left alone", async ({
   page,
 }) => {
   await onboardedOn(page, MONDAY);
@@ -268,7 +268,8 @@ test("a preview flag left from before launch changes nothing: Rehab is on Progra
   await expect(page.getByRole("heading", { level: 2, name: "Rehab" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Program sections" }).getByRole("link", { name: "Rehab" })).toBeVisible();
   await expect(toastMessage(page, /preview/)).toHaveCount(0);
-  expect(await page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY)).toBeNull();
+  // Not removed: an older build still open in another window reads it live (src/web/main.tsx).
+  expect(await page.evaluate((key) => localStorage.getItem(key), FLAGS_KEY)).toBe("trainDay");
   await page.goto("/settings");
   await expect(page.locator('[data-program-link="rehab"]')).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Previews" })).toHaveCount(0);

@@ -11,13 +11,9 @@ import { startServiceWorker, watchForNewBuild } from "./lib/build";
 import { initSync, queryClient } from "./lib/sync";
 import "./styles.css";
 
-// Previews of unlaunched UI were opted into per device under this key (`?flags=`, Settings › Previews). Everything
-// they previewed is the app now: the key means nothing, and goes.
-try {
-  window.localStorage.removeItem("strawvine:flags");
-} catch {
-  /* storage unavailable */
-}
+// `strawvine:flags` (previews opted into per device before launch: `?flags=`, Settings › Previews) is left where it
+// is: nothing reads it any more, but an older build still open in another window on this origin reads it live, and
+// removing it would flip that window to its flag-off Train, whose old Reset can delete a notes-only workout.
 
 // High contrast is a per-account setting; until the data loads (and on the sign-in screen) use
 // what this device last saw, so an outdoor-mode user never gets a low-contrast flash.
