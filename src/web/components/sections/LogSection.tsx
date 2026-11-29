@@ -29,7 +29,7 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import type { DayLog, DayLogPatch } from "../../../shared/schemas";
-import type { DaySection as DaySectionInfo, SectionStatus } from "../../../shared/sections";
+import { shownStatus, type DaySection as DaySectionInfo, type SectionStatus } from "../../../shared/sections";
 import { currentData } from "../../lib/sync";
 import { useToast } from "../Toast";
 import { DaySection, type SectionState } from "../train/DaySection";
@@ -220,7 +220,12 @@ export function LogSection({
 
   // Added for the day and untouched: it says so ("Added" on a past day, never "Not done": it wasn't planned).
   const addedUntouched = !!onRemove && !preview && (status === "todo" || status === "notDone");
-  const state: SectionState = shownSkipped ? "skipped" : skipped || addedUntouched ? "todo" : SECTION_STATE[status];
+  // A past day's unchecked one reads Not done, whatever was entered in it (`shownStatus`; its meta still summarizes it).
+  const state: SectionState = shownSkipped
+    ? "skipped"
+    : skipped || addedUntouched
+      ? "todo"
+      : SECTION_STATE[shownStatus(section, !day.isToday && !preview)];
   return (
     <div ref={root} data-fold={id} data-done={done ? "" : undefined} data-folded={isFolded ? "" : undefined}>
       <DaySection

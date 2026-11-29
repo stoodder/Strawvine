@@ -27,6 +27,7 @@ import {
   markRestNotToday,
   restoreSkips,
   scopeState,
+  shownStatus,
   skipSection,
   strengthSkipped,
   type DaySection as DaySectionInfo,
@@ -1418,7 +1419,9 @@ export function TrainScreen() {
   // Numbered in the day's order (`sections`, above): Metcon, Strength, each rehab block, Zone 2.
   const strengthInfo = sections.find((x) => x.key === "strength") ?? null;
   const rehabInfos = sections.filter((x) => x.key === "rehab");
-  const currentKey = currentSection(sections);
+  /** The day has passed: an unchecked Metcon or Zone 2 shows as Not done (`shownStatus`), whatever was entered. */
+  const pastDay = !isToday && !isPreview;
+  const currentKey = currentSection(sections, pastDay);
   /** A section's number and whether it is the current one — neither with a single section on the day (nothing to count or point at). */
   const sectionPlace = (info: DaySectionInfo) =>
     sections.length > 1 ? { index: sections.indexOf(info) + 1, current: currentKey === info } : { index: undefined, current: false };
@@ -1717,12 +1720,16 @@ export function TrainScreen() {
   const dayLog = data.days.find((d) => d.date === date) ?? emptyDayLog(date);
   const patchDay = (p: DayLogPatch) => saveDay(date, p);
   const complete = !isPreview && dayComplete(sections);
-  const dayLine = describeDay(sections, { preview: isPreview, complete, current: currentKey, past: !isToday && !isPreview });
-  const nodes = railNodes(sections, {
-    anchor: anchorOf,
-    current: currentKey,
-    zone2: { minutes: dayLog.zone2Minutes ?? null, planned: planTargets(data.settings, date).zone2Minutes },
-  });
+  const dayLine = describeDay(sections, { preview: isPreview, complete, current: currentKey, past: pastDay });
+  // The rail as the day shows it (`shownStatus`); the sections not shown otherwise stay the same objects (`current`).
+  const nodes = railNodes(
+    sections.map((s) => (shownStatus(s, pastDay) === s.status ? s : { ...s, status: shownStatus(s, pastDay) })),
+    {
+      anchor: anchorOf,
+      current: currentKey,
+      zone2: { minutes: dayLog.zone2Minutes ?? null, planned: planTargets(data.settings, date).zone2Minutes },
+    },
+  );
   /** Whether the rail is there (two or more sections) — held while a field is typed in: it would move everything under it. */
   const railShown = useHeldWhile(nodes.length > 1, typing, date);
   /** What the chips offer — held while a field is typed in, so the block under the sections keeps its height. */

@@ -1060,7 +1060,9 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
   its own Remove takes it out.
 - **Statuses**: To do, In progress (something logged or entered that isn't done — even with a Not today flag: data
   wins), Done, Not today, Not done (a past day), Planned (a preview), Not set up (rehab with no exercises yet: never
-  "Not done", and left out of day complete). Metcon and Zone 2 are done when checked. Strength is done only when
+  "Not done", and left out of day complete). Metcon and Zone 2 are done when checked: on a past day one not checked
+  shows Not done on the rail and its head, and isn't the day's current section, whatever was entered in it (its meta
+  still summarizes it; the day line already says "Not done: Metcon"). Strength is done only when
   finished (`completedAt`: the one meaning it has is "strength finished"), or when its plan was finished on another day
   ("Done Sunday"). Rehab is done when every set of it not skipped is logged.
 - **The day is complete** when every section is Done or Not today and at least one is Done (rehab not set up is

@@ -217,9 +217,24 @@ export function dayComplete(sections: ReadonlyArray<DaySection>): boolean {
   );
 }
 
-/** The section to name in the day line and mark on the page: the first in progress, else the first to do. */
-export function currentSection(sections: ReadonlyArray<DaySection>): DaySection | null {
-  return sections.find((s) => s.status === "progress") ?? sections.find((s) => s.status === "todo" && !s.empty) ?? null;
+/**
+ * A section's status as its day reads it once it has passed (`past`): a Metcon or Zone 2 is done by
+ * its check, so a past day's unchecked one is Not done whatever was entered in it — as the day line
+ * says ("Not done: Metcon") — where the domain's `progress` says only that something was (what its
+ * meta summarizes, and why it is no longer untouched). Strength and Rehab fill with their sets and
+ * read as they are, as does everything on today. What the rail, the section's head and the day's
+ * current section show; the status itself is unchanged.
+ */
+export function shownStatus(section: Pick<DaySection, "key" | "status">, past: boolean): SectionStatus {
+  return past && section.status === "progress" && (section.key === "metcon" || section.key === "zone2") ? "notDone" : section.status;
+}
+
+/**
+ * The section to name in the day line and mark on the page: the first in progress, else the first to
+ * do — as shown (`shownStatus`: on a past day an unchecked Metcon or Zone 2 is neither).
+ */
+export function currentSection(sections: ReadonlyArray<DaySection>, past = false): DaySection | null {
+  return sections.find((s) => shownStatus(s, past) === "progress") ?? sections.find((s) => s.status === "todo" && !s.empty) ?? null;
 }
 
 // ---------------------------------------------------------------------------

@@ -22,6 +22,7 @@ import {
   markRestNotToday,
   restoreSkips,
   scopeState,
+  shownStatus,
   skipSection,
   strengthSkipped,
   skipsShownAfter,
@@ -163,6 +164,26 @@ describe("daySections", () => {
     const preview = daySections(WED, data([]), { today: MON });
     expect(keys(preview)).toEqual(["metcon:planned", "strength:planned", "rehab:planned", "zone2:planned"]);
     expect(dayComplete(preview)).toBe(false);
+  });
+
+  it("a past day shows an unchecked Metcon or Zone 2 as Not done, whatever was entered; Strength and Rehab as they are", () => {
+    const entered = [{ ...emptyDayLog(MON), metconBenchmark: "Fran", metconScore: "4:12", zone2Minutes: 25 }];
+    const going = full({ main: [done("p1"), open("p2")], rehab: [done("r1"), open("r2")] });
+    const shown = (xs: DaySection[], past: boolean) => xs.map((x) => `${x.key}:${shownStatus(x, past)}`);
+    // On the day: in progress, and Metcon is the section the day is at.
+    const onDay = daySections(MON, data([going], entered), { today: MON });
+    expect(shown(onDay, false)).toEqual(["metcon:progress", "strength:progress", "rehab:progress", "zone2:progress"]);
+    expect(currentSection(onDay)?.key).toBe("metcon");
+    // The day after: the status still says something was entered (what the meta summarizes, why it isn't untouched),
+    // but nothing ticked it: it shows Not done, as the day line says ("Not done: Metcon"), and isn't where the day is.
+    const after = daySections(MON, data([going], entered), { today: TUE });
+    expect(keys(after)).toEqual(["metcon:progress", "strength:progress", "rehab:progress", "zone2:progress"]);
+    expect(shown(after, true)).toEqual(["metcon:notDone", "strength:progress", "rehab:progress", "zone2:notDone"]);
+    expect(currentSection(after, true)?.key).toBe("strength");
+    expect(dayComplete(after)).toBe(false);
+    // Everything else reads as it is.
+    const statuses = ["todo", "done", "skipped", "notDone", "notSetUp", "planned"] as const;
+    for (const status of statuses) expect(shownStatus({ key: "metcon", status }, true)).toBe(status);
   });
 
   it("metcon and Zone 2: something entered is in progress; a skip is Not today; a check — and data — beat a skip", () => {

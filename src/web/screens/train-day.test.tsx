@@ -211,6 +211,31 @@ describe("the day on Train", () => {
     expect(screen.queryAllByRole("button", { name: /^Not today/ })).toEqual([]);
   });
 
+  it("a past day's Metcon with a score but no check reads Not done everywhere: the rail, its head, the day line", () => {
+    const MON = "2026-11-09";
+    store.data = { ...base(), days: [{ ...emptyDayLog(MON), metconBenchmark: "Fran", metconScore: "4:12" }] };
+    renderTrain(`/train/${MON}`);
+    expect(dayLine()).toBe("Not done: Metcon, Strength, Zone 2");
+    expect(document.getElementById("metcon")!.getAttribute("data-state")).toBe("missed");
+    const node = within(rail()!).getByRole("link", { name: /^Metcon,/ });
+    expect(node.querySelector(".sr-only")!.textContent).toBe("Metcon, not done");
+    // Not the section the day is at either.
+    expect(node.getAttribute("aria-current")).toBeNull();
+    // It can still be ticked.
+    expect(screen.getByRole("button", { name: "Metcon complete" })).toBeTruthy();
+  });
+
+  it("an added Metcon on a past day: Remove while untouched, not once a score is entered (Not done all the same)", async () => {
+    renderTrain(`/train/${SUNDAY}`);
+    fireEvent.click(screen.getByRole("button", { name: "Add Metcon to the day" }));
+    await frames();
+    expect(screen.getByRole("button", { name: "Remove Metcon" })).toBeTruthy();
+    act(() => store.set({ ...store.data, days: [{ ...emptyDayLog(SUNDAY), metconScore: "12:30" }] }));
+    expect(document.getElementById("metcon")!.getAttribute("data-state")).toBe("missed");
+    expect(screen.queryByRole("button", { name: "Remove Metcon" })).toBeNull();
+    expect(document.getElementById("metcon")!.querySelector("[data-section-heading] + p")!.textContent).not.toBe("Added");
+  });
+
   it("a preview: Planned heads, the plan one line per exercise, nothing to press or save", () => {
     renderTrain("/train/2026-11-23");
     expect(dayLine()).toBe("Preview3 sections planned");
