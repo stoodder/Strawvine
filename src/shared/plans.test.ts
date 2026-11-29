@@ -28,6 +28,7 @@ import {
 } from "./plans";
 import {
   cyclePosition,
+  moveCycleStart,
   planAt,
   planTargets,
   planTimeline,
@@ -268,6 +269,18 @@ describe("moving the start with more than one plan", () => {
     const preview = previewCycleShift(s.program, -10, "2026-12-20");
     expect(preview.refused).toMatch(/can't start before/);
     expect(preview.program).toBe(s.program);
+  });
+
+  it("moveCycleStart: the plan in force (without today, the first) starts on the Monday of a date's week", () => {
+    expect(moveCycleStart(base.program, "2026-10-15")).toEqual({ program: shiftCycleStart(base.program, 1), refused: null });
+    // In the second plan: only it moves; never onto the plan before it.
+    expect(planTimeline(moveCycleStart(s.program, "2026-12-23", "2026-12-20").program).map((p) => p.start)).toEqual([
+      "2026-10-05",
+      "2026-12-21",
+    ]);
+    const refused = moveCycleStart(s.program, "2026-10-01", "2026-12-20");
+    expect(refused.refused).toBe("This cycle can't start before the plan before it, which began Mon Oct 5.");
+    expect(refused.program).toBe(s.program);
   });
 
   it("with one plan, moves as it always did", () => {

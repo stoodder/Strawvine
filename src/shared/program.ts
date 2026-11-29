@@ -366,6 +366,14 @@ export function shiftCycleStart(program: Program, weeks: number, today?: ISODate
 }
 
 /**
+ * The plan in force on `today` (see `movingPlan`) starting on the Monday of `to`'s week, every
+ * later plan moving by as much; or why it can't.
+ */
+export function moveCycleStart(program: Program, to: ISODate, today?: ISODate): { program: Program; refused: string | null } {
+  return movePlanStart(program, movingPlan(program, today).id, to);
+}
+
+/**
  * The plan `id` starting on the Monday of `to`'s week, every later plan moving by as much (an
  * Undo of a move: the plan is found by id, wherever it is by then); or why it can't. Unchanged
  * (refused) when there is no such plan.
