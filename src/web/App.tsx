@@ -18,6 +18,7 @@ import { SyncStatus } from "./components/SyncStatus";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { BottomNav } from "./components/BottomNav";
 import { Celebrations } from "./components/Celebrations";
+import { scrollRestorationKey } from "./components/settings/JumpList";
 import { Logo } from "./components/Logo";
 import { displayPrefs } from "../shared/defaults";
 import { Login } from "./screens/Login";
@@ -106,7 +107,8 @@ function Shell() {
       <UpdatePrompt />
       <BottomNav />
       <Celebrations />
-      <ScrollRestoration />
+      {/* A hash URL loaded cold or reloaded lands on its section, not on a position saved before (`scrollRestorationKey`). */}
+      <ScrollRestoration getKey={scrollRestorationKey} />
     </>
   );
 }

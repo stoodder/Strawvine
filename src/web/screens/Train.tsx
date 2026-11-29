@@ -1437,11 +1437,15 @@ export function TrainScreen() {
   /** A section's number and whether it is the current one — neither with a single section on the day (nothing to count or point at). */
   const sectionPlace = (info: DaySectionInfo) =>
     sections.length > 1 ? { index: sections.indexOf(info) + 1, current: currentKey === info } : { index: undefined, current: false };
-  /** A section's anchor (the rail's links, `/train#zone2`): its key; the second rehab block's is `rehab-2`. */
+  /**
+   * A section's anchor (the rail's links, `/train#zone2`): its key. A rehab block's is by its id, never its place:
+   * `rehab` while it is the day's only one, else `rehab-<its id>` (`rehab` for blocks naming none). Today's rows link
+   * `#rehab-<id>`, and `#rehab` is the first: `jumpToSection` finds either way.
+   */
   const anchorOf = (info: DaySectionInfo) => {
     if (info.key !== "rehab") return info.key;
-    const n = rehabInfos.indexOf(info);
-    return n <= 0 ? "rehab" : `rehab-${n + 1}`;
+    const id = info.rehab?.id ?? "";
+    return rehabInfos.length <= 1 || !id ? "rehab" : `rehab-${id}`;
   };
   /** Not today is offered on the day being trained only: a past day was done or it wasn't. */
   const skippable = (st: ReturnType<typeof scopeState>) => (isToday ? st : { ...st, canSkip: false });
