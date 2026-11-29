@@ -1166,7 +1166,7 @@ export function TrainScreen() {
 
   /**
    * Skip an accessory for today only: the next session of this day type still carries it.
-   * Skipping offers an Undo; the skipped row's own "Unskip" reverses it any time later.
+   * Skipping offers an Undo; the skipped row's own "Bring back" reverses it any time later.
    */
   const setSkipped = (ref: ExRef, skipped: boolean) =>
     commit(
