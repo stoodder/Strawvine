@@ -12,6 +12,9 @@ import { DOCK_PRIORITY, DockItem, DockProvider } from "../Dock";
 import { ToastProvider, useToast } from "../Toast";
 import { DOCK_FINISH_PRIORITY, DOCK_FINISH_SHORT_SCREEN, dockFinishShown, FinishPanel, setsLeftSentence } from "./FinishPanel";
 
+/** Nothing left to finish with: the guardrail as the screen passes it when every set is logged. */
+const noneLeft = { left: "", onFinishMarkingRest: null };
+
 const session: Session = {
   date: "2026-11-16",
   label: "Push",
@@ -66,7 +69,7 @@ describe("Finish in the dock", () => {
     return null;
   }
   const panel = (o: Partial<Parameters<typeof FinishPanel>[0]> = {}) => (
-    <FinishPanel session={session} dock doneSets={7} totalSets={7} onFinish={() => {}} onReopen={() => {}} {...o} />
+    <FinishPanel session={session} dock doneSets={7} totalSets={7} guardrail={noneLeft} onFinish={() => {}} onReopen={() => {}} {...o} />
   );
 
   afterEach(() => vi.unstubAllGlobals());
@@ -107,7 +110,6 @@ describe("Finish in the dock", () => {
     expect(finish()!.className).toContain("min-h-11");
     finish()!.click();
     expect(onFinish).toHaveBeenCalledTimes(1);
-    expect(screen.queryByText(/unlogged\?/)).toBeNull();
   });
 
   it("isn't rendered while sets are open, with a main lift skipped and nothing logged, or without `dock`", () => {
@@ -168,7 +170,15 @@ describe("setsLeftSentence", () => {
 describe("Finish strength", () => {
   const strength = (o: Partial<Parameters<typeof FinishPanel>[0]> = {}) => (
     <DockProvider>
-      <FinishPanel session={session} doneSets={5} totalSets={16} onFinish={() => {}} onReopen={() => {}} {...o} />
+      <FinishPanel
+        session={session}
+        doneSets={5}
+        totalSets={16}
+        guardrail={{ left: "11 sets left: Accessories 5, Core 6.", onFinishMarkingRest: null }}
+        onFinish={() => {}}
+        onReopen={() => {}}
+        {...o}
+      />
     </DockProvider>
   );
 

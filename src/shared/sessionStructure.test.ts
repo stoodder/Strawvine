@@ -353,14 +353,14 @@ describe("groups: Accessories, Core and Rehab (SPEC §6.7)", () => {
   });
 });
 
-describe("Train without subsections, on a document holding Core (from a device with the flag on)", () => {
-  // Train.tsx: the list is `accessoryBlocks` (stored order), the Reorder sheet's Move up/down is
-  // moveBlock(session, accessories[index].id, index ± 1), letters are `supersetLetters`.
+describe("an older build's Train, without subsections, on a document holding Core", () => {
+  // Such a build lists every accessory block in stored order (Core's included), its Reorder sheet's Move
+  // up/down is moveBlock(session, accessories[index].id, index ± 1), its letters are `supersetLetters`.
   const accessories = (s: Session) => s.blocks.filter((b) => b.kind === "accessory");
   const moveAccessory = (s: Session, index: number, delta: -1 | 1) => moveBlock(s, accessories(s)[index]!.id, index + delta);
   const names = (s: Session) => accessories(s).map((b) => b.exercises.map((e) => e.exerciseId).join("+"));
   const core = (id: string, ...exercises: BlockExercise[]): Block => ({ id, kind: "accessory", exercises, section: "core" });
-  // The flag-on pre-fill stored Core last; then a "+ Exercise" was appended after it here.
+  // Pre-fill into subsections stored Core last; then the older build appended a "+ Exercise" after it.
   const s = sess([
     main,
     block("X", rows),

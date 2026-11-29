@@ -236,11 +236,6 @@ export function TrainScreen() {
   const weekday = weekdayName(date);
 
   /**
-   * How the structure is read, and how pre-fill files the accessories: in Strength's subsections
-   * (Accessories, Core), as the page shows them (SPEC §6.5).
-   */
-  const structure = CORE;
-  /**
    * Today's plan as the program + history would build it right now. It holds strength only on a day
    * Strength is scheduled (`scheduledProgramDay`, as `daySections` reads it):
    * before the first cycle or in a pause (SPEC §6.4) the day has no Strength section, and its notes or
@@ -902,7 +897,7 @@ export function TrainScreen() {
       if (into === "core") block.section = "core";
       const next = { ...session, blocks: [...session.blocks, block] };
       // Into its subsection: stored main, Accessories, Core, rehab (the page's order).
-      commit(normalizeSectionOrder(next, structure));
+      commit(normalizeSectionOrder(next, CORE));
     }
     tick();
     setAdding(null);
@@ -911,9 +906,9 @@ export function TrainScreen() {
   // --- Superset & workout structure (src/shared/sessionStructure) ---------------------------
   // Strength holds Accessories and Core, and letters run through the page: Accessories, Core, then
   // Rehab. `section` is kept by every edit.
-  const letters = supersetLetters(session, structure);
-  const accessories = groupBlocks(view, "accessories", structure);
-  const coreBlocks = groupBlocks(view, "core", structure);
+  const letters = supersetLetters(session, CORE);
+  const accessories = groupBlocks(view, "accessories", CORE);
+  const coreBlocks = groupBlocks(view, "core", CORE);
   /**
    * A main-lift day of a later plan that nothing carries into (SPEC §6.5, pre-fill: no earlier day
    * had its main lift or its name): it starts with its main lift only — said once, while unsaved.
@@ -944,7 +939,7 @@ export function TrainScreen() {
   const exAt = (p: ExPlace) => session.blocks.find((b) => b.id === p.blockId)?.exercises[p.exIdx];
   /** The key and announcement of a block's last member, after an edit that added it. */
   const joined = (next: Session, blockId: string, name: string) => {
-    const letter = supersetLetters(next, structure).get(blockId) ?? "";
+    const letter = supersetLetters(next, CORE).get(blockId) ?? "";
     const list = next.blocks.find((b) => b.id === blockId)?.exercises ?? [];
     const n = list.length;
     return {
@@ -956,7 +951,7 @@ export function TrainScreen() {
     const e = exAt({ blockId, exIdx });
     if (!e) return;
     const next = reorderInBlock(session, blockId, exIdx, exIdx + delta);
-    const letter = supersetLetters(next, structure).get(blockId) ?? "";
+    const letter = supersetLetters(next, CORE).get(blockId) ?? "";
     const n = next.blocks.find((b) => b.id === blockId)?.exercises.length ?? 0;
     restructure(next, `${exName(e.exerciseId)} moved ${delta < 0 ? "up" : "down"} · now ${letter}${exIdx + delta + 1} of ${n}`);
   };
@@ -1097,10 +1092,10 @@ export function TrainScreen() {
       next = moveToSection(session, at.b.id, "accessories");
       status = `${what} moved to Accessories, position ${accessories.length + 1}`;
     } else {
-      next = moveBlock(session, at.b.id, at.j + delta, structure);
+      next = moveBlock(session, at.b.id, at.j + delta, CORE);
       status = `${what} moved ${delta < 0 ? "up" : "down"} · ${at.j + delta + 1} of ${at.n}`;
     }
-    const now = supersetLetters(next, structure).get(at.b.id);
+    const now = supersetLetters(next, CORE).get(at.b.id);
     restructure(next, `${status}${was && now !== was ? ` · now Superset ${now}` : ""}`);
   };
   /**
@@ -1111,15 +1106,15 @@ export function TrainScreen() {
   const moveSection = (blockId: string, to: "accessories" | "core"): string | null => {
     const b = session.blocks.find((x) => x.id === blockId && x.kind === "accessory");
     if (!b) return null;
-    const from = blockGroup(b, structure) as "accessories" | "core";
-    const fromIdx = groupBlocks(session, from, structure).indexOf(b);
+    const from = blockGroup(b, CORE) as "accessories" | "core";
+    const fromIdx = groupBlocks(session, from, CORE).indexOf(b);
     const wasSection = b.section;
     const next = moveToSection(session, blockId, to);
     if (next === session) return null;
     const what = blockTitle(b);
     const where = to === "core" ? "Core" : "Accessories";
-    const pos = groupBlocks(next, to, structure).findIndex((x) => x.id === blockId) + 1;
-    const now = supersetLetters(next, structure).get(blockId);
+    const pos = groupBlocks(next, to, CORE).findIndex((x) => x.id === blockId) + 1;
+    const now = supersetLetters(next, CORE).get(blockId);
     tick();
     commit(next, {
       message: `${what} moved to ${where}`,
@@ -1242,7 +1237,7 @@ export function TrainScreen() {
           if (cur.blocks.length >= MAX_BLOCKS) return `Can't undo: a session holds up to ${MAX_BLOCKS} blocks`;
           const blocks = [...cur.blocks];
           blocks.splice(Math.min(at, blocks.length), 0, block);
-          out = normalizeSectionOrder({ ...cur, blocks }, structure);
+          out = normalizeSectionOrder({ ...cur, blocks }, CORE);
         }
         // A rehab block it cleared holds it again: no longer cleared.
         return block.kind === "rehab" ? withClearedRehab(out, out) : out;
@@ -1349,9 +1344,9 @@ export function TrainScreen() {
     isPreview || (!lastLogged && !isStrengthStarted(session))
       ? null
       : !session.completedAt
-        ? nextOpenSet(session, lastLogged, structure)
+        ? nextOpenSet(session, lastLogged, CORE)
         : lastLogged && session.blocks.find((b) => b.id === lastLogged.blockId)?.kind === "rehab"
-          ? nextOpenSet({ ...session, blocks: session.blocks.filter((b) => b.kind === "rehab") }, lastLogged, structure)
+          ? nextOpenSet({ ...session, blocks: session.blocks.filter((b) => b.kind === "rehab") }, lastLogged, CORE)
           : null;
   const nextIsBarbell =
     !!nextUp && nextUp.ex.measure === "reps" && (nextUp.block.kind === "primary" || exById(nextUp.ex.exerciseId)?.category === "primary");
@@ -2192,9 +2187,9 @@ export function TrainScreen() {
         moveTo={
           managed?.kind === "accessory"
             ? {
-                to: blockGroup(managed, structure) === "core" ? "Accessories" : "Core",
+                to: blockGroup(managed, CORE) === "core" ? "Accessories" : "Core",
                 onMove: () => {
-                  const status = moveSection(managed.id, blockGroup(managed, structure) === "core" ? "accessories" : "core");
+                  const status = moveSection(managed.id, blockGroup(managed, CORE) === "core" ? "accessories" : "core");
                   if (status) setStructureStatus(status);
                 },
               }
@@ -2414,14 +2409,14 @@ export function TrainScreen() {
                   className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
                   onClick={() => {
                     setActions(null);
-                    moveSection(actionsBlock.id, blockGroup(actionsBlock, structure) === "core" ? "accessories" : "core");
+                    moveSection(actionsBlock.id, blockGroup(actionsBlock, CORE) === "core" ? "accessories" : "core");
                     // Its options button moved with the block (the same ids, in the other subsection).
                     focusWhenReady(exControl(actions, "options"));
                   }}
                 >
                   <ArrowRightLeft size={16} aria-hidden className="shrink-0 text-mute" />
                   <span>
-                    Move to {blockGroup(actionsBlock, structure) === "core" ? "Accessories" : "Core"}
+                    Move to {blockGroup(actionsBlock, CORE) === "core" ? "Accessories" : "Core"}
                     <span className="block text-xs text-fg-2">
                       {actionsBlock.exercises.length > 1 ? `The whole Superset ${letters.get(actionsBlock.id) ?? ""}` : "With its sets"}
                     </span>
@@ -2436,7 +2431,7 @@ export function TrainScreen() {
                   setActions(null);
                   // The options button that opened this sheet is gone with the row it was on: on to its Bring back —
                   // or, the last of its part skipped (the part is Not today now), the part's.
-                  const part = actionsBlock.kind === "rehab" ? null : blockGroup(actionsBlock, structure);
+                  const part = actionsBlock.kind === "rehab" ? null : blockGroup(actionsBlock, CORE);
                   focusWhenReady(
                     () =>
                       exControl(actions, "unskip")() ??

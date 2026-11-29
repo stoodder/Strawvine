@@ -113,7 +113,7 @@ export function supersetLetters(session: Session, opts: StructureOpts = {}): Rea
   return out;
 }
 
-/** The accessory blocks (Accessories and Core) in the order the workout lists them. */
+/** Every accessory block (Accessories' and Core's) in stored order: the list of a page without subsections. */
 export const accessoryBlocks = (session: Session): Block[] => session.blocks.filter((b) => b.kind === "accessory");
 
 /**

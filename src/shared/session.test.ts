@@ -1175,7 +1175,7 @@ describe("Core and rehab in the session (SPEC §6.5, §6.8)", () => {
   const shape = (s: Session) =>
     s.blocks.map((b) => `${b.kind}${b.section ? `:${b.section}` : ""}[${b.exercises.map((e) => e.exerciseId).join("|")}]`).join(" ");
   const NEXT_MON = "2026-12-07";
-  /** Pre-fill for the new Train (Strength's subsections: flag `trainDay`). */
+  /** Pre-fill as Train and Today file it: into Strength's subsections, Accessories then Core (SPEC §6.5). */
   const CORE = { core: true };
 
   it("pre-fill from a session saved before subsections: a block of core exercises only lands in Core (stored last); others stay", () => {
@@ -1187,7 +1187,7 @@ describe("Core and rehab in the session (SPEC §6.5, §6.8)", () => {
     expect(shape(buildSession(NEXT_MON, ctx([old]), CORE))).toBe("primary[1] accessory[10] accessory[10|11] accessory:core[11]");
   });
 
-  it("pre-fill without the subsections (flag off, the default) is exactly as before: the template's order, no section written", () => {
+  it("pre-fill without the subsections (no `core`, the default: the plan comparisons) is exactly as before: the template's order, no section written", () => {
     // The owner's Monday today: a core couplet between two accessories.
     const old = prior([
       { id: "f", kind: "accessory", exercises: [fly()] },
@@ -1198,7 +1198,7 @@ describe("Core and rehab in the session (SPEC §6.5, §6.8)", () => {
     expect(shape(next)).toBe("primary[1] accessory[10] accessory[11|11] accessory[10]");
     expect(next.blocks.every((b) => !("section" in b))).toBe(true);
     expect(shape(buildSession(NEXT_MON, ctx([old]), { core: false }))).toBe(shape(next));
-    // A template from a device with the flag on (Core stored last) reads in its stored order, untagged.
+    // A template filed into subsections (Core stored last) reads in its stored order, untagged.
     const tagged = prior([
       { id: "f", kind: "accessory", exercises: [fly()] },
       { id: "c", kind: "accessory", exercises: [hollow()], section: "core" },

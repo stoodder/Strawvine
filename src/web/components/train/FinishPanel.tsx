@@ -140,7 +140,7 @@ export function FinishPanel({
   dock = false,
   layoutChangedAt = 0,
   compact = false,
-  guardrail = null,
+  guardrail,
 }: {
   session: Session;
   doneSets: number;
@@ -163,8 +163,8 @@ export function FinishPanel({
    * was finished at the day's last fold moment and hasn't been open since): StrengthDone.
    */
   compact?: boolean;
-  /** The guardrail (sets left: mark the rest not today). Null: the plain question. */
-  guardrail?: FinishGuardrail | null;
+  /** The guardrail: what is left, and finishing with the rest marked not today. */
+  guardrail: FinishGuardrail;
 }) {
   const [confirming, setConfirming] = useState(false);
   const hintId = useId();
@@ -272,16 +272,10 @@ export function FinishPanel({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            {guardrail?.left ? (
-              <p id={hintId} className="text-sm text-fg-2">
-                {guardrail.left}
-              </p>
-            ) : (
-              <p id={hintId} className="text-sm text-fg-2">
-                Finish with <span className="num text-fg">{unlogged}</span> {unlogged === 1 ? "set" : "sets"} unlogged?
-              </p>
-            )}
-            {guardrail?.onFinishMarkingRest ? (
+            <p id={hintId} className="text-sm text-fg-2">
+              {guardrail.left}
+            </p>
+            {guardrail.onFinishMarkingRest ? (
               // One button a line: the long label never squeezes into half the width (320 px).
               <div className="mt-3 flex flex-col gap-3">
                 <button
@@ -319,7 +313,7 @@ export function FinishPanel({
                   }}
                   autoFocus
                 >
-                  {guardrail ? "Keep going" : "Keep logging"}
+                  Keep going
                 </button>
                 <button
                   type="button"
