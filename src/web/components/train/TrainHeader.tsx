@@ -289,7 +289,7 @@ export function TrainHeader({
           // Plain small text rather than the wide mono label: "Cycle 2 · Week 1 of 5" still fits beside the dates on a 375 px phone.
           className={clsx(
             "tap -mr-2 ml-auto inline-flex min-h-11 items-center gap-1 px-2 text-xs whitespace-nowrap",
-            "max-[359px]:gap-0.5 max-[359px]:pl-0 max-[359px]:text-[0.6875rem]",
+            "max-[359px]:gap-0.5 max-[359px]:pl-0 max-[359px]:text-caption",
             programLink.deload ? "text-fg-2" : "text-mute",
           )}
         >

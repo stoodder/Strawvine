@@ -54,13 +54,13 @@ const args = new Set(process.argv.slice(2));
  */
 export const TYPE_SCALE = new Map([
   ["0.625rem", "micro: units and plate chips on set buttons / the rest pill"],
-  ["0.6875rem", "caption: `.label`, sub-lines under stats and macros"],
+  ["0.6875rem", "caption size; prefer `text-caption`, which grows in high contrast"],
   ["0.8125rem", "small numerals: the rest pill's next-set line"],
   ["0.9375rem", "row title: list and target names"],
   ["1.75rem", "stat value, medium (`Stat size=\"md\"`)"],
   // The one screen title: no fixed-size h1 (it overflowed narrow phones on some screens and not others).
   ["clamp(1.75rem,11vw,2.75rem)", "screen title (h1): shrinks on narrow phones and at 200% zoom (Today, Train, `ScreenHeader`)"],
-  ["max(0.45em,0.6875rem)", "a stat's unit, relative to its value but never below a caption"],
+  ["max(0.45em,var(--caption-size))", "a stat's unit, relative to its value but never below a caption (`text-caption`)"],
 ]);
 
 /** Surface steps for `bg-white/[α]` (ink-950 + white α). */
@@ -80,11 +80,7 @@ export const ALLOW = {
     // active:bg of round icon buttons.
     "src/web/components/ui.tsx": ["0.1"],
   },
-  "mute-on-tint": {
-    // Unselected weekday chips on the page background (ink-950 + white/0.04 ≈ 4.8:1 — passes there,
-    // but would not on a sheet). A candidate for text-fg-2.
-    "src/web/components/settings/fields.tsx": 1,
-  },
+  "mute-on-tint": {},
   "type-scale": {},
 };
 

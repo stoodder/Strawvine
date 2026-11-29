@@ -86,7 +86,7 @@ export function Stat({
         {value}
         {/* The unit may drop to its own line when there's no room (zoom), instead of overflowing. */}
         {unit && <wbr />}
-        {unit && <span className="ml-1 text-[max(0.45em,0.6875rem)] font-normal tracking-normal text-mute">{unit}</span>}
+        {unit && <span className="ml-1 text-[max(0.45em,var(--caption-size))] font-normal tracking-normal text-mute">{unit}</span>}
       </div>
       {sub && <div className="mt-1.5 text-xs text-mute">{sub}</div>}
     </div>
@@ -523,7 +523,7 @@ export function NumberInput({
         id={hintId}
         aria-live="polite"
         data-range-hint={rejected ? "" : undefined}
-        className="num absolute top-full left-0 mt-1 text-[0.6875rem] whitespace-nowrap text-warn"
+        className="num absolute top-full left-0 mt-1 text-caption whitespace-nowrap text-warn"
       >
         {rejected && (
           <>

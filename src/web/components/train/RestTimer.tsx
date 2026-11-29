@@ -252,7 +252,7 @@ export function RestTimer({
               <span
                 aria-hidden={secs > 0 ? undefined : true}
                 className={clsx(
-                  "num text-[0.6875rem] text-fg-2 transition-opacity duration-300",
+                  "num text-caption text-fg-2 transition-opacity duration-300",
                   secs > 0 ? "opacity-100" : "opacity-0",
                   // A load with many plates needs the room on the narrowest phones.
                   next?.crowded && "max-[399px]:hidden",
