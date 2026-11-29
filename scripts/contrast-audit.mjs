@@ -14,7 +14,10 @@
  *    the API, onboards (bench 225, cycle from Monday 2026-10-26) and seeds three weeks of history
  *    (scripts/lib/seed-history.mjs — the same data the e2e accessibility specs use);
  * 2. opens each screen on Monday 2026-10-26 in Chromium (a Pixel 7), with the ambient glow hidden,
- *    in standard and in high-contrast mode, and measures every text element;
+ *    in standard and in high-contrast mode, and measures every text element — Train also as a
+ *    finished day (last Wednesday's seeded session), a preview (tomorrow) and mid-rest, and its
+ *    sheets (add exercise, swap, set editor, AMRAP). A screen that changes data puts it back after
+ *    it is measured (`after`), so both modes measure the same day;
  * 3. prints what is below its ratio (screen, element, text, ratio, colours), adds it to the GitHub
  *    job summary, and writes contrast-audit.json to CONTRAST_AUDIT_OUT when set.
  *
@@ -45,11 +48,20 @@ const ONBOARDED = "2026-10-25";
 const CYCLE_START = "2026-10-26";
 const AUDIT_AT = new Date(2026, 9, 26, 10, 0, 0);
 
-/** Screens: name, path, an optional step to run once it is open, and optionally the part to measure. */
+/** The Monday's main lift (week 1: Push). */
+const MAIN_LIFT = "Bench press";
+/** A set's check on Train (it logs / unlogs the set): "Bench press set 1: 170 × 6". */
+const setCheck = (page, n) => page.getByRole("button", { name: new RegExp(`^${MAIN_LIFT} set ${n}:`) });
+
+/**
+ * Screens: name, path, an optional step to run once it is open, optionally the part to measure,
+ * and optionally a step that undoes what `step` changed, once measured.
+ */
 const SCREENS = [
   ["Today", "/", null],
-  // The checklist is an accordion: one editor open at a time.
-  ...["Morning check-in", "Nutrition", "Steps", "Metcon", "Zone 2"].map((row) => [
+  // The checklist is an accordion: one editor open at a time. (Metcon and Zone 2 are edited on Train:
+  // their rows are links there.)
+  ...["Morning check-in", "Nutrition", "Steps"].map((row) => [
     `Today (${row} open)`,
     "/",
     async (page) => {
@@ -66,13 +78,55 @@ const SCREENS = [
     },
   ]),
   ["Train", "/train", null],
+  // A finished day: last Wednesday's squat session (seeded, completed), its recap and done sections.
+  [
+    "Train (finished)",
+    "/train/2026-10-21",
+    async (page) => {
+      await page.locator("[data-recap]").first().waitFor();
+    },
+  ],
+  // A preview: tomorrow's plan (Pull), nothing to log yet.
+  ["Train (preview)", "/train/2026-10-27", null],
+  // Mid-rest: a set logged, the rest timer in the dock. Unlogged again after (that ends the rest too).
+  [
+    "Train (rest timer)",
+    "/train",
+    async (page) => {
+      await setCheck(page, 1).click();
+      await page.getByRole("group", { name: "Rest timer" }).waitFor();
+    },
+    null,
+    async (page) => {
+      await setCheck(page, 1).click();
+      await page.getByRole("group", { name: "Rest timer" }).waitFor({ state: "detached" });
+    },
+  ],
   // Sheets (only the sheet's own text: the page behind it is dimmed on purpose).
   [
     "Train (add exercise sheet)",
     "/train",
     async (page) => {
-      await page.getByRole("button", { name: "Exercise", exact: true }).click();
+      await page.getByRole("button", { name: /^Add exercise to/ }).first().click();
       await page.getByRole("dialog").getByRole("textbox", { name: "Search or create exercise" }).waitFor();
+    },
+    "[role=dialog]",
+  ],
+  [
+    "Train (swap sheet)",
+    "/train",
+    async (page) => {
+      await page.getByRole("button", { name: `Swap ${MAIN_LIFT} for another lift` }).click();
+      await page.getByRole("dialog", { name: "Swap the main lift" }).waitFor();
+    },
+    "[role=dialog]",
+  ],
+  [
+    "Train (set editor sheet)",
+    "/train",
+    async (page) => {
+      await page.getByRole("button", { name: new RegExp(`^Edit ${MAIN_LIFT} set 1:`) }).click();
+      await page.getByRole("dialog").waitFor();
     },
     "[role=dialog]",
   ],
@@ -281,7 +335,7 @@ async function audit(base, call) {
     for (const highContrast of [false, true]) {
       await setHighContrast(call, highContrast);
       const mode = highContrast ? "high contrast" : "standard";
-      for (const [name, url, step, within] of SCREENS) {
+      for (const [name, url, step, within, after] of SCREENS) {
         await page.goto(url);
         await page.getByRole("heading", { level: 1 }).first().waitFor();
         if (highContrast) await page.locator('html[data-contrast="high"]').waitFor({ state: "attached" });
@@ -314,6 +368,7 @@ async function audit(base, call) {
           `contrast-audit: ${name} (${mode}): ${results.length} texts, ${failing.length} below ${highContrast ? "7:1" : "4.5:1"}`,
         );
         for (const r of failing) findings.push({ screen: name, mode, ...r });
+        if (after) await after(page);
       }
     }
     await context.close();
