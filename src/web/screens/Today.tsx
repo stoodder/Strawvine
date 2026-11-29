@@ -12,7 +12,7 @@ import { emptyDayLog } from "../../shared/empty";
 import type { DayLog, DayLogPatch } from "../../shared/schemas";
 import { daySections } from "../../shared/sections";
 import { buildSession, nextSession, sessionDoneEarly, strengthCounts } from "../../shared/session";
-import { zone2MachineFor, zone2Machines as zone2MachineList } from "../../shared/zone2";
+import { zone2MachineFor } from "../../shared/zone2";
 import { Bar, Section, severityClass, severityColor, Stat } from "../components/ui";
 import { Calibration } from "../components/Calibration";
 import { FloorNote } from "../components/FloorNote";
@@ -95,11 +95,9 @@ export function TodayScreen() {
   const { done: setsDone, total: setsTotal } = sess ? strengthCounts(sess) : { done: 0, total: 0 };
   // Only on today: what's coming up next on the program (links to its preview on Train).
   const upcoming = useMemo(() => (isToday ? nextSession(today, data) : null), [isToday, today, data]);
-  // The Zone 2 machine a day starts on (the last one used) and the machines offered: from the day logs, never stored.
-  const zone2Machines = useMemo(
-    () => ({ last: zone2MachineFor(date, data.days), machines: zone2MachineList(data.days, date) }),
-    [date, data.days],
-  );
+  // The Zone 2 machine a day starts on (the last one used), for the row's activity: from the day logs, never stored.
+  // Only that: the machines offered are Train's editor's business.
+  const zone2Last = useMemo(() => zone2MachineFor(date, data.days), [date, data.days]);
 
   /** The day on Train: the lift, metcon, Zone 2 and rehab rows lead to their sections there (each edited only there). */
   const trainPath = isToday ? "/train" : `/train/${date}`;
@@ -118,10 +116,14 @@ export function TodayScreen() {
     today,
   };
 
-  // The day's rehab, as Train shows it (planned, or held by the day's session): rows under the checklist, not part of it.
-  const rehab = useMemo(() => {
+  // The day's sections as Train shows them: the rehab (planned, or held by the day's session) — rows under the checklist,
+  // not part of it — and a Metcon or Zone 2 marked Not today there, which their rows say (still open: a skip closes nothing).
+  const { rehab, notToday } = useMemo(() => {
     const sections = daySections(date, data, { today });
-    return sections.some((s) => s.key === "rehab") ? rehabRows(sections, date, trainPath) : [];
+    return {
+      rehab: sections.some((s) => s.key === "rehab") ? rehabRows(sections, date, trainPath) : [],
+      notToday: sections.flatMap((s) => ((s.key === "metcon" || s.key === "zone2") && s.status === "skipped" ? [s.key] : [])),
+    };
   }, [date, data, today, trainPath]);
 
   // A value saved as its field is left for the next one must not move that next field. So while a field is
@@ -373,12 +375,13 @@ export function TodayScreen() {
           stepTarget={dayTargets.steps}
           lift={lift}
           trainPath={trainPath}
-          zone2Machines={zone2Machines}
+          zone2Last={zone2Last}
+          notToday={notToday}
           holding={typing}
           saved={saved}
         />
-        {rehabShown.map((r) => (
-          <RehabRow key={r.key} row={rehab.find((x) => x.key === r.key) ?? r} />
+        {rehabShown.map((r, i) => (
+          <RehabRow key={r.key} row={rehab.find((x) => x.key === r.key) ?? r} first={i === 0} />
         ))}
         {upcoming && <NextSession next={upcoming} today={today} />}
       </Section>

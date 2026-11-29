@@ -13,7 +13,7 @@ import { emptyDayLog } from "../../../shared/empty";
 import type { ChecklistItem } from "../../../shared/gamify";
 import type { DayLog, DayLogPatch } from "../../../shared/schemas";
 import type { LastZone2Machine } from "../../../shared/zone2";
-import { DayChecklist, type Zone2Machines } from "./Checklist";
+import { DayChecklist } from "./Checklist";
 import { Zone2Body as Zone2Editor } from "../sections/Zone2Body";
 
 const DATE = "2026-11-03"; // a Tuesday
@@ -262,19 +262,30 @@ describe("Zone 2 row", () => {
   });
 
   it("names the day's machine: its own (none recorded with Zone 2 logged: cycling), else the last one used", () => {
-    const machines: Zone2Machines = { last: ROWED_THU, machines: PRESETS };
-    const { rerender } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} zone2Machines={machines} />);
+    const { rerender } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} zone2Last={ROWED_THU} />);
     expect(row().textContent).toBe("Zone 2, not doneRowing");
     // Chosen, nothing logged yet.
-    rerender(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Machine: "ski" }} zone2Machines={machines} />);
+    rerender(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Machine: "ski" }} zone2Last={ROWED_THU} />);
     expect(row().textContent).toBe("Zone 2, not doneSki erg");
     const logged = { ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30, zone2Kcal: 320 };
-    rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "row" }} zone2Machines={machines} />);
+    rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "row" }} zone2Last={ROWED_THU} />);
     expect(row().textContent).toBe("Zone 2, done30 minRowing · 320 kcal");
-    rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "Assault bike" }} zone2Machines={machines} />);
+    rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "Assault bike" }} zone2Last={ROWED_THU} />);
     expect(row().textContent).toBe("Zone 2, done30 minAssault bike · 320 kcal");
-    rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: null }} zone2Machines={machines} />);
+    rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: null }} zone2Last={ROWED_THU} />);
     expect(row().textContent).toBe("Zone 2, done30 minCycling · 320 kcal");
+  });
+
+  it("marked Not today on Train: says so, as Train does — in words to a screen reader too — and stays open", () => {
+    const day = { ...emptyDayLog(DATE), zone2Skipped: true };
+    const { rerender } = show(<DayChecklist {...props} items={items} day={day} zone2Last={ROWED_THU} notToday={["zone2"]} />);
+    expect(row().textContent).toBe("Zone 2, not todayNot today");
+    expect(row().textContent).not.toContain("Rowing");
+    // Done after all (data wins): what was done, not the skip.
+    rerender(
+      <DayChecklist {...props} items={done} day={{ ...day, zone2Done: true, zone2Minutes: 30 }} zone2Last={ROWED_THU} notToday={["zone2"]} />,
+    );
+    expect(row().textContent).toBe("Zone 2, done30 minCycling");
   });
 
   it("a long name gives way, never the reading", () => {

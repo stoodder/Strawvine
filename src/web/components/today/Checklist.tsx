@@ -6,7 +6,7 @@ import { weekdayName } from "../../../shared/dates";
 import type { ChecklistItem } from "../../../shared/gamify";
 import type { DayLog, DayLogPatch } from "../../../shared/schemas";
 import { substanceSummary } from "../../../shared/substances";
-import { DEFAULT_ZONE2_MACHINE, shownZone2Machine, zone2Activity, ZONE2_PRESETS, type LastZone2Machine } from "../../../shared/zone2";
+import { DEFAULT_ZONE2_MACHINE, shownZone2Machine, zone2Activity, type LastZone2Machine } from "../../../shared/zone2";
 import { compactSteps, fmt, minutesToHM } from "../../lib/format";
 import { Bar, CheckDot } from "../ui";
 import { useHeldWhile } from "../useHeldWhileTyping";
@@ -36,15 +36,10 @@ export interface LiftSummary {
   today?: string;
 }
 
-/** What the Zone 2 row needs to name the day's machine (SPEC §3.5), derived from the day logs. */
-export interface Zone2Machines {
-  /** `zone2MachineFor(date, days)`: the machine of the last earlier day with Zone 2. */
-  last: LastZone2Machine;
-  /** `zone2Machines(days, date)`: the machines offered (Train's Zone 2 editor offers them). */
-  machines: string[];
-}
+const NO_LAST_MACHINE: LastZone2Machine = { machine: DEFAULT_ZONE2_MACHINE, from: null };
 
-const NO_MACHINES: Zone2Machines = { last: { machine: DEFAULT_ZONE2_MACHINE, from: null }, machines: ZONE2_PRESETS.map((p) => p.key) };
+/** The rows logged on Train that can be Not today (`metconSkipped` / `zone2Skipped`). */
+export type NotTodayKey = "metcon" | "zone2";
 
 /** The rows logged on Train, by item: where each leads on the day's Train page (SPEC §3, §6.7). */
 const ON_TRAIN = { lift: "strength", metcon: "metcon", zone2: "zone2" } as const;
@@ -56,7 +51,9 @@ const ON_TRAIN = { lift: "strength", metcon: "metcon", zone2: "zone2" } as const
  * Row anatomy — the morning check-in, nutrition and steps are done by entering their value: the
  * row (and its dot, which is status) opens its editor. The lift, metcon and Zone 2 are logged on
  * Train, the one place each is edited: their row is a link to its section there (`/train#metcon`,
- * `/train/2026-11-02#zone2` on a past day), its dot status, its lines the day's summary.
+ * `/train/2026-11-02#zone2` on a past day), its dot status, its lines the day's summary. A Metcon
+ * or Zone 2 marked Not today on Train says so ("Not today", in words for a screen reader too) and
+ * stays open: a skip closes nothing (SPEC §3, §7).
  */
 export function DayChecklist({
   items,
@@ -65,7 +62,8 @@ export function DayChecklist({
   stepTarget,
   lift,
   trainPath = "/train",
-  zone2Machines = NO_MACHINES,
+  zone2Last = NO_LAST_MACHINE,
+  notToday = [],
   holding = false,
   saved,
 }: {
@@ -76,8 +74,13 @@ export function DayChecklist({
   lift: LiftSummary;
   /** The day on Train (`/train`, `/train/2026-11-02`): the metcon and Zone 2 rows lead to their sections there. */
   trainPath?: string;
-  /** The last Zone 2 machine used (absent: none used before), for the row's activity. */
-  zone2Machines?: Zone2Machines;
+  /** `zone2MachineFor(date, days)`: the last Zone 2 machine used (absent: none used before), for the row's activity. */
+  zone2Last?: LastZone2Machine;
+  /**
+   * The rows whose section is Not today, as the day's sections read it (`daySections`: skipped, nothing logged — data
+   * wins). Such a row says "Not today" and is still open.
+   */
+  notToday?: ReadonlyArray<NotTodayKey>;
   /**
    * A field is being typed in (`useTyping`): no row gains or loses a line meanwhile — its note
    * line, the steps bar — so that a value saved as its field is left can't move the field moved to.
@@ -90,8 +93,11 @@ export function DayChecklist({
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (k: string) => setOpen((o) => (o === k ? null : k));
   // The day's machine, else the one its first Zone 2 value will be saved with (the day's save fills it in).
-  const zone2Machine = shownZone2Machine(day, zone2Machines.last);
-  const summaries = new Map(items.map((item) => [item.key, summaryFor(item, day, stepTarget, lift, zone2Machine)]));
+  const zone2Machine = shownZone2Machine(day, zone2Last);
+  const skipped = (item: ChecklistItem) => !item.done && (notToday as ReadonlyArray<string>).includes(item.key);
+  const summaries = new Map(
+    items.map((item) => [item.key, skipped(item) ? NOT_TODAY : summaryFor(item, day, stepTarget, lift, zone2Machine)]),
+  );
   // The lines each row has now, and — while typing — the lines it had when typing began.
   const now = new Map(items.map((item) => [item.key, rowLines(item, summaries.get(item.key)!)]));
   const lines = useHeldWhile(now, holding);
@@ -107,7 +113,7 @@ export function DayChecklist({
         const has = lines.get(item.key) ?? now.get(item.key)!;
         if (item.key === "lift" || item.key === "metcon" || item.key === "zone2") {
           const href = item.key === "lift" ? lift.href : `${trainPath}#${ON_TRAIN[item.key]}`;
-          return <TrainRow key={item.key} item={item} summary={summary} lines={has} href={href} />;
+          return <TrainRow key={item.key} item={item} summary={summary} lines={has} href={href} notToday={skipped(item)} />;
         }
         const rowPatch = (p: DayLogPatch) => {
           saved?.mark(item.key);
@@ -139,6 +145,12 @@ export function DayChecklist({
  * readings and ratings.
  */
 type Summary = { value: ReactNode; sub?: ReactNode; note?: ReactNode };
+
+/**
+ * A Metcon or Zone 2 marked Not today on Train: what its section there says, and nothing else (it is still open). A
+ * screen reader hears it once, as the row's state (", not today").
+ */
+const NOT_TODAY: Summary = { value: null, sub: <span aria-hidden="true">Not today</span> };
 
 /**
  * What of a row decides its height beyond the label and the first line under it: whether it has a
@@ -305,6 +317,7 @@ function RowText({
   summary,
   lines,
   srState,
+  notToday = false,
   saved = false,
 }: {
   item: ChecklistItem;
@@ -312,6 +325,8 @@ function RowText({
   /** The lines the row has (see `RowLines`): the note line and the steps bar are there, or not, by this — whatever is in them is live. */
   lines: RowLines;
   srState: boolean;
+  /** Marked Not today on Train: said in place of "not done" (it is still open). */
+  notToday?: boolean;
   saved?: boolean;
 }) {
   return (
@@ -324,7 +339,7 @@ function RowText({
             check alone — with its word it would wrap the label onto a second line, for as long as it shows. */}
         <span className={clsx("@container block min-w-0 flex-1 text-[0.9375rem]", item.done ? "text-fg" : "text-fg-2")}>
           {item.label}
-          {srState && <span className="sr-only">{item.done ? ", done" : ", not done"}</span>}
+          {srState && <span className="sr-only">{item.done ? ", done" : notToday ? ", not today" : ", not done"}</span>}
           {/* Announced once by the checklist's status region, not from inside the button. */}
           <SavedTick show={saved} live={false} className="ml-2.5 align-[1px]" wordClassName="@max-[12rem]:hidden" />
         </span>
@@ -397,13 +412,26 @@ function ChecklistRow({
 }
 
 /** Logged on Train (the lift, metcon, Zone 2): the whole row is a link to its section there; the dot shows completion. */
-function TrainRow({ item, summary, lines, href }: { item: ChecklistItem; summary: Summary; lines: RowLines; href: string }) {
+function TrainRow({
+  item,
+  summary,
+  lines,
+  href,
+  notToday,
+}: {
+  item: ChecklistItem;
+  summary: Summary;
+  lines: RowLines;
+  href: string;
+  /** Marked Not today on Train (and still open). */
+  notToday: boolean;
+}) {
   const navigate = useNavigate();
   return (
     <div className="flex items-center gap-4 px-1">
       <StatusDot done={item.done} onActivate={() => navigate(href)} />
       <Link to={href} data-train-row={item.key} className="flex min-w-0 flex-1 items-center gap-4 rounded-lg py-3.5">
-        <RowText item={item} summary={summary} lines={lines} srState />
+        <RowText item={item} summary={summary} lines={lines} srState notToday={notToday} />
       </Link>
     </div>
   );

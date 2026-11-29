@@ -4,7 +4,7 @@
  * its state and summary, and neither editor is ever rendered on Today. Rehab gets a quiet row of
  * its own under the checklist, linking to its section, that is no part of closing the day.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, dateRange } from "../../shared/dates";
@@ -150,6 +150,21 @@ describe("Today's Metcon, Zone 2 and Lift rows", () => {
     expect(screen.getByRole("textbox", { name: "Morning weight" })).toBeTruthy();
   });
 
+  it("marked Not today on Train: the row says so, as Train does, and stays open — a skip closes nothing", () => {
+    const { unmount } = renderDay(data());
+    const before = leftToClose();
+    unmount();
+    renderDay(data({}, { metconSkipped: true, zone2Skipped: true }));
+    expect(rowLink("Metcon").textContent).toBe("Metcon, not todayNot today");
+    expect(rowLink("Zone 2").textContent).toBe("Zone 2, not todayNot today");
+    // Still counted in "N left": the day doesn't close on a skip.
+    expect(leftToClose()).toBe(before);
+    cleanup();
+    // Something logged after all (data wins): what was logged, not the skip.
+    renderDay(data({}, { zone2Skipped: true, zone2Minutes: 20 }));
+    expect(rowLink("Zone 2").textContent).toBe("Zone 2, not doneCycling");
+  });
+
   it("on a past day lead to that day's Train", () => {
     renderDay(data(), "/day/2026-11-02");
     expect(rowLink("Metcon").getAttribute("href")).toBe("/train/2026-11-02#metcon");
@@ -175,8 +190,8 @@ describe("Today's rehab row", () => {
 
     const { unmount } = renderDay(data({ settings: withKnee, sessions: [rehabOnly(TODAY, [true, false, false])] }));
     const [row] = rehabRows();
-    expect(row!.getAttribute("href")).toBe("/train#rehab");
-    expect(row!.textContent).toMatch(/^Rehab Knee rehab · Week 3 1\/3 sets/);
+    expect(row!.getAttribute("href")).toBe("/train#rehab-knee");
+    expect(row!.textContent).toMatch(/^Rehab Knee · Week 3 1\/3 sets/);
     expect(within(row!).getByText("1/3 sets")).toBeTruthy();
     expect(row!.textContent).toContain("Not part of closing the day");
     // Not a checklist row: the checklist, its count and the ring are what they were.
@@ -199,10 +214,74 @@ describe("Today's rehab row", () => {
     b.unmount();
     // A past day: partly logged reads as it is; nothing logged (its draft from Friday's session), not done.
     const c = renderDay(data({ settings: withKnee, sessions: [rehabOnly("2026-11-02", [true, false, false])] }), "/day/2026-11-02");
-    expect(rehabRows()[0]!.getAttribute("href")).toBe("/train/2026-11-02#rehab");
+    expect(rehabRows()[0]!.getAttribute("href")).toBe("/train/2026-11-02#rehab-knee");
     expect(within(rehabRows()[0]!).getByText("1/3 sets")).toBeTruthy();
     c.unmount();
     renderDay(data({ settings: withKnee, sessions: [rehabOnly("2026-10-30", [true, true, true])] }), "/day/2026-11-02");
     expect(within(rehabRows()[0]!).getByText("0/3 sets · not done")).toBeTruthy();
+  });
+
+  it("two blocks: a row each, each linking to its own block's section by its id — whatever their order — said once to be outside closing the day", () => {
+    const HIP: RehabProgram = { ...KNEE, id: "hip", name: "Hip rehab", start: "2026-10-26" };
+    for (const programs of [
+      [KNEE, HIP],
+      [HIP, KNEE],
+    ]) {
+      const { unmount } = renderDay(data({ settings: { ...settings, rehab: { programs } } }));
+      const rows = rehabRows();
+      expect(rows.map((r) => [r.dataset.rehabRow, r.getAttribute("href")])).toEqual([
+        ["knee", "/train#rehab-knee"],
+        ["hip", "/train#rehab-hip"],
+      ]);
+      expect(rows.map((r) => r.textContent!.split(",")[0])).toEqual(["Rehab Knee · Week 3 Not set up", "Rehab Hip · Week 2 Not set up"]);
+      // Once, on the first: not on every row.
+      expect(rows.map((r) => r.textContent!.includes("Not part of closing the day"))).toEqual([true, false]);
+      unmount();
+    }
+  });
+
+  it("the name beside the REHAB label: without its own word \"rehab\" (display only), and the week always there", () => {
+    const named = (name: string) => {
+      const { unmount } = renderDay(data({ settings: { ...settings, rehab: { programs: [{ ...KNEE, name }] } } }));
+      const text = rehabRows()[0]!.textContent!.split(" Not set up")[0];
+      unmount();
+      return text;
+    };
+    expect(named("Knee rehab")).toBe("Rehab Knee · Week 3");
+    expect(named("Rehab: shoulder")).toBe("Rehab shoulder · Week 3");
+    expect(named("REHAB")).toBe("Rehab Week 3");
+    expect(named("Prehab knee")).toBe("Rehab Prehab knee · Week 3");
+    // The name gives way on a narrow phone, the week never does.
+    renderDay(data({ settings: withKnee }));
+    const name = within(rehabRows()[0]!).getByText("Knee");
+    expect(name.className).toContain("truncate");
+    const week = within(rehabRows()[0]!).getByText("Week 3", { exact: false });
+    expect(week.className).toContain("shrink-0");
+    expect(week.className).not.toContain("truncate");
+  });
+
+  it("whether a row is there holds while a field is typed in (one arriving from a sync would move the journal)", async () => {
+    store.data = data();
+    const ui = () => (
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route path="/" element={<TodayScreen />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const { rerender } = render(ui());
+    expect(rehabRows()).toHaveLength(0);
+    const journal = screen.getByRole("textbox", { name: "Journal" });
+    act(() => journal.focus());
+    // A rehab block arrives (another device) while the journal is typed in: no row yet.
+    store.data = data({ settings: withKnee });
+    rerender(ui());
+    expect(rehabRows()).toHaveLength(0);
+    // Left: it shows.
+    act(() => journal.blur());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(rehabRows()).toHaveLength(1);
   });
 });
