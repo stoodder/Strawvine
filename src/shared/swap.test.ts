@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "./defaults";
 import { amrapPrs, checklist } from "./gamify";
-import { currentMax, mainLiftSets, cyclePosition } from "./program";
+import { currentMax, mainLiftSets, cyclePosition, scheduledProgramDay, shiftCycleStart } from "./program";
 import { sessionSchema, type Block, type Exercise, type MaxEntry, type Session } from "./schemas";
-import { buildSession, buildSessionFrom, mainLiftAdded, mainLiftSwap, planChanged, plannedLiftOf, planSignature, templateSource } from "./session";
+import {
+  buildSession,
+  buildSessionFrom,
+  mainLiftAdded,
+  mainLiftSwap,
+  planChanged,
+  plannedLiftOf,
+  plannedSession,
+  planSignature,
+  templateSource,
+} from "./session";
 import { addBlocked, recalculateMainLift, removeMainLift, swapBlocked, swapChoices, swapMainLift, swapSuggestion, undoSwap } from "./swap";
 
 const ids = { bench: 1, deadlift: 2, backSquat: 3, frontSquat: 4, strictPress: 5 };
@@ -518,6 +528,25 @@ describe("swap and Recalculate keep Core and rehab (SPEC §6.8)", () => {
     const moved = full(buildSessionFrom(WED, TUE, history));
     expect(main(recalculateMainLift(moved, newMax)).exercises[0]!.exerciseId).toBe(ids.backSquat);
     expect(others(recalculateMainLift(moved, newMax))).toEqual(others(moved));
+  });
+
+  it("on a day Strength isn't scheduled (the program moved a week later), the plan holds no strength and Recalculate takes the main lift out", () => {
+    const tue = { ...full(buildSession(TUE, history)), notes: "knee ok" };
+    const later = { ...history, settings: { ...settings, program: shiftCycleStart(settings.program, 1, TUE) } };
+    expect(scheduledProgramDay(later.settings.program, TUE)).toBeNull();
+    // The pre-fill alone would still carry last week's accessories; the plan Train shows has none.
+    expect(buildSession(TUE, later).blocks.length).toBeGreaterThan(0);
+    const plan = plannedSession(TUE, later);
+    expect(plan.blocks).toEqual([]);
+    expect([plan.primaryMaxLb, plan.planSig]).toEqual([null, null]);
+    expect(plannedSession(TUE, history)).toMatchObject({ label: buildSession(TUE, history).label, planSig: planSignature(TUE, history) });
+    const r = recalculateMainLift(tue, later);
+    expect(r.blocks.some((b) => b.kind === "primary")).toBe(false);
+    expect(r.blocks).toEqual(others(tue));
+    expect(r.notes).toBe("knee ok");
+    expect([r.label, r.cycle, r.week, r.deload, r.planSig]).toEqual([plan.label, plan.cycle, plan.week, plan.deload, null]);
+    // No max comes from a plan that calculates none: the session's own stays.
+    expect(r.primaryMaxLb).toBe(tue.primaryMaxLb);
   });
 
   it("the swap sheet's 'still to do this week' and the suggestion read main lifts only, never rehab", () => {

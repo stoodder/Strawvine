@@ -11,7 +11,6 @@ import { addDays, type ISODate } from "./dates";
 import { currentMax, cyclePosition, planAt, programDayFor } from "./program";
 import type { Block, Session } from "./schemas";
 import {
-  buildSession,
   buildSessionFrom,
   mainLiftAdded,
   mainLiftBlock,
@@ -19,6 +18,7 @@ import {
   planDateOf,
   planHasNoMainLift,
   planSignature,
+  plannedSession,
   type BuildContext,
 } from "./session";
 
@@ -113,7 +113,8 @@ export function removeMainLift(session: Session, ctx: Pick<Ctx, "settings">): { 
 
 /**
  * "Recalculate" (the plan changed, a new max, a main lift missing): the session's main lift as the
- * plan calculates it now for its program day (`plannedFor ?? date`) — or, swapped or added, that
+ * plan calculates it now for its program day (`plannedFor ?? date`; on its own date, the plan as
+ * Train shows it, `plannedSession`: none on a day Strength isn't scheduled) — or, swapped or added, that
  * lift's (this week's scheme on its max), unless the plan now has that lift itself — with the
  * plan's label, cycle, week, deload, max and signature. Only the main block is replaced (fresh
  * ids; it stays skipped when it was): accessories, Core and rehab blocks, notes and everything
@@ -121,7 +122,7 @@ export function removeMainLift(session: Session, ctx: Pick<Ctx, "settings">): { 
  */
 export function recalculateMainLift(session: Session, ctx: BuildContext): Session {
   const plannedFor = session.plannedFor ?? null;
-  const planFresh = plannedFor ? buildSessionFrom(plannedFor, session.date, ctx) : buildSession(session.date, ctx);
+  const planFresh = plannedFor ? buildSessionFrom(plannedFor, session.date, ctx) : plannedSession(session.date, ctx);
   const freshPrimary = mainOf(planFresh);
   const unplanned = mainLiftSwap(session)?.to ?? mainLiftAdded(session, ctx);
   const swapPlan =

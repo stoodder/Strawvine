@@ -4,7 +4,7 @@ import { ArrowRightLeft, Check, Link2, ListChecks, Pencil, Plus, SkipForward, Tr
 import { addDays, isISODate, WEEKDAY_SHORT, weekdayName } from "../../shared/dates";
 import { trainingPrefs } from "../../shared/defaults";
 import { amrapPrs } from "../../shared/gamify";
-import { currentMax, planAt, planTargets, programDayFor, progressionGain, scheduledProgramDay } from "../../shared/program";
+import { currentMax, planAt, planTargets, programDayFor, progressionGain } from "../../shared/program";
 import {
   rehabBlocks,
   rehabCleared,
@@ -39,7 +39,6 @@ import {
   accessoryHint,
   blankSet,
   blockComplete,
-  buildSession,
   buildSessionFrom,
   effectiveSession,
   effectiveTargetWeight,
@@ -54,6 +53,7 @@ import {
   newId,
   nextSetAfter,
   planChanged,
+  plannedSession,
   resetStrength,
   sessionDoneEarly,
   setsForAddedExercise,
@@ -80,6 +80,7 @@ import {
 } from "../../shared/sessionStructure";
 import {
   addBlocked,
+  recalculateMainLift,
   removeMainLift,
   swapBlocked,
   swapChoices,
@@ -236,17 +237,12 @@ export function TrainScreen() {
   const weekday = weekdayName(date);
 
   /**
-   * Today's plan as the program + history would build it right now. It holds strength only on a day
-   * Strength is scheduled (`scheduledProgramDay`, as `daySections` reads it):
-   * before the first cycle or in a pause (SPEC §6.4) the day has no Strength section, and its notes or
-   * rehab saved alone must not save a strength draft that would make one appear above them.
+   * Today's plan as the program + history would build it right now (`plannedSession`: strength only
+   * on a day Strength is scheduled, so notes or rehab saved alone before the first cycle or in a
+   * pause never save a strength draft that would make a Strength section appear above them).
    */
   const fresh = useMemo(
-    () => {
-      const built = buildSession(date, data, CORE);
-      if (scheduledProgramDay(data.settings.program, date) || !built.blocks.length) return built;
-      return { ...built, blocks: [], primaryMaxLb: null, planSig: null };
-    },
+    () => plannedSession(date, data, CORE),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [date, data.settings, data.maxEntries, data.exercises, data.sessions],
   );
@@ -593,23 +589,8 @@ export function TrainScreen() {
   // A day whose plan was done early holds an extra session (if any), not the plan: nothing to recalculate.
   const offerRecalc = !isPreview && !earlyDone && (programMoved || maxChanged || missingPrimary);
 
-  const recalcPrimary = () => {
-    // A skipped main lift stays skipped through a recalculation; a swapped one stays swapped.
-    const nextPrimary = planPrimary && (primarySkipped ? { ...planPrimary, skipped: true } : planPrimary);
-    commit(
-      {
-        ...session,
-        label: planFresh.label,
-        cycle: planFresh.cycle,
-        week: planFresh.week,
-        deload: planFresh.deload,
-        primaryMaxLb: swapPlan?.primaryMaxLb ?? planFresh.primaryMaxLb ?? session.primaryMaxLb,
-        planSig: planFresh.planSig,
-        blocks: [...(nextPrimary ? [nextPrimary] : []), ...session.blocks.filter((b) => b.kind !== "primary")],
-      },
-      { message: "Main lift recalculated" },
-    );
-  };
+  // A skipped main lift stays skipped through a recalculation; a swapped one stays swapped.
+  const recalcPrimary = () => commit(recalculateMainLift(session, data), { message: "Main lift recalculated" });
 
   const addMainSet = () => {
     if (!primaryBlock || !primaryEx || primaryEx.sets.length >= MAX_SETS) return;

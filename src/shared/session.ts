@@ -492,6 +492,20 @@ export function buildSession(date: ISODate, ctx: BuildContext, opts: PrefillOpts
 }
 
 /**
+ * The day's strength plan as Train shows and recalculates it: `buildSession`, holding strength only
+ * on a day Strength is scheduled (`scheduledProgramDay`, as `daySections` reads it). Before the
+ * first cycle or in a pause (SPEC §6.4) the day has no Strength section: its blocks, max and plan
+ * signature are empty (label, cycle, week and deload stay what `buildSession` gives), so notes or
+ * rehab saved alone don't save a strength draft that would make one appear above them, and a
+ * recalculation there brings no main lift back. `opts` as `buildSession`.
+ */
+export function plannedSession(date: ISODate, ctx: BuildContext, opts: PrefillOpts = {}): Session {
+  const built = buildSession(date, ctx, opts);
+  if (scheduledProgramDay(ctx.settings.program, date) || !built.blocks.length) return built;
+  return { ...built, blocks: [], primaryMaxLb: null, planSig: null };
+}
+
+/**
  * "Do this session today": the plan for `sourceDate` — its main lift for that program day and
  * week, and the accessories carried into it — saved under `targetDate`. Keeps the source day's
  * label, cycle, week and plan signature, and records `plannedFor: sourceDate` so pre-fill, the
