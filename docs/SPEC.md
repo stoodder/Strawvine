@@ -57,13 +57,16 @@ All fields are optional and can be edited at any time during the day (or later).
   "CrossFit"; "Rowing · 320 kcal", "Cycling"), the whole row leading to its section on Train — `/train#metcon`,
   `/train#zone2`, `/train#strength`, and `/train/2026-11-02#…` on a past day. Train opens a folded section arrived at
   this way, and its heading takes focus. Today has no Metcon or Zone 2 editor and no check of their own; the
-  checklist's items, order, done rules and ring are unchanged. The morning check-in, nutrition and steps keep their
-  editors on Today.
+  checklist's items, order, done rules and ring are unchanged. A Metcon or Zone 2 marked Not today on Train (and
+  nothing logged: data wins) reads "Not today" on its row too — its line, and its state to a screen reader — and
+  stays open: it still counts in "N left". The morning check-in, nutrition and steps keep their editors on Today.
 - **The rehab row.** On a day a rehab block plans or holds rehab (as Train shows it, §6.7), a quiet row under the
-  checklist reads "Rehab · Knee rehab · Week 2 · 2/9 sets ›" — or Done, Not today, Not set up, "… · not done" on a past
-  day — and links to its section on Train (`#rehab`; a second block's `#rehab-2`). It has the dashed dot of the "Next"
-  row, never filled: it is no checklist item, counts toward neither closing the day nor the streak (§7), and says so
-  to a screen reader. A day without rehab reads exactly as before.
+  checklist reads "REHAB Knee · Week 2 · 2/9 sets ›" — or Done, Not today, Not set up, "… · not done" on a past
+  day. Beside the REHAB label the block's name is shown without a "rehab" word at its start or end ("Knee rehab" →
+  "Knee"; display only, the name is the owner's), and on a narrow phone the name gives way, never the week or the
+  state. It links to its block's section on Train by the block's id (`#rehab-knee`; §6.7). It has the dashed dot of
+  the "Next" row, never filled: it is no checklist item, counts toward neither closing the day nor the streak (§7),
+  and says so to a screen reader, once (on the first row). A day without rehab reads exactly as before.
 - The day ends at **midnight local time**.
 - Raw entries are the source of truth; **all derived numbers are recomputed** from them, so editing
   any past day ripples forward correctly.
@@ -359,8 +362,12 @@ while the minimum is holding the target up, §4.4). The Zone 2 kcal total covers
 In a week a rehab block (§6.8) was in force on one of its days, the card also counts **rehab**: the sessions each
 block in force planned that week, and those done — done as its section reads it (every set not skipped logged); one
 done on another day of the block that week (moved) counts for a planned one, never past them (`rehabWeekCounts`,
-`src/shared/rehab.ts`). It shows as a Rehab tile beside the other counts, and the shared text adds "· Rehab 2/3" to
-their line. In a week no block was in force there is no rehab at all — the check-in, shared text included, reads
+`src/shared/rehab.ts`). A block that planned none that week (in force only on days that aren't its weekdays) has
+nothing to stand in for: every session of it done on its days counts, as done of 0 ("1/0", as a metcon done on an
+unplanned day would read) — never dropped. It shows as a quiet line under the Lifts / Metcon / Zone 2 tiles, not one
+of them ("REHAB 2/3 sessions", a check when met, "none planned" when nothing was planned or done), and the shared
+text adds "· Rehab 2/3" to their line. In a week no block was in force there is no rehab at all — the check-in,
+shared text included, reads
 exactly as it did before rehab existed. Rehab stays outside the checklist and the streak.
 
 The card opens with a one-line **verdict**: the week's trend change against the plan (`weeklyRate` / `weeklyVerdict`,
@@ -1063,8 +1070,14 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
   "· Rehab not today"; "Rest day · nothing planned"; "Rest day · Zone 2 added" when only added sections are there;
   PREVIEW · "4 sections planned"; "Rehab · not set up yet" when that is all.
 - **The rail** (two or more sections): one node per section, each a link to it (`#metcon`, `#strength`, `#rehab`,
-  `#rehab-2`, `#zone2`) that scrolls it in and focuses its heading; a folded Metcon or Zone 2 opens as it is tapped
-  (view state). Arriving at `/train#zone2` (Today's rows link there, §3) does the same. Node states: a lit check
+  `#zone2`) that scrolls it in and focuses its heading; a folded Metcon or Zone 2 opens as it is tapped
+  (view state). A rehab section's anchor is by its block, never its place: `#rehab` while it is the day's only one,
+  else `#rehab-<block id>` (`#rehab-knee`, `#rehab-hip`). Either finds the block's section — Today's rehab rows link
+  `#rehab-<block id>` — and a bare `#rehab` is the first. Arriving at `/train#zone2` (Today's rows link there, §3)
+  does the same, in the app or loaded cold or reloaded: a URL with a hash lands on its section, never on a scroll
+  position saved before (Back and Forward still return where each page was left), and a section that arrives a
+  moment after the page (the day's data) is jumped to as it does — unless the page is put to use first. Node
+  states: a lit check
   (done), a ring filling with the sets (in progress, "5/16"), an open ring (to do), hatched (Not today), a dash (Not
   done), a dashed ring (Planned); under each, the name and a short status — "Done Sun" for a plan done early, a done
   Zone 2's minutes, a preview's "14 sets" / "30 min", rehab's "Not set up". The words are the link's content ("Strength,
@@ -1079,12 +1092,16 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
 - **Metcon and Zone 2** sections are their editors (§3.5, §5), the one place they are edited: the check sits in the
   head's check column — decided as the finger lands, on the live day (§3) — and Zone 2's ticks with the plan's minutes
   when none are entered. The meta goes from the plan to the summary ("Fran · 4:12 · New best", "Rowing · 35 min ·
-  320 kcal"; only the machine name truncates). Not today writes `metconSkipped` / `zone2Skipped` through the day's
+  320 kcal"; only the machine name truncates). A metcon logged without a benchmark is named by the first line of its
+  notes in the folded summary only: open, the notes are in their field below and the head says "CrossFit" — said
+  once. Not today writes `metconSkipped` / `zone2Skipped` through the day's
   save, with an Undo toast ("Metcon: not today · Undo") that sets only that field back, and only while it is still
-  skipped; the muted line says the checklist item is still open ("CrossFit · open on Today", a past day's "… · left
-  open"). They fold only when their day is opened, or by hand — never as the app comes back to the foreground. A
-  Metcon written in on the page holds celebrations while it stays open: a benchmark PR it
-  earned shows once it is folded or the page is left. A preview shows their heads only.
+  skipped; the muted line says the checklist item is still open ("CrossFit · still open", to a screen reader "…
+  in Close the day"; a past day's "… · left open"), and Today's row says "Not today" (§3). They fold only when
+  their day is opened, or by hand — never as the app comes back to the foreground. While the Metcon is written in, celebrations
+  wait: while a field of it has focus, and for a short calm (about a second) after its last edit or a field of it is
+  left — so a benchmark PR its score earned never pops over the field moved to next. Then they come, the section
+  open or not ("Day closed" included): an open Metcon alone holds nothing. A preview shows their heads only.
 - **Strength** is §6.5's: Main lift, Accessories and Core, Finish strength. **Rehab** is §6.8's.
 - **Add to the day**, after the last section: one quiet chip for each section the day doesn't have, in the day's order —
   Metcon, Strength, Rehab (only while a block is in force), Zone 2 — replacing the old rest-day empty state. Metcon,
