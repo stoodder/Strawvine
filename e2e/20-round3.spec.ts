@@ -52,7 +52,7 @@ test("skip the main lift: alone it makes Strength Not today; beside a logged acc
   const strength = page.locator("#strength");
   // The day's Strength is its main lift alone: skipped, Strength is Not today — no Finish, no question; Bring back.
   await page.getByRole("button", { name: "Skip Bench press today" }).click();
-  await expect(toastMessage(page, "Main lift skipped today")).toBeVisible();
+  await expect(toastMessage(page, "Main lift: not today")).toBeVisible();
   await expectFocusNotOnBody(page, "skipping the main lift");
   await expect(page.getByRole("button", { name: /^Bench press set 1:/ })).toHaveCount(0);
   await expect(strength).toHaveAttribute("data-state", "skipped");

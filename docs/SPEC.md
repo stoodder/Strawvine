@@ -703,7 +703,7 @@ accessory increment, rest timers — are one global set, not part of a plan.
       a load or a count it wasn't logged with: a set without one is "–" in a list ("2 × 10 · 25/– lb", "–/10 · 50 lb" —
       the count logged, never the target), and where a range would cover it the line says "up to" ("5 × 20 m · up to
       10 lb"); a set logged at 0 lb has no load. A folded superset is one row too: "Superset A", then each member
-      with its result (or "Skipped today").
+      with its result (or "Not today").
     - A main lift stopped part-way (**stop here** in its header, once a set is logged: its open sets leave the session,
       the toast "Bench press stopped after 2 sets · Undo"; the sets it still holds are all logged) is done, and stays open
       with its "2 sets skipped · Restore" notice like any block completed on the page. Folded, its row doesn't read as
@@ -769,7 +769,9 @@ accessory increment, rest timers — are one global set, not part of a plan.
   An exercise added to a session by hand pre-fills the same way from the last time it was done as an accessory (never
   skipped, a normal week before a deload one, targets not missed reps, loads scaled to the session's week); one never
   done starts at three sets of 10 reps, 30 seconds or 40 meters.
-- **Skip today:** an accessory can be marked skipped for one session. It stays in the session (and in next week's
+- **Skip today:** an accessory can be marked skipped for one session (its options' "Skip today"; its row, its folded
+  row, the superset sheet and the toast "Not today · stays in next Monday's plan · Undo" all say Not today; the main
+  lift's toast is "Main lift: not today"). It stays in the session (and in next week's
   pre-fill, un-skipped, with the numbers from the last time it was actually done), but its sets don't count toward
   volume, PRs or hints.
 - **Skip the main lift** (e.g. an injury; "skip" in its header, on today while nothing of it is logged — a past day

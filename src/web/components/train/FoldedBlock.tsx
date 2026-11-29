@@ -63,7 +63,7 @@ export interface FoldedItem {
   tag?: string;
   /** What its logged sets came to (`exerciseSummary`). */
   summary: ExerciseSummary;
-  /** Skipped today: it has no result. */
+  /** Skipped today ("Not today", as its row says open): it has no result. */
   skipped?: boolean;
 }
 
@@ -135,7 +135,7 @@ export function FoldedBlock({
       </span>
       {!superset && <span className="sr-only"> ({status ?? ALL_LOGGED}) </span>}
       {it.skipped ? (
-        <span className="label block">Skipped today</span>
+        <span className="label block">Not today</span>
       ) : (
         <ResultLine summary={it.summary} className={clsx(size === "main" && "mt-1", resultTone)} />
       )}

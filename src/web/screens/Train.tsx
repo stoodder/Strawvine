@@ -625,7 +625,7 @@ export function TrainScreen() {
       withFlag(session, skip),
       skip
         ? {
-            message: "Main lift skipped today",
+            message: "Main lift: not today",
             revert: (cur) => withFlag(cur, false),
             onUndone: () => focusWhenReady(mainControl("skip")),
           }
@@ -1177,7 +1177,7 @@ export function TrainScreen() {
       // The exercise is named by the row that just changed; keep the toast short.
       skipped
         ? {
-            message: `Skipped today · stays in next ${weekday}'s plan`,
+            message: `Not today · stays in next ${weekday}'s plan`,
             scope: ref,
             onUndone: () => focusWhenReady(exControl(ref, "options")),
           }
@@ -2149,7 +2149,7 @@ export function TrainScreen() {
           return {
             key: exKey(e, i, managed!.id),
             name: exName(e.exerciseId),
-            detail: e.skipped ? "Skipped today" : `${plural(e.sets.length, "set")}${done ? ` · ${done} logged` : ""}`,
+            detail: e.skipped ? "Not today" : `${plural(e.sets.length, "set")}${done ? ` · ${done} logged` : ""}`,
           };
         })}
         candidates={(managed ? movableInto(session, managed.id) : []).map((c) => ({

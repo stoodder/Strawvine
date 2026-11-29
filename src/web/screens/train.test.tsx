@@ -355,7 +355,7 @@ describe("set rows on Train", () => {
     await user.click((await options()).getByRole("button", { name: /^Log remaining sets/ }));
     expect(store.toasts.at(-1)).toBe("Pull-up · 1 set logged");
     await user.click((await options()).getByRole("button", { name: /^Skip today/ }));
-    expect(store.toasts.at(-1)).toBe("Skipped today · stays in next Monday's plan");
+    expect(store.toasts.at(-1)).toBe("Not today · stays in next Monday's plan");
     await user.click(await screen.findByRole("button", { name: "Curl options" }));
     await user.click(within(screen.getByRole("dialog", { name: "Curl" })).getByRole("button", { name: /^Remove —/ }));
     expect(store.toasts.at(-1)).toBe("Curl removed");
@@ -1311,7 +1311,7 @@ describe("done exercises fold to a summary row", () => {
     };
     store.data = { ...base(), sessions: [skipped] };
     renderTrain();
-    expect(folded("Superset A").textContent).toMatch(/A2Curl.*Skipped today/);
+    expect(folded("Superset A").textContent).toMatch(/A2Curl.*Not today/);
     expect(folded("Superset A").textContent).not.toMatch(/Curl.*10 ×/);
   });
 

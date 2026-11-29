@@ -16,7 +16,7 @@ export interface MemberRow {
   /** Stable across reorders (React key; `data-member`). */
   key: string;
   name: string;
-  /** "3 sets · 1 logged", "Skipped today". */
+  /** "3 sets · 1 logged", "Not today". */
   detail: string;
 }
 
