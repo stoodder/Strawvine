@@ -1214,18 +1214,23 @@ next rehab set. A past day's added rehab says "Added".
 
 - The block in force: its name (editable), where it is ("Week 2 of 6 · Oct 19 – Nov 29", "4 of 18 sessions logged"), a
   week rail, its **days**, its **length** (− / + and the day it ends; − at the current week says "Ends this week at the
-  earliest — End today stops it now."), its **start**, and what each session starts from (**the last session** —
-  "Wednesday starts from Monday's session." — or **the same weekday**); **+ A week** with what it would do, **End
+  earliest — End today stops it now."), its **start**, and what each session starts from (**the last session** — on
+  Tue/Thu/Fri "Thursday starts from Tuesday's session." — or **the same weekday**, "Tuesday starts from last
+  Tuesday's session.": a one-line hint said with the block's own days); **+ A week** with what it would do, **End
   today**, and **Cancel it** while nothing is logged under it.
 - A block scheduled after it shows as one row ("Hip rehab · from Mon Nov 30 · 4 wks · Tue/Thu ›") that opens into the
   same card on a tap (view state).
 - **Earlier rehab blocks**, read-only: name, dates, sessions logged.
 - **New rehab block** (with none at all: an empty state, "Set up a rehab block", that starts a knee protocol — named
   "Knee rehab", Mon / Wed / Fri, six weeks, from today; values in the form, every one the person's to change — and
-  once there is a block, a new one starts with the latest one's days, length and carry, and no name): its form saves
-  nothing until **Start it**. A start that is refused says why under its buttons and focuses the field at fault: the
-  name when there is none, the start for a start inside another block, the length (its −) for a block that runs on
-  into the next one, the days for none.
+  once there is a block, a new one starts with the latest one's days, length and carry, and no name — its field
+  suggests one, "Hip rehab", as a placeholder): its form saves nothing until **Start it**. A start that is refused
+  says why right under the field at fault, which it marks: the name when there is none, the start for a start inside
+  another block, the length for a block that runs on into the next one, the days for none (anything else, under the
+  buttons). The reason hangs there without taking room (the start keeps room for a two-line one), so nothing under it
+  moves, and that field and its reason are brought on screen. Focus goes to the field only when it is a button (the
+  first day; the length's −, while it can shorten it): for the name and the start it stays on Start it and the reason
+  is announced — on iOS, focusing a text or date field opens the keyboard or the date wheel over the reason.
 - Every change leaves an Undo (`components/settings/undo.ts`) that works on the settings as they are when it is tapped,
   puts back only that block's own field, and declines — saying why — when that field changed again since; consecutive
   changes of one field fold into one toast. Settings › Training links here ("Rehab").

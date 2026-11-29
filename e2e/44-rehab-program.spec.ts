@@ -4,7 +4,8 @@
  * Undo takes it back; End today sends it to the earlier blocks (and drops today's unlogged rehab
  * draft from today's session, which its Undo puts back) — or, with nothing logged in it at all,
  * removes it; a new block that would overlap is
- * refused with the reason; an Undo after another device's edit puts back only its own field. A
+ * refused with the reason, said under the field at fault and on screen (at 320 px too), with nothing
+ * moved; an Undo after another device's edit puts back only its own field. A
  * preview flag left on a device from before launch (`strawvine:flags`, `?flags=-rehab`) changes
  * nothing, and the stale key is left alone (an older build open in another window still reads it).
  */
@@ -215,6 +216,11 @@ test.describe("Program › Rehab", () => {
     await starts.fill("2026-10-26");
     await rehab(page).getByRole("button", { name: "Start it" }).click();
     await expect(rehab(page).getByRole("alert")).toHaveText("Knee rehab runs until Nov 29: end it or start this one after.");
+    // Under the start, which it marks; focus stays on Start it (a date field's wheel would cover the reason).
+    await expect(starts).toHaveAttribute("aria-invalid", "true");
+    await expect(starts).toHaveAccessibleDescription("Knee rehab runs until Nov 29: end it or start this one after.");
+    await expect(rehab(page).getByRole("button", { name: "Start it" })).toBeFocused();
+    await expect(rehab(page).getByRole("alert")).toBeInViewport();
     await expectSynced(page);
     expect(await programs(page)).toEqual([KNEE]);
 
@@ -223,6 +229,33 @@ test.describe("Program › Rehab", () => {
     await expect(toastMessage(page, "Hip rehab set up from Mon Nov 30")).toBeVisible();
     await expect(rehab(page).getByRole("heading", { level: 3, name: "Next rehab block" })).toBeVisible();
     await expect.poll(async () => (await programs(page)).map((p) => p.name)).toEqual(["Knee rehab", "Hip rehab"]);
+  });
+
+  test("at 320 px, a start without a name says why under the name, on screen, and moves nothing", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/program#rehab");
+    await rehab(page).getByRole("button", { name: "Set up a rehab block" }).click();
+    const name = rehab(page).getByRole("textbox", { name: "Name", exact: true });
+    await name.fill("");
+    const startIt = rehab(page).getByRole("button", { name: "Start it" });
+    await startIt.scrollIntoViewIfNeeded();
+    const form = rehab(page).locator("[data-rehab-new]");
+    const before = await form.evaluate((el) => el.getBoundingClientRect().height);
+    await startIt.click();
+    const reason = rehab(page).getByRole("alert");
+    await expect(reason).toHaveText("Name the rehab block.");
+    // The name and its reason are brought on screen, above the nav; no keyboard is asked for.
+    await expect(name).toBeInViewport({ ratio: 1 });
+    const box = (await reason.boundingBox())!;
+    const navTop = await page.getByRole("navigation", { name: "Primary" }).evaluate((el) => el.getBoundingClientRect().top);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThan(navTop);
+    await expect(startIt).toBeFocused();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(name).toHaveAccessibleDescription("Name the rehab block.");
+    // It hangs under the name without taking room: the form is as tall as it was.
+    expect(await form.evaluate((el) => el.getBoundingClientRect().height)).toBe(before);
+    expect(await programs(page)).toEqual([]);
   });
 
   test("Undo after another device's edit puts back only its own field", async ({ page }) => {

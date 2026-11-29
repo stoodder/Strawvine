@@ -13,7 +13,8 @@
  * - A new block, starting where `nextRehabStart` says: the first of its days on or after today that
  *   no block holds (the day after the one in force ends; after End today, the free days before the
  *   next one). With none at all, an empty state that sets up the first, named "Knee rehab" until
- *   changed. A start it refuses says why under its buttons and focuses the field at fault.
+ *   changed (a later one is the person's to name, a placeholder suggesting one). A start it
+ *   refuses says why under the field at fault, which it marks (see `NewBlockForm`).
  *
  * Nothing here calculates or writes a block's fields: every read and edit goes through
  * src/shared/rehab.ts, and an edit it refuses (an overlap, no day left) says why. Every change
@@ -31,7 +32,7 @@
  * action adds or removes is below the control that was tapped.
  */
 import clsx from "clsx";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { addDays, daysBetween, formatShortDate, isISODate, weekdayName, WEEKDAY_SHORT, type ISODate } from "../../../shared/dates";
 import {
@@ -186,12 +187,26 @@ const inBlock =
   () =>
     document.querySelector<HTMLElement>(`${blockSel(id)} ${selector}`);
 
-/** Each choice with its one-line hint (one line at 320 px: the two share a box, so a choice never moves what's under it). */
-const CARRY: Array<[Carry, string, string]> = [
-  ["last", "The last session", "Wednesday starts from Monday’s session."],
-  ["weekday", "The same weekday", "Monday starts from last Monday’s session."],
+const CARRY: Array<[Carry, string]> = [
+  ["last", "The last session"],
+  ["weekday", "The same weekday"],
 ];
 const CARRY_OPTIONS: Array<SegmentedOption<Carry>> = CARRY.map(([value, label]) => ({ value, label, data: { "data-carry": value } }));
+
+const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * Each choice's one-line hint, said with the block's own days (one line at 320 px: the two share a
+ * box, so a choice never moves what's under it). On Tue/Thu/Fri the last session reads "Thursday
+ * starts from Tuesday’s session." and the same weekday "Tuesday starts from last Tuesday’s
+ * session."; with one day the two are the same; with none, said without a day.
+ */
+export function carryNotes(days: ReadonlyArray<boolean>): Record<Carry, string> {
+  const [first, second] = WEEK_ORDER.filter((d) => days[d]).map((d) => WEEKDAY_LONG[d]!);
+  if (!first) return { last: "Each session starts from the one before it.", weekday: "Each session starts from the same day last week." };
+  const weekday = `${first} starts from last ${first}’s session.`;
+  return { last: second ? `${second} starts from ${first}’s session.` : weekday, weekday };
+}
 
 // ---------------------------------------------------------------------------
 // Small parts
@@ -231,13 +246,26 @@ function DaysRow(props: Omit<Parameters<typeof WeekdayPicker>[0], "label">) {
 }
 
 /** − 6 weeks + : a length in weeks. */
-function WeeksStepper({ weeks, min, label, onChange }: { weeks: number; min: number; label: string; onChange: (weeks: number) => void }) {
+function WeeksStepper({
+  weeks,
+  min,
+  label,
+  describedBy,
+  onChange,
+}: {
+  weeks: number;
+  min: number;
+  label: string;
+  describedBy?: string;
+  onChange: (weeks: number) => void;
+}) {
   return (
     <Stepper
       value={weeks}
       min={min}
       max={52}
       label={label}
+      describedBy={describedBy}
       format={(v) => (
         <>
           {v} <span className="text-sm text-fg-2">{v === 1 ? "week" : "weeks"}</span>
@@ -248,9 +276,20 @@ function WeeksStepper({ weeks, min, label, onChange }: { weeks: number; min: num
   );
 }
 
-/** "The last session / The same weekday", and a one-line hint of what the choice means (both share one box: a tap never moves what's below). */
-function CarryChoice({ label, value, onChange }: { label: string; value: Carry; onChange: (v: Carry) => void }) {
+/** "The last session / The same weekday", and a one-line hint of what the choice means with these `days` (both share one box: a tap never moves what's below). */
+function CarryChoice({
+  label,
+  value,
+  days,
+  onChange,
+}: {
+  label: string;
+  value: Carry;
+  days: ReadonlyArray<boolean>;
+  onChange: (v: Carry) => void;
+}) {
   const noteId = useId();
+  const notes = carryNotes(days);
   return (
     <div className="pt-3">
       <div className="text-[0.9375rem] text-fg">Each session starts from</div>
@@ -258,9 +297,9 @@ function CarryChoice({ label, value, onChange }: { label: string; value: Carry; 
         <Segmented label={label} options={CARRY_OPTIONS} value={value} onChange={onChange} wide describedBy={noteId} />
       </div>
       <p id={noteId} className="mt-2 grid text-xs text-mute">
-        {CARRY.map(([v, , note]) => (
+        {CARRY.map(([v]) => (
           <span key={v} className={clsx("[grid-area:1/1]", value !== v && "invisible")} aria-hidden={value !== v || undefined}>
-            {note}
+            {notes[v]}
           </span>
         ))}
       </p>
@@ -617,6 +656,7 @@ function BlockCard({ p, ctx, heading }: { p: RehabProgram; ctx: BlockContext; he
         <CarryChoice
           label={`${name}: each session starts from`}
           value={p.carry}
+          days={p.days}
           onChange={(carry) =>
             editField<Carry>(
               "carry",
@@ -698,16 +738,47 @@ function NextBlockRow({ p, onOpen }: { p: RehabProgram; onOpen: () => void }) {
  * starts with the latest one's days, length and carry, and no name.
  */
 const FIRST_NAME = "Knee rehab";
+/** A later block's name field suggests one (a placeholder, not a value) that no block has yet. */
+const LATER_NAMES = ["Hip rehab", "Shoulder rehab", "Back rehab", "Ankle rehab"];
+const namePlaceholder = (blocks: ReadonlyArray<RehabProgram>) => {
+  const taken = new Set(blocks.map((p) => p.name.trim().toLowerCase()));
+  return LATER_NAMES.find((n) => !taken.has(n.toLowerCase())) ?? LATER_NAMES[0]!;
+};
 const FIRST_DAYS = [false, true, false, true, false, true, false];
 const FIRST_WEEKS = 6;
 
 /** Why a new block can't be started (a sentence), and the field to fix it in ("name": none typed). */
 type Refusal = { refused: string; field?: RehabField | "name" };
+type FaultField = NonNullable<Refusal["field"]>;
+
+/**
+ * Why Start it was refused, right under the field at fault and announced as it appears. It hangs
+ * from the bottom of the field's row without taking room (`lift` pulls it up through the row's own
+ * bottom padding, to just under the field): nothing under it moves — not the Start it just tapped.
+ */
+function Reason({ id, children, lift }: { id: string; children: string; lift: string }) {
+  return (
+    <p
+      id={id}
+      role="alert"
+      data-rehab-reason=""
+      className={clsx("pointer-events-none absolute inset-x-0 top-full text-caption leading-tight text-warn", lift)}
+    >
+      {children}
+    </p>
+  );
+}
 
 /**
  * Setting up a rehab block: nothing is saved until "Start it". Until a start is picked, it starts
- * where `nextRehabStart` says — and follows the days as they are changed. A refusal is said under
- * the buttons, and focus goes to the field at fault (described by it).
+ * where `nextRehabStart` says — and follows the days as they are changed.
+ *
+ * A refusal is said under the field at fault, which it marks invalid and describes (one of no field
+ * under the buttons), and the page brings that field and its reason into view. Focus goes to the
+ * field only when that is a button (a day; the length's −): for the name and the start it stays on
+ * Start it. On iOS, focusing a text or date field opens the keyboard or the date wheel, which would
+ * cover the reason under it. The reason is announced instead (it describes Start it too), and a tap
+ * on the field edits it.
  */
 function NewBlockForm({
   settings,
@@ -733,84 +804,109 @@ function NewBlockForm({
   const [picked, setStart] = useState<ISODate | null>(null);
   const start = picked ?? nextRehabStart(settings, today, days);
   const [carry, setCarry] = useState<Carry>(like?.carry ?? "last");
-  const [refused, setRefused] = useState<Refusal | null>(null);
+  /** The refusal said now; `n` counts the taps, so the same reason said again is announced again. */
+  const [refused, setRefused] = useState<(Refusal & { n: number }) | null>(null);
   const nameId = useId();
   const startId = useId();
   const errorId = useId();
-  const nameField = useRef<HTMLInputElement>(null);
-  const startField = useRef<HTMLInputElement>(null);
   const daysGroup = useRef<HTMLDivElement>(null);
   const lengthRow = useRef<HTMLDivElement>(null);
-  /** The field a refusal is about, described by it. */
-  const at = (field: Refusal["field"]) => (refused?.field === field ? { "aria-invalid": true, "aria-describedby": errorId } : {});
-  const focusField = (field: Refusal["field"]) => {
-    const length = () => {
-      // The − shortens it to fit; at one week, only another start can.
-      const less = lengthRow.current?.querySelector<HTMLButtonElement>('button[aria-label^="Decrease"]');
-      return less && !less.disabled ? less : startField.current;
-    };
-    const el =
-      field === "name"
-        ? nameField.current
-        : field === "start"
-          ? startField.current
-          : field === "days"
-            ? daysGroup.current?.querySelector("button")
-            : field === "weeks"
-              ? length()
-              : null;
-    el?.focus();
-  };
+  /** Each field's row: what a refusal of it brings into view, with the reason hung under it. */
+  const nameRow = useRef<HTMLDivElement>(null);
+  const daysRow = useRef<HTMLDivElement>(null);
+  const weeksRow = useRef<HTMLDivElement>(null);
+  const startRow = useRef<HTMLDivElement>(null);
+  const rows: Record<FaultField, typeof nameRow> = { name: nameRow, days: daysRow, weeks: weeksRow, start: startRow };
+  /** The field a refusal is about: marked, and described by it. */
+  const at = (field: FaultField) => (refused?.field === field ? { "aria-invalid": true, "aria-describedby": errorId } : {});
+  /** The reason under the field at fault (mounted afresh per tap, so it is announced each time). */
+  const reason = (field: FaultField, lift: string) =>
+    refused?.field === field && (
+      <Reason key={refused.n} id={errorId} lift={lift}>
+        {refused.refused}
+      </Reason>
+    );
+  useLayoutEffect(() => {
+    const field = refused?.field;
+    if (!field) return;
+    // A button at fault takes focus (no keyboard opens for one): the first day; the −, which shortens it to fit (at
+    // one week, only another start can: Start it keeps focus).
+    const less = lengthRow.current?.querySelector<HTMLButtonElement>('button[aria-label^="Decrease"]');
+    const target =
+      field === "days" ? daysGroup.current?.querySelector("button") : field === "weeks" && less && !less.disabled ? less : null;
+    target?.focus({ preventScroll: true });
+    // The field, then its reason, into view: after a tap on Start it the field can be above the screen.
+    rows[field].current?.scrollIntoView?.({ block: "nearest" });
+    document.getElementById(errorId)?.scrollIntoView?.({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per refusal
+  }, [refused]);
   const submit = () => {
     const r: Refusal | null = name.trim()
       ? onStart({ name, start, weeks, days, carry })
       : { refused: "Name the rehab block.", field: "name" };
-    setRefused(r);
-    if (r) focusField(r.field);
+    setRefused(r && { ...r, n: (refused?.n ?? 0) + 1 });
   };
   return (
     <div data-rehab-new="">
       {heading && <SubHead>New rehab block</SubHead>}
-      <div className="py-2">
+      {/* Each reason starts 2px under its field: lifted through the row's bottom padding (and a day's tap margin). */}
+      <div ref={nameRow} className="relative py-2">
         <label htmlFor={nameId} className={ROW_LABEL}>
           Name
         </label>
         <input
-          ref={nameField}
           id={nameId}
           value={name}
           maxLength={60}
           autoComplete="off"
           enterKeyHint="done"
+          placeholder={like ? namePlaceholder(rehabPrograms(settings)) : undefined}
           onChange={(e) => setName(e.target.value)}
           {...at("name")}
           className="field mt-1 w-full py-2 text-base"
         />
+        {reason("name", "-mt-1.5")}
       </div>
-      <DaysRow
-        name="New rehab block days"
-        value={days}
-        onChange={setDays}
-        groupRef={daysGroup}
-        describedBy={refused?.field === "days" ? errorId : undefined}
-      />
-      <Row label="Length" hint={`Ends ${formatShortDate(addDays(start, weeks * 7 - 1))}`}>
-        <div ref={lengthRow}>
-          <WeeksStepper weeks={weeks} min={1} label="New rehab block length" onChange={setWeeks} />
-        </div>
-      </Row>
-      <Row label="Starts" labelId={startId}>
-        <input
-          ref={startField}
-          type="date"
-          aria-labelledby={startId}
-          value={start}
-          onChange={(e) => isISODate(e.target.value) && setStart(e.target.value)}
-          {...at("start")}
-          className="field num box-field rounded-xl bg-white/[0.05] px-3 py-2 text-base [color-scheme:dark]"
+      <div ref={daysRow} className="relative">
+        <DaysRow
+          name="New rehab block days"
+          value={days}
+          onChange={setDays}
+          groupRef={daysGroup}
+          describedBy={refused?.field === "days" ? errorId : undefined}
         />
-      </Row>
-      <CarryChoice label="New rehab block: each session starts from" value={carry} onChange={setCarry} />
+        {reason("days", "-mt-3")}
+      </div>
+      <div ref={weeksRow} className="relative">
+        <Row label="Length" hint={`Ends ${formatShortDate(addDays(start, weeks * 7 - 1))}`}>
+          <div ref={lengthRow}>
+            <WeeksStepper
+              weeks={weeks}
+              min={1}
+              label="New rehab block length"
+              describedBy={refused?.field === "weeks" ? errorId : undefined}
+              onChange={setWeeks}
+            />
+          </div>
+        </Row>
+        {reason("weeks", "-mt-1.5")}
+      </div>
+      {/* Room kept for its reason, always: an overlap's ("Knee rehab runs until Jan 10: end it or start this one
+          after.") takes two lines at 320 px, more than the gap above the carry choice. */}
+      <div ref={startRow} className="relative mb-4">
+        <Row label="Starts" labelId={startId}>
+          <input
+            type="date"
+            aria-labelledby={startId}
+            value={start}
+            onChange={(e) => isISODate(e.target.value) && setStart(e.target.value)}
+            {...at("start")}
+            className="field num box-field rounded-xl bg-white/[0.05] px-3 py-2 text-base [color-scheme:dark]"
+          />
+        </Row>
+        {reason("start", "-mt-1.5")}
+      </div>
+      <CarryChoice label="New rehab block: each session starts from" value={carry} days={days} onChange={setCarry} />
       <div className="mt-6 flex flex-wrap gap-2">
         <button type="button" className="btn-primary" aria-describedby={refused ? errorId : undefined} onClick={submit}>
           Start it
@@ -819,9 +915,9 @@ function NewBlockForm({
           Cancel
         </button>
       </div>
-      {/* Under the buttons, after a tap: it never moves a field being typed in. */}
-      {refused && (
-        <p id={errorId} role="alert" className="mt-2 text-sm text-warn">
+      {/* A refusal of no one field: under the buttons, after a tap (it never moves a field being typed in). */}
+      {refused && !refused.field && (
+        <p key={refused.n} id={errorId} role="alert" className="mt-2 text-sm text-warn">
           {refused.refused}
         </p>
       )}

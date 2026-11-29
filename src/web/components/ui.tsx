@@ -562,6 +562,7 @@ export function Stepper({
   size = "md",
   editable = false,
   label,
+  describedBy,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -574,6 +575,8 @@ export function Stepper({
   editable?: boolean;
   /** Names the group and its buttons ("Decrease {label}" / "Increase {label}"). */
   label?: string;
+  /** The id of what describes the group (a reason it was refused). */
+  describedBy?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
@@ -612,7 +615,12 @@ export function Stepper({
   };
 
   return (
-    <div className={clsx("flex items-center gap-4", xl && "max-[259px]:gap-2")} role="group" aria-label={label}>
+    <div
+      className={clsx("flex items-center gap-4", xl && "max-[259px]:gap-2")}
+      role="group"
+      aria-label={label}
+      aria-describedby={describedBy}
+    >
       <button
         type="button"
         className={btn}

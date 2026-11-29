@@ -2,8 +2,8 @@
  * Program › Rehab: the empty state sets up the first rehab block; a
  * block in force reads its week, dates and sessions and edits its days, length, start and carry;
  * "+ A week" says what it will do; End today / Cancel; earlier blocks; a new block starts where
- * `nextRehabStart` says (never on a day a block holds) and a refusal says its reason and focuses the
- * field at fault. Every change has an Undo on the
+ * `nextRehabStart` says (never on a day a block holds) and a refusal says its reason under the field
+ * at fault, which it marks (focusing it only when that is a button). Every change has an Undo on the
  * settings as they are when it is tapped, putting back only its own field. Settings links to it.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -12,6 +12,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../shared/defaults";
 import type { Exercise, RehabProgram, Session, Settings } from "../../shared/schemas";
+import { carryNotes } from "../components/program/RehabBlockSection";
 import { ProgramScreen } from "./Program";
 import { SettingsScreen } from "./Settings";
 
@@ -260,14 +261,18 @@ describe("Program › Rehab", () => {
     expect(nameField.value).toBe("Knee rehab");
     expect(nameField.placeholder).toBe("");
 
-    // A name is needed; nothing is saved without one, and focus goes to the name.
+    // A name is needed; nothing is saved without one. The reason is under the name, which it marks; focus stays on
+    // Start it (focusing a text field would open the keyboard over the reason).
     await user.clear(nameField);
-    await user.click(screen.getByRole("button", { name: "Start it" }));
+    const startIt = screen.getByRole("button", { name: "Start it" });
+    await user.click(startIt);
     expect(screen.getByRole("alert").textContent).toBe("Name the rehab block.");
     expect(store.saved).toHaveLength(0);
-    expect(document.activeElement).toBe(nameField);
+    expect(document.activeElement).toBe(startIt);
     expect(nameField.getAttribute("aria-invalid")).toBe("true");
     expect(described(nameField)).toBe("Name the rehab block.");
+    expect(described(startIt)).toBe("Name the rehab block.");
+    expect(nameField.parentElement!.contains(screen.getByRole("alert"))).toBe(true);
 
     await user.type(nameField, "Knee rehab");
     await user.click(screen.getByRole("button", { name: "Start it" }));
@@ -375,6 +380,32 @@ describe("Program › Rehab", () => {
     await user.click(day("Knee rehab days", "Thu"));
     expect(block()!.days).toEqual([false, false, false, false, true, false, false]);
     expect(lastToast()).toMatchObject({ message: "Pick at least one day.", tone: "warn" });
+  });
+
+  it("the carry hint is said with the block's days: the last session, the same weekday, one day, none", () => {
+    const days = (...picked: number[]) => [0, 1, 2, 3, 4, 5, 6].map((d) => picked.includes(d));
+    // Tue / Thu / Fri.
+    expect(carryNotes(days(2, 4, 5))).toEqual({
+      last: "Thursday starts from Tuesday’s session.",
+      weekday: "Tuesday starts from last Tuesday’s session.",
+    });
+    // Monday first, Sunday last.
+    expect(carryNotes(days(0, 1)).last).toBe("Sunday starts from Monday’s session.");
+    // One day: the two are the same.
+    expect(carryNotes(days(3))).toEqual({
+      last: "Wednesday starts from last Wednesday’s session.",
+      weekday: "Wednesday starts from last Wednesday’s session.",
+    });
+    expect(carryNotes(days())).toEqual({
+      last: "Each session starts from the one before it.",
+      weekday: "Each session starts from the same day last week.",
+    });
+    // On a card: its own days.
+    reset(withRehab(knee({ days: days(2, 4, 5) })));
+    show();
+    expect(described(screen.getByRole("group", { name: "Knee rehab: each session starts from" }))).toContain(
+      "Thursday starts from Tuesday’s session.",
+    );
   });
 
   it("carry and start: each saves its own field with an Undo; the carry note keeps its box", async () => {
@@ -506,9 +537,18 @@ describe("Program › Rehab", () => {
     await user.click(add);
     const starts = screen.getByLabelText<HTMLInputElement>("Starts");
     expect(starts.value).toBe("2026-11-30");
-    // It starts with the latest block's days and length.
+    // It starts with the latest block's days and length, and no name — a placeholder suggests one.
     expect(day("New rehab block days", "Wed").getAttribute("aria-pressed")).toBe("true");
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Hip rehab");
+    const nameField = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+    expect(nameField.value).toBe("");
+    expect(nameField.placeholder).toBe("Hip rehab");
+    // Its carry hint follows the days as they are picked.
+    const carry = screen.getByRole("group", { name: "New rehab block: each session starts from" });
+    expect(described(carry)).toContain("Wednesday starts from Monday’s session.");
+    await user.click(day("New rehab block days", "Mon"));
+    expect(described(carry)).toContain("Friday starts from Wednesday’s session.");
+    await user.click(day("New rehab block days", "Mon"));
+    await user.type(nameField, "Hip rehab");
     fireEvent.change(starts, { target: { value: TODAY } });
     await user.click(screen.getByRole("button", { name: "Start it" }));
     expect(screen.getByRole("alert").textContent).toBe("Knee rehab runs until Nov 29: end it or start this one after.");
@@ -585,7 +625,7 @@ describe("Program › Rehab", () => {
     ]);
   });
 
-  it("a refusal focuses the field at fault: the start inside another block, the length that runs into one, no day", async () => {
+  it("a refusal is said under the field at fault: the start inside another block, the length that runs into one, no day", async () => {
     const user = userEvent.setup();
     const hip = knee({ id: "hip", name: "Hip rehab", start: "2026-12-07", weeks: 4 });
     reset(withRehab(knee(), hip));
@@ -595,23 +635,39 @@ describe("Program › Rehab", () => {
     const starts = screen.getByLabelText<HTMLInputElement>("Starts");
     // In the gap after Knee (Nov 30 – Dec 6): its 4 weeks run on into Hip — the length.
     expect(starts.value).toBe("2026-11-30");
-    await user.click(screen.getByRole("button", { name: "Start it" }));
+    const startIt = screen.getByRole("button", { name: "Start it" });
+    /** The row of the form the reason is said in (hung under its field), by what it holds. */
+    const reasonRow = () => screen.getByRole("alert").parentElement!;
+    await user.click(startIt);
     expect(screen.getByRole("alert").textContent).toBe("Hip rehab starts Dec 7.");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Decrease New rehab block length" }));
-    // Inside Knee: the start, marked invalid and described by why.
+    // A button at fault takes focus: the −, which shortens it to fit.
+    const less = screen.getByRole("button", { name: "Decrease New rehab block length" });
+    expect(document.activeElement).toBe(less);
+    expect(described(screen.getByRole("group", { name: "New rehab block length" }))).toBe("Hip rehab starts Dec 7.");
+    expect(reasonRow().contains(less)).toBe(true);
+    // Inside Knee: the start, marked invalid and described by why; focus stays on Start it (a date field would open
+    // its wheel over the reason).
     fireEvent.change(starts, { target: { value: TODAY } });
-    await user.click(screen.getByRole("button", { name: "Start it" }));
+    await user.click(startIt);
     expect(screen.getByRole("alert").textContent).toBe("Knee rehab runs until Nov 29: end it or start this one after.");
-    expect(document.activeElement).toBe(starts);
+    expect(document.activeElement).toBe(startIt);
     expect(starts.getAttribute("aria-invalid")).toBe("true");
     expect(described(starts)).toBe("Knee rehab runs until Nov 29: end it or start this one after.");
+    expect(reasonRow().contains(starts)).toBe(true);
+    // Said again, it is announced again: a new alert, not the one already read.
+    const said = screen.getByRole("alert");
+    await user.click(startIt);
+    expect(screen.getByRole("alert")).not.toBe(said);
     // No day: the days.
     fireEvent.change(starts, { target: { value: "2027-01-04" } });
     for (const d of ["Mon", "Wed", "Fri"]) await user.click(day("New rehab block days", d));
-    await user.click(screen.getByRole("button", { name: "Start it" }));
+    await user.click(startIt);
     expect(screen.getByRole("alert").textContent).toBe("Pick at least one day.");
     expect(document.activeElement).toBe(day("New rehab block days", "Mon"));
+    expect(described(screen.getByRole("group", { name: "New rehab block days" }))).toBe("Pick at least one day.");
+    expect(reasonRow().contains(day("New rehab block days", "Mon"))).toBe(true);
     expect(starts.hasAttribute("aria-invalid")).toBe(false);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(store.saved).toHaveLength(0);
   });
 
