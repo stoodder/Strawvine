@@ -35,6 +35,24 @@ async function withoutScrollAnchoring(page: Page) {
   });
 }
 
+/**
+ * The page's web fonts in. They swap in late under load (font-display: swap), and the page's
+ * height changes with them: a start state captured before that is not the page being typed into.
+ */
+const fontsLoaded = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+
+/**
+ * Where the field and the page are against where they were, for a failure message. A page's height
+ * is fractional (e.g. 2033.40625 px) and scrollY at its end reports the rounded max offset, so a
+ * scroll position may read 1 px off with nothing moved: where the field's top is checked too (to
+ * 0.5 px, which a real move fails), scrollY is checked to 1 px; where it is checked alone, exactly.
+ */
+const seen = (now: { top: number; scrollY: number }, was: { top: number; scrollY: number }) =>
+  ` (top ${now.top} vs ${was.top}, scrollY ${now.scrollY} vs ${was.scrollY})`;
+
 interface AtInput {
   scrollY: number;
   top: number;
@@ -193,8 +211,11 @@ async function typeTwelveLines(page: Page, field: Locator) {
       const what = `"${ch === "\n" ? "\\n" : ch}" of line ${n}`;
       expect(at, `an input event for ${what}`).toBeTruthy();
       // The app scrolled nothing and moved nothing for the keystroke.
-      expect(at!.scrollY, `scroll position in the input event of ${what}`).toBe(before.scrollY);
-      expect(Math.abs(at!.top - before.top), `the field's top in the input event of ${what}`).toBeLessThanOrEqual(0.5);
+      expect(
+        Math.abs(at!.scrollY - before.scrollY),
+        `scroll position in the input event of ${what}${seen(at!, before)}`,
+      ).toBeLessThanOrEqual(1);
+      expect(Math.abs(at!.top - before.top), `the field's top in the input event of ${what}${seen(at!, before)}`).toBeLessThanOrEqual(0.5);
       await settled(page);
       const after = await place(field);
       // Nothing above the field changed, the field grew by at most a line, and the page only followed the caret.
@@ -233,8 +254,10 @@ async function typeTwelveLines(page: Page, field: Locator) {
     expect(at!.scrollY, `scroll position in the input event of "${ch}" (mid-text)`).toBe(before.scrollY);
     await settled(page);
     const after = await place(field);
-    expect(after.scrollY, `scroll position after "${ch}" (mid-text)`).toBe(before.scrollY);
-    expect(Math.abs(after.top - before.top), `the field's top after "${ch}" (mid-text)`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(after.scrollY - before.scrollY), `scroll position after "${ch}" (mid-text)${seen(after, before)}`).toBeLessThanOrEqual(
+      1,
+    );
+    expect(Math.abs(after.top - before.top), `the field's top after "${ch}" (mid-text)${seen(after, before)}`).toBeLessThanOrEqual(0.5);
   }
   await expect(field).toHaveValue(/line 10 ok\nline 11/);
 }
@@ -325,6 +348,7 @@ async function typeInSheetThroughKeyboardChanges(page: Page, field: Locator, tex
   const up = viewport.height - (viewport.height > 700 ? 336 : 260);
   await keyboard(page, { height: up, offsetTop: 0 });
   await expect(field).toBeFocused();
+  await fontsLoaded(page);
   const start = await inSheet(field);
   const check = async (what: string) => {
     const s = await inSheet(field);
@@ -382,6 +406,7 @@ for (const viewport of [
       const notes = page.getByRole("textbox", { name: "Session notes" });
       await expect(notes).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       await typeTwelveLines(page, notes);
       // What was typed is what is saved.
       await notes.blur();
@@ -400,6 +425,7 @@ for (const viewport of [
       const notes = metcon.getByRole("textbox", { name: "Metcon notes" });
       await expect(notes).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       // The notes low on the screen, as a phone leaves a field just over its keyboard.
       await page.evaluate((by) => window.scrollBy(0, by), Math.round((await place(notes)).bottom - ((await place(notes)).clear - 40)));
       await settled(page);
@@ -471,6 +497,7 @@ for (const viewport of [
       const journal = page.getByRole("textbox", { name: "Journal" });
       await expect(journal).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       await typeTwelveLines(page, journal);
       await journal.blur();
       await expectSynced(page);
@@ -491,6 +518,7 @@ for (const viewport of [
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       await page.getByRole("button", { name: /^Nutrition/ }).tap();
       const editor = page.getByRole("group", { name: "Nutrition details" });
       const field = (name: string) => editor.getByRole("textbox", { name, exact: true });
@@ -522,8 +550,11 @@ for (const viewport of [
           expect(at!.scrollY, `${name}: scroll position in the input event of "${ch}"`).toBe(before.scrollY);
           await settled(page);
           const after = await place(field(name));
-          expect(after.scrollY, `${name}: scroll position after "${ch}"`).toBe(before.scrollY);
-          expect(Math.abs(after.top - before.top), `${name}: the field's top after "${ch}"`).toBeLessThanOrEqual(0.5);
+          expect(
+            Math.abs(after.scrollY - before.scrollY),
+            `${name}: scroll position after "${ch}"${seen(after, before)}`,
+          ).toBeLessThanOrEqual(1);
+          expect(Math.abs(after.top - before.top), `${name}: the field's top after "${ch}"${seen(after, before)}`).toBeLessThanOrEqual(0.5);
           expect(after.focused, `${name}: focus after "${ch}"`).toBe(true);
           before = after;
         }
@@ -591,6 +622,7 @@ for (const viewport of [
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       const signal = page.locator("[data-signals] li").first();
       const signalBefore = await signal.textContent();
       expect(signalBefore).toBeTruthy();
@@ -633,8 +665,11 @@ for (const viewport of [
           expect(at!.scrollY, `${name}: scroll position in the input event of "${ch}"`).toBe(before.scrollY);
           await settled(page);
           const after = await place(field(name));
-          expect(after.scrollY, `${name}: scroll position after "${ch}"`).toBe(before.scrollY);
-          expect(Math.abs(after.top - before.top), `${name}: the field's top after "${ch}"`).toBeLessThanOrEqual(0.5);
+          expect(
+            Math.abs(after.scrollY - before.scrollY),
+            `${name}: scroll position after "${ch}"${seen(after, before)}`,
+          ).toBeLessThanOrEqual(1);
+          expect(Math.abs(after.top - before.top), `${name}: the field's top after "${ch}"${seen(after, before)}`).toBeLessThanOrEqual(0.5);
         }
       };
       /** Leave the focused field for `name` by a tap: its value is saved (or refused), and no field of the editor moves. */
@@ -734,6 +769,7 @@ for (const viewport of [
     }) => {
       await onboardedOn(page, MONDAY);
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       const row = page.getByRole("button", { name: /^Steps/ });
       await row.tap();
       const steps = page.getByRole("group", { name: "Steps details" }).getByRole("textbox", { name: "Steps", exact: true });
@@ -813,6 +849,7 @@ for (const viewport of [
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       const nutrition = page.getByRole("button", { name: /^Nutrition/ });
       await nutrition.tap();
       await nutrition.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 72));
@@ -884,6 +921,7 @@ for (const viewport of [
     test("Today: the 'saved' tick coming and going moves no text area — the journal", async ({ page }) => {
       await onboardedOn(page, MONDAY);
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       const journal = page.getByRole("textbox", { name: "Journal" });
       await journal.tap();
       for (const ch of "Good") await press(page, ch);
@@ -915,6 +953,7 @@ for (const viewport of [
       await page.goto("/train#zone2");
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       const editor = page.locator("#zone2");
       const minutes = editor.getByRole("textbox", { name: "Zone 2 minutes" });
       const kcal = editor.getByRole("textbox", { name: "Zone 2 machine calories" });
@@ -978,6 +1017,7 @@ for (const viewport of [
       await page.goto("/train#zone2");
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       // The section: its head and its editor (the machine's line in it).
       const row = page.locator("#zone2");
       const editor = row;
@@ -1238,6 +1278,7 @@ for (const viewport of [
       const notes = page.getByRole("textbox", { name: "Session notes" });
       await expect(notes).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       // A set logged: the rest pill is in the dock, and Train keeps the next set clear of the dock while resting.
       await page.getByRole("button", { name: /^Bench press set 1:/ }).tap();
       await expect(page.getByRole("group", { name: "Rest timer" })).toBeVisible();
@@ -1270,8 +1311,8 @@ for (const viewport of [
         await page.waitForTimeout(150);
         const now = await place(notes);
         sawPill ||= await pill.isVisible();
-        expect(now.scrollY, `scroll position after key ${i}`).toBe(start.scrollY);
-        expect(Math.abs(now.top - start.top), `the field's top after key ${i}`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(now.scrollY - start.scrollY), `scroll position after key ${i}${seen(now, start)}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(now.top - start.top), `the field's top after key ${i}${seen(now, start)}`).toBeLessThanOrEqual(0.5);
         expect(now.focused, `focus after key ${i}`).toBe(true);
         expect(now.caret, `caret after key ${i}`).toBe(typed.length);
         expect(now.value, `text after key ${i}`).toBe(typed);
@@ -1294,6 +1335,7 @@ for (const viewport of [
       const journal = page.getByRole("textbox", { name: "Journal" });
       await expect(journal).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       await journal.tap();
       for (const ch of "Slept well") await press(page, ch);
       await journal.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(5, 5));
@@ -1332,8 +1374,8 @@ for (const viewport of [
       expect(after.focused, "focus after the sync").toBe(true);
       expect(after.value, "the text being typed").toBe("Slept! well");
       expect(after.caret, "the caret").toBe(6);
-      expect(Math.abs(after.top - before.top), "the field's place").toBeLessThanOrEqual(0.5);
-      expect(after.scrollY).toBe(before.scrollY);
+      expect(Math.abs(after.top - before.top), `the field's place${seen(after, before)}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(after.scrollY - before.scrollY), `the scroll position${seen(after, before)}`).toBeLessThanOrEqual(1);
       // Typing goes on where the caret was.
       await press(page, "?");
       await expect(journal).toHaveValue("Slept!? well");
@@ -1367,6 +1409,7 @@ for (const viewport of [
       await page.reload();
       await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
       await withoutScrollAnchoring(page);
+      await fontsLoaded(page);
       await webkitFixedRects(page);
       const roomy = await scrollPaddingBottom(page);
       const nav = await page.getByRole("navigation", { name: "Primary" }).evaluate((el) => el.getBoundingClientRect().height);
@@ -1406,8 +1449,11 @@ for (const viewport of [
           expect(at!.scrollY, `${name}: scroll position in the input event of "${ch}"`).toBe(before.scrollY);
           await settled(page);
           const after = await place(field(name));
-          expect(after.scrollY, `${name}: scroll position after "${ch}"`).toBe(before.scrollY);
-          expect(Math.abs(after.top - before.top), `${name}: the field's top after "${ch}"`).toBeLessThanOrEqual(0.5);
+          expect(
+            Math.abs(after.scrollY - before.scrollY),
+            `${name}: scroll position after "${ch}"${seen(after, before)}`,
+          ).toBeLessThanOrEqual(1);
+          expect(Math.abs(after.top - before.top), `${name}: the field's top after "${ch}"${seen(after, before)}`).toBeLessThanOrEqual(0.5);
           expect(after.top, `${name}: below the top of what is visible after "${ch}"`).toBeGreaterThanOrEqual(pan);
           expect(after.bottom, `${name}: above the keyboard after "${ch}"`).toBeLessThanOrEqual(pan + up);
           expect(after.focused, `${name}: focus after "${ch}"`).toBe(true);
