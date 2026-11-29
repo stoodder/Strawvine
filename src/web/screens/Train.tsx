@@ -1494,15 +1494,20 @@ export function TrainScreen() {
    * notes, rehab and cleared rehab stay. Reset rebuilds strength from the plan (`resetStrength`); Discard
    * (a plan done early) and Remove leave a document that holds no Strength (`holdsStrength`: the plan's
    * label, never the extra session's), or none when nothing else is left. The Undo puts back only
-   * strength — its blocks, label and plan fields — on the session as it is when tapped.
+   * strength — its blocks, label, plan fields and finish — on the session as it is when tapped.
+   *
+   * It goes by the session as it is when tapped, not as the button was shown: the button is held
+   * while a field is typed in (`resetShown`) — on iOS focus stays in the notes while a set check is
+   * tapped — so it can still be there when a set has been logged since. Then it does nothing.
    */
   const resetOrRemoveStrength = () => {
-    const before = stored;
+    const before = cachedSession(date) ?? stored;
+    if (isStrengthStarted(before) || before.completedAt) return;
     const removing = removesStrength;
-    const rehab = stored.blocks.filter((b) => b.kind === "rehab");
-    const others = { notes: stored.notes, blocks: rehab, ...(stored.rehabCleared && { rehabCleared: stored.rehabCleared }) };
-    const anyOther = rehab.length > 0 || !!stored.notes || !!stored.rehabCleared?.length;
-    const kept = earlyDone || removing ? (anyOther ? { ...fresh, ...others, completedAt: null } : null) : resetStrength(stored, data, CORE);
+    const rehab = before.blocks.filter((b) => b.kind === "rehab");
+    const others = { notes: before.notes, blocks: rehab, ...(before.rehabCleared && { rehabCleared: before.rehabCleared }) };
+    const anyOther = rehab.length > 0 || !!before.notes || !!before.rehabCleared?.length;
+    const kept = earlyDone || removing ? (anyOther ? { ...fresh, ...others, completedAt: null } : null) : resetStrength(before, data, CORE);
     if (kept) saveSession(kept);
     else deleteSession(date);
     offerUndo(earlyDone ? "Session discarded" : removing ? "Strength removed" : "Reset to plan", () => {
@@ -1517,6 +1522,7 @@ export function TrainScreen() {
         deload: before.deload,
         primaryMaxLb: before.primaryMaxLb,
         planSig: before.planSig,
+        completedAt: before.completedAt,
         blocks: [...before.blocks.filter(isStrengthBlock), ...cur.blocks.filter((b) => !isStrengthBlock(b))],
       });
     });
@@ -1527,8 +1533,10 @@ export function TrainScreen() {
   /**
    * Reset to plan / Discard / Remove strength is offered on a saved session nothing of strength is logged in — held
    * while a field is typed in: a note typed on an unsaved day saves it, and the button must not appear above the notes.
+   * Held while no longer offered (a set logged with the focus still in the notes), it keeps its place but is inert.
    */
-  const resetShown = useHeldWhile(!!saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt, typing, date);
+  const resetOffered = !!saved && !plannedFor && !isStrengthStarted(session) && !session.completedAt;
+  const resetShown = useHeldWhile(resetOffered, typing, date);
   const finishAndReset = (
     <div className="mt-10 flex flex-col items-center gap-4">
       <FinishPanel
@@ -1551,7 +1559,12 @@ export function TrainScreen() {
         onReopen={() => commit({ ...session, completedAt: null })}
       />
       {resetShown && (
-        <button type="button" className="label min-h-11 px-3 text-mute" onClick={resetOrRemoveStrength}>
+        <button
+          type="button"
+          aria-disabled={!resetOffered || undefined}
+          className="label min-h-11 px-3 text-mute aria-disabled:opacity-60"
+          onClick={resetOffered ? resetOrRemoveStrength : undefined}
+        >
           {earlyDone ? "Discard session" : removesStrength ? "Remove strength" : "Reset to plan"}
         </button>
       )}

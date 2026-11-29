@@ -806,8 +806,10 @@ accessory increment, rest timers — are one global set, not part of a plan.
   title, and says "N sets" until something is moved.
 - **Reset to plan, Discard session, Remove strength** (an extra session's) act on strength only: the day's notes and
   rehab stay (a document left with none of them is deleted). Their toast ("Reset to plan", "Session discarded",
-  "Strength removed") offers an Undo that puts back only strength — its blocks, label and plan fields — on the
-  session as it is when tapped, and declines once strength was logged since.
+  "Strength removed") offers an Undo that puts back only strength — its blocks, label, plan fields and `completedAt` —
+  on the session as it is when tapped, and declines once strength was logged since. They are offered while nothing
+  of strength is logged and it isn't finished, and act only if that is still so when tapped (the button is held in
+  place while a field is typed in, so a set logged with the focus in the notes leaves it there, inert).
 - **Swap the main lift** (equipment, timing, a holiday week): one session's main lift can be another lift while the
   day stays the day. From the main lift's header (**swap**, a word at every width, beside "skip" / "skip rest"; under
   400 px these controls drop their icons, and the lift's name gives way — truncated with an ellipsis, its full name

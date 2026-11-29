@@ -9,7 +9,7 @@
  * summary row — when the day is opened, the app comes back to the foreground, or by hand; never
  * while the page is in use (view state only).
  */
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -738,6 +738,52 @@ describe("rehab blocks on this Train (saved by a device with the training day; n
     expect(today().plannedFor).toBe("2026-11-17");
     expect(today().blocks.filter((b) => b.kind === "rehab")).toEqual([rehabBlock(true)]);
     expect(today().blocks.filter((b) => b.kind === "primary")[0]!.exercises[0]!.exerciseId).toBe(DEADLIFT);
+  });
+});
+
+describe("Reset to plan, held while a field is typed in", () => {
+  it("a set logged with the focus still in the notes (iOS): Reset stays in its place but does nothing — the set survives", async () => {
+    store.data = { ...base(), sessions: [planned()] };
+    renderTrain();
+    expect(screen.getByRole("button", { name: "Reset to plan" }).getAttribute("aria-disabled")).toBeNull();
+    const notes = screen.getByRole("textbox", { name: "Session notes" });
+    act(() => notes.focus());
+    // A tap on the check that leaves the focus in the field, as iOS does for a button: a click alone.
+    act(() => void fireEvent.click(check(/^Bench press set 1: /)));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(document.activeElement).toBe(notes);
+    expect(setById("m1").done).toBe(true);
+    // Held while typing, so nothing above the notes moves — but no longer offered: inert.
+    const reset = screen.getByRole("button", { name: "Reset to plan" });
+    expect(reset.getAttribute("aria-disabled")).toBe("true");
+    act(() => void fireEvent.click(reset));
+    expect(store.data.sessions.find((x) => x.date === TODAY)).toBeDefined();
+    expect(setById("m1").done).toBe(true);
+    expect(store.toasts).not.toContain("Reset to plan");
+    // The focus leaves the field: the button goes.
+    act(() => notes.blur());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Reset to plan" })).toBeNull());
+  });
+
+  it("the action itself goes by the session as it is when tapped, not as the screen last showed it", () => {
+    store.data = { ...base(), sessions: [planned()] };
+    renderTrain();
+    const reset = screen.getByRole("button", { name: "Reset to plan" });
+    // A set logged that the store holds and the screen hasn't shown yet (no re-render: listeners not told).
+    store.data = { ...store.data, sessions: [allLogged(planned(), ["m2", "m3", "m4", "p1", "p2", "c1", "h1"])] };
+    act(() => void fireEvent.click(reset));
+    expect(setById("m1").done).toBe(true);
+    expect(store.toasts).not.toContain("Reset to plan");
+  });
+
+  it("finished (another device) while still offered here: Reset does nothing", () => {
+    store.data = { ...base(), sessions: [planned()] };
+    renderTrain();
+    const reset = screen.getByRole("button", { name: "Reset to plan" });
+    store.data = { ...store.data, sessions: [{ ...planned(), completedAt: `${TODAY}T18:00:00.000Z` }] };
+    act(() => void fireEvent.click(reset));
+    expect(today().completedAt).toBe(`${TODAY}T18:00:00.000Z`);
+    expect(store.toasts).not.toContain("Reset to plan");
   });
 });
 
