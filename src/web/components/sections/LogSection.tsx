@@ -52,16 +52,16 @@ export const logSectionFold = (kind: "metcon" | "zone2", status: SectionStatus |
 
 /**
  * A Not-today section's one muted line: what was skipped, and that its item in Close the day is
- * still to do ("CrossFit · still on today's list"; a past day's: "… · left on the list"): a skip is
- * no part of closing the day (SPEC §7), and Today's row says "Not today" too. Which list is said to
- * a screen reader ("still on today's Close the day list"); on screen the line stays short enough to
- * sit beside Bring back at 320 px (it truncates on a narrower one).
+ * still to do ("CrossFit · still on the list"; a past day's: "… · left on the list"): a skip is no
+ * part of closing the day (SPEC §7), and Today's row says "Not today" too. Which list is said to a
+ * screen reader ("still on the Close the day list"); on screen the line stays short enough to sit
+ * beside Bring back at 320 px ("CrossFit · still on today's list" didn't; it truncates on a
+ * narrower one).
  */
 export function skippedLine(what: ReactNode, isToday: boolean): ReactNode {
   return (
     <>
-      {what} · {isToday ? "still on today's " : "left on the "}
-      <span className="sr-only">Close the day </span>list
+      {what} · {isToday ? "still" : "left"} on the <span className="sr-only">Close the day </span>list
     </>
   );
 }

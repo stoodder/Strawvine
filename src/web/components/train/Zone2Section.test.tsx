@@ -169,7 +169,7 @@ describe("Zone2Section", () => {
     expect(minutes()).toBeNull();
     expect(screen.queryByRole("button", { name: "Zone 2 complete" })).toBeNull();
     expect(meta()).toBe("30 min planned");
-    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("30 min · still on today's Close the day list");
+    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("30 min · still on the Close the day list");
     await vi.waitFor(() => expect(document.activeElement).toBe(bringBack()));
     expect(live()).toContain("Zone 2: not today");
     await user.click(screen.getByRole("button", { name: "Undo" }));
