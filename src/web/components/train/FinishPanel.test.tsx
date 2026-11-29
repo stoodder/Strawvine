@@ -233,6 +233,15 @@ describe("Finish strength", () => {
     expect(onReopen).toHaveBeenCalledOnce();
   });
 
+  it("finished as the record (`compact`): the row's own height, none of the Finish button's room", () => {
+    render(strength({ compact: true, session: { ...session, completedAt: "2026-11-16T18:00:00.000Z" }, doneSets: 16 }));
+    const recap = document.querySelector<HTMLElement>("[data-recap]")!;
+    expect(recap.className).toContain("min-h-11");
+    expect(recap.className).not.toContain("h-13");
+    expect(recap.className).not.toContain("mb-7");
+    expect(within(recap).getByRole("button", { name: "Reopen" })).toBeTruthy();
+  });
+
   it("the dock's pill says what it finishes", () => {
     render(strength({ dock: true, doneSets: 16 }), { container: document.getElementById("root")! });
     const pill = within(document.querySelector<HTMLElement>("[data-dock]")!).getByRole("button", { name: "Finish strength · 16/16 sets" });

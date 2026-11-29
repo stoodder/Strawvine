@@ -20,6 +20,10 @@
  * A block opened by hand stays open through those moments, for the life of the page (`rememberedOpen`),
  * until it is folded by hand — or stops being done (a set unlogged or added), which makes it an
  * ordinary open block again.
+ *
+ * A fold `momentOnly` (Strength finished: what the section takes off the page) changes at those
+ * moments only, either way: done at a moment, it is folded until the next one, even if it stops
+ * being done in between (Strength reopened keeps the record's layout until then).
  */
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -37,6 +41,8 @@ export interface BlockState {
   done: boolean;
   /** It folds only when its day is opened (or by hand), never as the app comes back to the foreground. */
   openOnly?: boolean;
+  /** Folded or not as it was at the last moment, whatever it is now: only a moment changes it (not by hand). */
+  momentOnly?: boolean;
 }
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((x) => b.has(x));
@@ -44,16 +50,18 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b
 /** A day before it has been looked at: nothing folded, `open` the blocks opened by hand earlier. */
 export const initialFolds = (open: Iterable<string> = []): FoldView => ({ folded: new Set(), open: new Set(open) });
 
-/** Whether a block shows as its summary row. */
-export const isFolded = (view: FoldView, block: BlockState): boolean => block.done && view.folded.has(block.id);
+/** Whether a block shows as its summary row (a fold `momentOnly`: whether it was done at the last moment). */
+export const isFolded = (view: FoldView, block: BlockState): boolean => (block.done || !!block.momentOnly) && view.folded.has(block.id);
 
 /**
  * Keep the view true to the blocks as they are now: a block that isn't done (or is gone) is
- * neither folded nor "opened by hand". Nothing is ever folded here. The same object when nothing changed.
+ * neither folded nor "opened by hand" — except a fold `momentOnly`, which stays as the last moment
+ * left it. Nothing is ever folded here. The same object when nothing changed.
  */
 export function reconcileFolds(view: FoldView, blocks: ReadonlyArray<BlockState>): FoldView {
   const done = new Set(blocks.filter((b) => b.done).map((b) => b.id));
-  const folded = new Set([...view.folded].filter((id) => done.has(id)));
+  const kept = new Set(blocks.filter((b) => b.done || b.momentOnly).map((b) => b.id));
+  const folded = new Set([...view.folded].filter((id) => kept.has(id)));
   const open = new Set([...view.open].filter((id) => done.has(id)));
   return sameSet(folded, view.folded) && sameSet(open, view.open) ? view : { folded, open };
 }
@@ -69,7 +77,7 @@ export function foldDone(
   moment: { foreground?: boolean; holding?: ReadonlySet<string> } = {},
 ): FoldView {
   const kept = reconcileFolds(view, blocks);
-  const stays = (b: BlockState) => !!moment.foreground && (!!b.openOnly || !!moment.holding?.has(b.id));
+  const stays = (b: BlockState) => !b.momentOnly && !!moment.foreground && (!!b.openOnly || !!moment.holding?.has(b.id));
   const folded = new Set(blocks.filter((b) => b.done && !kept.open.has(b.id) && (kept.folded.has(b.id) || !stays(b))).map((b) => b.id));
   return sameSet(folded, kept.folded) ? kept : { folded, open: kept.open };
 }
@@ -146,13 +154,15 @@ export function foldInPlace(folding: ReadonlySet<string>, apply: () => void) {
  *
  * Returns `folded(id)` and `setFolded(id, fold)` (by hand). Opening the day folds its done blocks
  * (the first render for a date); coming back to the foreground folds them in place — but not one
- * `openOnly`, nor the one with a field holding the focus.
+ * `openOnly`, nor the one with a field holding the focus. And `moment`: which of those moments the
+ * page is at (it counts them), for view state that lasts until the next one.
  */
 export function useFolds(date: string, blocks: ReadonlyArray<BlockState>) {
-  const [state, setState] = useState(() => ({ date, view: foldDone(initialFolds(rememberedOpen(date)), blocks) }));
+  const [state, setState] = useState(() => ({ date, view: foldDone(initialFolds(rememberedOpen(date)), blocks), moment: 0 }));
   // Another day in the same screen is a day opened: its done blocks fold (derived during render, as the screen does for its date).
   const view = state.date === date ? reconcileFolds(state.view, blocks) : foldDone(initialFolds(rememberedOpen(date)), blocks);
-  if (state.date !== date || view !== state.view) setState({ date, view });
+  const moment = state.date === date ? state.moment : state.moment + 1;
+  if (state.date !== date || view !== state.view) setState({ date, view, moment });
 
   const open = [...view.open].sort().join(" ");
   useEffect(() => {
@@ -169,10 +179,10 @@ export function useFolds(date: string, blocks: ReadonlyArray<BlockState>) {
       const { date, blocks, view } = now.current;
       const moment = { foreground: true, holding: blockBeingWritten() };
       const next = foldDone(view, blocks, moment);
-      if (next === view) return;
       const folding = new Set([...next.folded].filter((id) => !view.folded.has(id)));
+      // A moment even when nothing folds: what waits for the next one (`moment`) catches up, held in place too.
       foldInPlace(folding, () =>
-        flushSync(() => setState((s) => (s.date === date ? { date, view: foldDone(s.view, blocks, moment) } : s))),
+        flushSync(() => setState((s) => (s.date === date ? { date, view: foldDone(s.view, blocks, moment), moment: s.moment + 1 } : s))),
       );
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -181,12 +191,14 @@ export function useFolds(date: string, blocks: ReadonlyArray<BlockState>) {
 
   const byId = new Map(blocks.map((b) => [b.id, b]));
   return {
+    /** Which fold moment the page is at: it changes when the day is opened and when the app comes back to the foreground. */
+    moment,
     /** Whether a block shows as its summary row. */
     folded: (id: string) => {
       const b = byId.get(id);
       return !!b && isFolded(view, b);
     },
     /** Fold a done block, or open it, by hand. */
-    setFolded: (id: string, fold: boolean) => setState((s) => (s.date === date ? { date, view: setFold(s.view, id, fold) } : s)),
+    setFolded: (id: string, fold: boolean) => setState((s) => (s.date === date ? { ...s, view: setFold(s.view, id, fold) } : s)),
   };
 }

@@ -12,7 +12,8 @@
  * skipped shows one muted line (what it held) and Bring back. Accessories and Core each end in
  * their own "+ Exercise" (adding into that subsection), Reorder at Accessories' foot — not on a
  * record (`recordLayout`: a past day, or a finished session from the day's next fold moment on), where
- * an empty subsection isn't shown at all. Whether a part shows as Not today holds while a field is
+ * an empty subsection isn't shown at all. Reopened as the record, the layout stays until the next
+ * fold moment, and "+ Exercise" waits under Finish (`reopenedAsRecord`). Whether a part shows as Not today holds while a field is
  * typed in (`useHeldSkip`).
  *
  * It holds no state and saves nothing: the screen derives the main lift (`MainLiftView`) and owns
@@ -159,9 +160,15 @@ export interface StrengthSectionProps extends SectionProps {
   /**
    * The section reads as a record: no "+ Exercise" or Reorder, an empty subsection not shown. Default:
    * the day is one (`day.isRecord`). The screen holds a finish made on the page back until the day's
-   * next fold moment, so finishing moves nothing under it.
+   * next fold moment, so finishing moves nothing under it — and a Reopen until the next one, so that moves nothing above.
    */
   recordLayout?: boolean;
+  /**
+   * Today's session reopened while laid out as the record (until the day's next fold moment): the
+   * layout stays, and "+ Exercise" (to Accessories) waits under what follows (`children`: Finish),
+   * where it pushes nothing above the Finish area.
+   */
+  reopenedAsRecord?: boolean;
   /** What follows strength's own content (Finish strength, Reset to plan). */
   children?: ReactNode;
   /**
@@ -355,6 +362,7 @@ export function StrengthSection({
   children,
   foldEnd: markFoldEnd = true,
   recordLayout,
+  reopenedAsRecord = false,
 }: StrengthSectionProps) {
   const { today, isToday, isPreview, isRecord, weekday } = day;
   /** What the section offers and shows empty goes by this (`recordLayout`); the rows' tones by `isRecord`. */
@@ -781,6 +789,11 @@ export function StrengthSection({
         )}
       </>
       {children}
+      {reopenedAsRecord && !isPreview && !accSkip.shown && (
+        <div data-reopened-add="" className="mt-1">
+          <SubFoot label="Accessories" onAdd={accessories.onAdd} blocksFull={accessories.blocksFull} fullId={`${hintId}-reopened-full`} />
+        </div>
+      )}
     </>
   );
 

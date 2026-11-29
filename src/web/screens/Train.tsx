@@ -159,10 +159,11 @@ import { useTitle } from "../components/useTitle";
 const PREVIEW_DAYS = 14;
 
 /**
- * Strength finished, as a fold (`useFolds`): what finishing takes off the page — the "+ Exercise" and
- * Reorder controls, an empty subsection, the progression hints — goes at the day's next fold moment
- * (the day opened, the app back in the foreground), as done blocks fold, so a finish made on the page
- * moves nothing under it. View state only.
+ * Strength finished, as a fold (`useFolds`, `momentOnly`): what finishing takes off the page — the
+ * "+ Exercise" and Reorder controls, an empty subsection, the progression hints — goes at the day's
+ * next fold moment (the day opened, the app back in the foreground), as done blocks fold, so a finish
+ * made on the page moves nothing under it; and reopened, it comes back at the next one too, so a
+ * Reopen moves nothing above it. View state only.
  */
 const STRENGTH_FINISHED = "strength:finished";
 
@@ -439,14 +440,24 @@ export function TrainScreen() {
   const folds = useFolds(date, [
     ...view.blocks.map((b): BlockState => ({ id: b.id, done: !isPreview && blockComplete(b) })),
     ...sections.filter((x) => x.key === "metcon" || x.key === "zone2").map((x) => logSectionFold(x.key as "metcon" | "zone2", x.status)),
-    { id: STRENGTH_FINISHED, done: !isPreview && !!session.completedAt },
+    { id: STRENGTH_FINISHED, done: !isPreview && !!session.completedAt, momentOnly: true },
   ]);
+  /** Strength was finished at the day's last fold moment (`STRENGTH_FINISHED`): it is laid out as the record until the next. */
+  const finishedAtMoment = folds.folded(STRENGTH_FINISHED);
   /**
    * Strength reads as a record — nothing more to add, no empty subsection, no hints: a past day
-   * always; today once it is finished and the day has had a fold moment since (`STRENGTH_FINISHED`).
-   * Reopened, it is today's work again at once.
+   * always; today once it is finished and the day has had a fold moment since. Reopened, it keeps
+   * that layout until the next moment (what comes back would move the Finish area under the thumb).
    */
-  const strengthRecord = !isToday || (!!session.completedAt && folds.folded(STRENGTH_FINISHED));
+  const strengthRecord = !isToday || finishedAtMoment;
+  /**
+   * Strength laid out as the record has been open (Reopen, or another device) since the day's last
+   * fold moment: the Finish area keeps the room it took open (its recap no longer the record's
+   * compact row) and today "+ Exercise" waits under it, until the next moment. View state.
+   */
+  const openedAsRecord = useRef({ date, moment: -1 });
+  if (finishedAtMoment && !session.completedAt) openedAsRecord.current = { date, moment: folds.moment };
+  const reopenedAsRecord = finishedAtMoment && openedAsRecord.current.date === date && openedAsRecord.current.moment === folds.moment;
   /** When a block was last folded or opened by hand: the dock's Finish stays as it is for a moment after (FinishPanel). */
   const [foldedByHandAt, setFoldedByHandAt] = useState(0);
   /** Fold a done block, or open it — in one step; the toggle is where it was, on the block's other face. */
@@ -1412,7 +1423,7 @@ export function TrainScreen() {
   /** An accessory's progression hint, while it still says something and isn't dismissed for the day. */
   const hintFor = (e: BlockExercise) => {
     const hint =
-      isPreview || session.deload || (session.completedAt && strengthRecord)
+      isPreview || session.deload || (isToday ? strengthRecord : !!session.completedAt)
         ? null
         : accessoryHint(e.exerciseId, date, data.sessions, prefs.accessoryIncrementLb, {
             weighted: exWeighted(e.exerciseId),
@@ -1543,6 +1554,7 @@ export function TrainScreen() {
         session={session}
         dock
         layoutChangedAt={foldedByHandAt}
+        compact={finishedAtMoment && !reopenedAsRecord}
         allowEmpty={allowEmptyFinish}
         doneSets={shownCounts.done}
         totalSets={shownCounts.total}
@@ -1642,6 +1654,7 @@ export function TrainScreen() {
       counts={shownCounts}
       volume={volume}
       recordLayout={strengthRecord}
+      reopenedAsRecord={isToday && reopenedAsRecord}
       core={{ blocks: coreBlocks, onAdd: () => setAdding({ mode: "new", into: "core" }) }}
       skips={{
         strength: skippable(scopeState(view, "strength")),

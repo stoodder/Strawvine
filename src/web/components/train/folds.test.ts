@@ -122,4 +122,21 @@ describe("folds", () => {
     const reopened = foldDone(reconcileFolds(initialFolds(), list), list);
     expect(list.filter((b) => isFolded(reopened, b)).map((b) => b.id)).toEqual(["main", "metcon", "acc"]);
   });
+
+  it("a fold `momentOnly` (Strength finished) is what the last moment made it, either way, until the next one", () => {
+    const at = (done: boolean): BlockState => ({ id: "strength:finished", done, momentOnly: true });
+    // Finished on the page: not folded until a moment…
+    let view = foldDone(initialFolds(), [at(false)]);
+    view = reconcileFolds(view, [at(true)]);
+    expect(isFolded(view, at(true))).toBe(false);
+    view = foldDone(view, [at(true)], { foreground: true, holding: new Set(["strength:finished"]) });
+    expect(isFolded(view, at(true))).toBe(true);
+    // …reopened, still folded (the record's layout) while the page is in use…
+    const reopened = reconcileFolds(view, [at(false)]);
+    expect(reopened).toBe(view);
+    expect(isFolded(reopened, at(false))).toBe(true);
+    // …until the next moment, which goes by what it is then.
+    expect(isFolded(foldDone(reopened, [at(false)], { foreground: true }), at(false))).toBe(false);
+    expect(isFolded(foldDone(reopened, [at(true)], { foreground: true }), at(true))).toBe(true);
+  });
 });

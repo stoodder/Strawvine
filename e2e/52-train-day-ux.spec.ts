@@ -5,7 +5,8 @@
  * ("8 sets left: …", "Finish, skip the rest" / "Keep going", on one line each at 320); finishing
  * Strength turns it into the head's lit check with a quiet "Strength complete · Reopen" row that
  * never pushes the next section down, and finishing moves nothing on the page — what a finished day
- * no longer offers ("+ Exercise", Reorder, an empty Core) goes at the day's next fold moment; a
+ * no longer offers ("+ Exercise", Reorder, an empty Core) goes at the day's next fold moment, and what a
+ * Reopen brings back comes at the fold moment after the Reopen ("+ Exercise" waits under Finish meanwhile): it moves nothing above it; a
  * past day offers none of it; a past day says what wasn't done; a rest day says what was added; no "← Today" chip and no
  * footnote under Add to the day; a folded section takes little room.
  *
@@ -384,7 +385,7 @@ test.describe("the day on Train, kept clean", () => {
     expect(await pageOverflow(page)).toBeNull();
   });
 
-  test("Finish strength moves nothing on the page: + Exercise, Reorder and the empty Core go at the next fold moment, past days never show them", async ({
+  test("Finish strength moves nothing on the page: + Exercise, Reorder and the empty Core go at the next fold moment, Reopen moves nothing above it; past days never show them", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -422,9 +423,47 @@ test.describe("the day on Train, kept clean", () => {
     await expect(subsection(page, "core")).toHaveCount(0);
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
     await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
-    // Reopen: today's work again, at once.
+    // The record's "Strength complete" row is just itself: the next section follows at the section rhythm.
+    const rhythm = await page.evaluate(() => {
+      const box = (el: Element | null) => el!.getBoundingClientRect();
+      return {
+        afterRecap: box(document.getElementById("rehab")).top - box(document.querySelector("#strength [data-recap]")).bottom,
+        betweenSections: box(document.getElementById("strength")).top - box(document.getElementById("metcon")).bottom,
+      };
+    });
+    expect(Math.abs(rhythm.afterRecap - rhythm.betweenSections), "no empty room under Strength complete").toBeLessThanOrEqual(1);
+    // Reopen moves nothing above it: the record's layout stays until the next fold moment (Finish where Reopen
+    // was, on the page and on the screen), and "+ Exercise" waits under Finish.
+    const reopenAt = await placesOnPage(page);
+    const reopenScroll = await page.evaluate(() => window.scrollY);
     await strength.getByRole("button", { name: "Reopen" }).click();
+    await expect(strength.getByRole("button", { name: "Finish strength" })).toBeFocused();
+    await page.waitForTimeout(600);
+    expect(Math.abs((await placesOnPage(page)).finish! - reopenAt.finish!), "Finish takes Reopen's place on the page").toBeLessThanOrEqual(
+      1,
+    );
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - reopenScroll), "and on the screen").toBeLessThanOrEqual(1);
+    await expect(subsection(page, "core")).toHaveCount(0);
+    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
+    const addUnder = strength.locator("[data-reopened-add]").getByRole("button", { name: "Add exercise to Accessories" });
+    await expect(addUnder).toBeVisible();
+    await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(1);
+    expect((await addUnder.boundingBox())!.y).toBeGreaterThan(
+      (await strength.getByRole("button", { name: "Finish strength" }).boundingBox())!.y,
+    );
+    // Finished again before that moment: nothing moves (the recap takes the room Finish took).
+    const refinishAt = await placesOnPage(page);
+    await strength.getByRole("button", { name: "Finish strength" }).click();
+    await expect(page.getByRole("heading", { level: 3, name: "Strength complete" })).toBeFocused();
+    const refinished = await placesOnPage(page);
+    for (const key of ["finish", "rehab", "zone2", "end"] as const)
+      expect(Math.abs(refinished[key]! - refinishAt[key]!), `${key} stays where it was on the page`).toBeLessThanOrEqual(1);
+    // Reopened, then the next fold moment: today's work again, every control in its place.
+    await strength.getByRole("button", { name: "Reopen" }).click();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(subsection(page, "core")).toBeVisible();
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
+    await expect(strength.locator("[data-reopened-add]")).toHaveCount(0);
     // Finished again, the day opened again later: the record from the start.
     await strength.getByRole("button", { name: "Finish strength" }).click();
     await expect(page.getByRole("heading", { level: 3, name: "Strength complete" })).toBeVisible();

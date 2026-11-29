@@ -782,8 +782,10 @@ accessory increment, rest timers — are one global set, not part of a plan.
     like accessories.
   - **A record** — a day that isn't today, or a finished Strength from the day's next fold moment on (the day opened,
     the app back in the foreground) — offers no + Exercise or Reorder and hides an empty subsection. Finishing on the
-    page doesn't take them away under the thumb: they go at that moment, as done blocks fold. Reopen brings them back
-    at once.
+    page doesn't take them away under the thumb: they go at that moment, as done blocks fold. Reopen doesn't bring them
+    back above the thumb either (they would push Finish down under it): the record's layout stays until the next fold
+    moment, and meanwhile one "+ Exercise" (into Accessories) waits under Finish. Progression hints follow the same
+    layout. View state only.
 - **Not today** is stored as the existing skip flags: every exercise of the part `skipped: true` (Strength whole: the
   main block's `skipped` and every accessory and core exercise's). It is offered as **Skip** on today on Strength, on
   Accessories and on Core while nothing in that part is logged (Strength only while unfinished). A part skipped shows
@@ -803,8 +805,9 @@ accessory increment, rest timers — are one global set, not part of a plan.
   Strength instead."). Finished, Strength is its head's lit check, the moved volume and any AMRAP beaten or new max in
   gold in its meta ("9,030 lb moved · AMRAP +2 reps"), and one quiet row, "✓ Strength complete · Reopen", in the room
   the Finish button and its line took — so nothing below moves, and the page doesn't scroll for it unless the dock
-  covers the row (finished from the dock's pill). The meta drops the plan's label when it is the page's title, and
-  says "N sets" until something is moved.
+  covers the row (finished from the dock's pill). As the record (the day's next fold moment on, until a Reopen) the
+  row takes only its own height: the next section follows at the section rhythm. The meta drops the plan's label when
+  it is the page's title, and says "N sets" until something is moved.
 - **Reset to plan, Discard session, Remove strength** (an extra session's) act on strength only: the day's notes and
   rehab stay (a document left with none of them is deleted). Their toast ("Reset to plan", "Session discarded",
   "Strength removed") offers an Undo that puts back only strength — its blocks, label, plan fields and `completedAt` —

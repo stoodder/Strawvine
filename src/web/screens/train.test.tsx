@@ -1447,7 +1447,7 @@ describe("finishing strength moves nothing under it", () => {
   const addTo = (sub: string) => screen.queryByRole("button", { name: `Add exercise to ${sub}` });
   const core = () => document.querySelector('[data-subsection="core"]');
 
-  it("+ Exercise, Reorder and the empty Core stay until the day's next fold moment — then go; Reopen brings them back at once", async () => {
+  it("+ Exercise, Reorder and the empty Core stay until the day's next fold moment — then go; reopened, they come back at the next one", async () => {
     const user = userEvent.setup();
     watchViewport(true);
     store.data = { ...base(), sessions: [allLogged(planned())] };
@@ -1468,10 +1468,34 @@ describe("finishing strength moves nothing under it", () => {
     expect(addTo("Accessories")).toBeNull();
     expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
     expect(core()).toBeNull();
-    // Reopened, it is today's work again — at once.
+    // The record's recap: its own row, the next section at the section rhythm.
+    const recap = () => document.querySelector<HTMLElement>("[data-recap]")!;
+    expect(recap().className).not.toContain("mb-7");
+    // Reopened: the record's layout stays until the next moment (what came back would push Finish down
+    // under the thumb); "+ Exercise" waits under Finish, where it moves nothing above it.
     await user.click(screen.getByRole("button", { name: "Reopen" }));
-    expect(addTo("Accessories")).not.toBeNull();
+    expect(today().completedAt).toBeNull();
+    expect(core()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(addTo("Core")).toBeNull();
+    expect(addTo("Accessories")!.closest("[data-reopened-add]")).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Finish strength" })));
+    // Finished again before that moment: the recap takes the room Finish took, "+ Exercise" stays — nothing moves.
+    await user.click(screen.getByRole("button", { name: "Finish strength" }));
+    expect(await screen.findByRole("heading", { name: "Strength complete" })).toBeTruthy();
+    expect(recap().className).toContain("mb-7");
+    expect(addTo("Accessories")!.closest("[data-reopened-add]")).not.toBeNull();
+    // The next moment: the record again, compact, nothing under it.
+    foreground();
+    expect(recap().className).not.toContain("mb-7");
+    expect(addTo("Accessories")).toBeNull();
+    // Reopened, and the moment after: today's work again — every control in its place.
+    await user.click(screen.getByRole("button", { name: "Reopen" }));
+    foreground();
+    expect(addTo("Accessories")!.closest("[data-reopened-add]")).toBeNull();
+    expect(addTo("Core")).not.toBeNull();
     expect(core()).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
   });
 
   it("a day opened finished reads as a record from the start, and so does a past day, finished or not", () => {

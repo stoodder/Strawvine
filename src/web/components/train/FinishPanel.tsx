@@ -92,14 +92,24 @@ export function setsLeftSentence(parts: ReadonlyArray<{ label: string; left: num
  * Strength finished (DESIGN A.6): the section's head already carries the lit
  * check, what was moved and any AMRAP or new max (gold, in its meta), so all that stays here is one
  * quiet row — "✓ Strength complete" and Reopen — taking the room of the Finish button and its
- * line, so finishing moves nothing that follows.
+ * line, so finishing moves nothing that follows. `compact`: the record's row (the session was
+ * finished at the day's last fold moment), just its own height — the next section at the section
+ * rhythm.
  */
-function StrengthDone({ headingRef, onReopen }: { headingRef: (el: HTMLHeadingElement | null) => void; onReopen: () => void }) {
+function StrengthDone({
+  headingRef,
+  onReopen,
+  compact,
+}: {
+  headingRef: (el: HTMLHeadingElement | null) => void;
+  onReopen: () => void;
+  compact: boolean;
+}) {
   return (
     <motion.div
       data-recap=""
-      // The Finish button and the line under it (3.25rem + 0.75rem + 1rem): finishing moves nothing below.
-      className="mb-7 flex h-13 w-full items-center justify-between gap-3"
+      // Else the Finish button and the line under it (3.25rem + 0.75rem + 1rem): finishing moves nothing below.
+      className={clsx("flex w-full items-center justify-between gap-3", compact ? "min-h-11" : "mb-7 h-13")}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3, ease: EASE }}
@@ -129,6 +139,7 @@ export function FinishPanel({
   allowEmpty = false,
   dock = false,
   layoutChangedAt = 0,
+  compact = false,
   guardrail = null,
 }: {
   session: Session;
@@ -147,6 +158,11 @@ export function FinishPanel({
   dock?: boolean;
   /** When a block was last folded or opened by hand (`performance.now()`; 0: never): see DOCK_FINISH_HOLD_MS. */
   layoutChangedAt?: number;
+  /**
+   * Finished, the recap is the record's compact row rather than the room Finish took (the session
+   * was finished at the day's last fold moment and hasn't been open since): StrengthDone.
+   */
+  compact?: boolean;
   /** The guardrail (sets left: mark the rest not today). Null: the plain question. */
   guardrail?: FinishGuardrail | null;
 }) {
@@ -214,6 +230,7 @@ export function FinishPanel({
     return (
       <StrengthDone
         headingRef={recapHeading}
+        compact={compact}
         onReopen={() => {
           focusNext.current = "finish";
           onReopen();
