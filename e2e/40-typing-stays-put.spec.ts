@@ -1265,11 +1265,12 @@ for (const viewport of [
       expect((await serverData(page)).sessions.find((s) => s.date === MONDAY_ISO)).toEqual(sessionBefore);
     });
 
-    // What this proves: with the notes clear of the dock (the page at its end), the app scrolls
-    // nothing and takes neither focus, caret nor text when a save goes out, the sync pill arrives
-    // in the dock and goes, while resting. What it doesn't: a field right above the dock when the
-    // dock grows — the browser then brings the caret clear of it at the next key (scroll-padding),
-    // which is by design here and can't be checked for a phone keyboard in this browser.
+    // What this proves: with the notes clear of the dock at its largest here (the rest pill and the
+    // sync pill over it), the app scrolls nothing and takes neither focus, caret nor text when a
+    // save goes out, the sync pill arrives in the dock and goes, while resting. What it doesn't: a
+    // field right above the dock when the dock grows — the browser then brings the caret clear of
+    // it at the next key (scroll-padding), which is by design here and can't be checked for a phone
+    // keyboard in this browser.
     test("Train: a save and the sync pill arriving mid-typing — the app scrolls nothing and keeps focus, caret and text (notes clear of the dock)", async ({
       page,
     }) => {
@@ -1293,8 +1294,27 @@ for (const viewport of [
       await expect(notes).toBeFocused();
       await toPageEnd(page);
       await settled(page);
+      // At the page's end the notes sit just above the rest pill: at 320 px the caret cleared the
+      // dock grown by the sync pill by about 10 px, and a start 34 px lower (seen once) had the
+      // browser bring it clear at the next key — the case this test leaves out. The notes are the
+      // last thing on the page, so no scroll puts them higher: room goes under the page (test-only,
+      // outside #root) until, at its end, the field's bottom is `room` above the dock's top as it
+      // is now (the rest pill alone) — the sync pill (2rem), the gaps above it and as much again.
+      const room = 80;
+      const short = await notes.evaluate((el, room) => {
+        const dockTop = document.querySelector("[data-dock]")!.getBoundingClientRect().top;
+        return Math.max(0, Math.ceil(el.getBoundingClientRect().bottom - (dockTop - room)));
+      }, room);
+      await page.evaluate((px) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`body::after { content: ""; display: block; height: ${px}px; }`);
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      }, short);
+      await toPageEnd(page);
+      await settled(page);
       await watchInput(page);
       const start = await place(notes);
+      expect(start.bottom, "the notes clear of the dock with the sync pill in it").toBeLessThanOrEqual(start.clear - room + 1);
       const pill = page.getByRole("region", { name: "Notifications" }).getByText("Syncing…", { exact: true }).last();
       let sawPill = false;
       let typed = "";
