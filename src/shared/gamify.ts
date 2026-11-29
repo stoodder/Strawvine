@@ -2,7 +2,7 @@
  * Closing the day, streaks and achievements — all derived from raw data.
  */
 import { benchmarkPrs, type BenchmarkPr } from "./benchmarks";
-import { addDays, dateRange, formatShortDate, toDayNumber, weekdayOf, type ISODate } from "./dates";
+import { addDays, formatShortDate, toDayNumber, weekdayOf, type ISODate } from "./dates";
 import { CALIBRATION_DAYS, firstTdeeDate, isLogged } from "./energy";
 import { cyclePosition, planTargets, scheduledProgramDay } from "./program";
 import type { DayLog, Exercise, MaxEntry, Session, Settings } from "./schemas";
@@ -529,9 +529,4 @@ export function achievements(data: AppData, today: ISODate): Achievement[] {
   }
 
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-}
-
-/** Days in a closed run ending today/yesterday, for heatmaps. */
-export function recentDays(today: ISODate, n: number): ISODate[] {
-  return dateRange(addDays(today, -(n - 1)), today);
 }

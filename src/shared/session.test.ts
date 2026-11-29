@@ -20,7 +20,6 @@ import {
   defaultTarget,
   effectiveTargetWeight,
   effectiveBlockExercise,
-  effectiveMeasure,
   effectiveSession,
   isWeighted,
   logAtTargets,
@@ -1081,7 +1080,7 @@ describe("changing an exercise's measure", () => {
         ["a", 30, 90, null],
         ["b", 30, 95, null],
       ]);
-      expect(effectiveMeasure(stored, { measure: "meters" })).toBe("meters");
+      expect(effectiveBlockExercise(stored, { measure: "meters" }).measure).toBe("meters");
       // The saved block is untouched: flipping back shows its own targets again.
       expect(stored.measure).toBe("reps");
       expect(effectiveBlockExercise(stored, { measure: "reps" })).toBe(stored);

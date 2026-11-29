@@ -835,8 +835,6 @@ export function subscribeSavedPulse(l: () => void) {
   return () => void pulseListeners.delete(l);
 }
 
-export const hasUnsynced = () => unsynced(ob).length > 0;
-
 // ---------------------------------------------------------------------------
 // Enqueue + replay
 // ---------------------------------------------------------------------------

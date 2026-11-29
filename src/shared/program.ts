@@ -338,15 +338,6 @@ function movePlansFrom(program: Program, from: number, days: number): Program {
   };
 }
 
-/**
- * Why the start can't move `weeks` whole weeks (seen from `today`), or null when it can: it would
- * leave the calendar, or put the moving plan's start on or before the start of the plan before it
- * (which doesn't move).
- */
-export function shiftRefusal(program: Program, weeks: number, today?: ISODate): string | null {
-  return moveStartTo(program, movingPlan(program, today), Math.trunc(weeks) * 7).refused;
-}
-
 function moveStartTo(program: Program, plan: PlanSpan, days: number): { program: Program; refused: string | null } {
   const to = snapCycleStart(addDays(snapCycleStart(plan.start), days));
   if (!isISODate(to)) return { program, refused: "The program can't move any further." };
@@ -366,19 +357,12 @@ function moveStartTo(program: Program, plan: PlanSpan, days: number): { program:
  * plan; without `today`: the first plan) starts `weeks` later (negative: earlier), on a Monday, and
  * every later plan moves with it — an earlier plan's start never moves. Every week of every cycle
  * from that plan on moves with it: a week later, the current week becomes the one before it (or
- * the wait before week 1, or a week of the plan before). Unchanged when the move is refused
- * (`shiftRefusal`).
+ * the wait before week 1, or a week of the plan before). Unchanged when the move is refused: it
+ * would leave the calendar, or put the moving plan's start on or before the start of the plan
+ * before it (which doesn't move) — `previewCycleShift` says why.
  */
 export function shiftCycleStart(program: Program, weeks: number, today?: ISODate): Program {
   return moveStartTo(program, movingPlan(program, today), Math.trunc(weeks) * 7).program;
-}
-
-/**
- * The plan in force on `today` (see `movingPlan`) starting on the Monday of `to`'s week, every
- * later plan moving by as much; or why it can't.
- */
-export function moveCycleStart(program: Program, to: ISODate, today?: ISODate): { program: Program; refused: string | null } {
-  return movePlanStart(program, movingPlan(program, today).id, to);
 }
 
 /**

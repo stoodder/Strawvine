@@ -40,7 +40,7 @@ import {
   type SyncInfoState,
 } from "./sync";
 
-export { BOOT_KEY, clearCache, forgetDevice, queryClient, signOut } from "./sync";
+export { forgetDevice, signOut } from "./sync";
 export type { ForgetOptions, ForgetResult, RefusedEdit } from "./sync";
 import { BOOT_KEY } from "./sync";
 
@@ -110,10 +110,6 @@ export function useData(): DataContextValue {
   const v = useContext(DataContext);
   if (!v) throw new Error("useData outside DataProvider");
   return v;
-}
-
-export function useAppData(): AppData {
-  return useData().data;
 }
 
 // ---------------------------------------------------------------------------

@@ -887,11 +887,6 @@ export function effectiveBlockExercise(ex: BlockExercise, exercise: Pick<Exercis
   return { ...ex, measure: exercise.measure, sets: ex.sets.map((x) => ({ ...x, targetReps, reps: null })) };
 }
 
-/** The measure an accessory exercise of a session is shown and logged in (`effectiveBlockExercise`). */
-export function effectiveMeasure(ex: BlockExercise, exercise: Pick<Exercise, "measure"> | null | undefined): Measure {
-  return effectiveBlockExercise(ex, exercise).measure;
-}
-
 const viewMemo = new WeakMap<Session, { exercises: ReadonlyArray<Pick<Exercise, "id" | "measure">>; view: Session }>();
 
 /**

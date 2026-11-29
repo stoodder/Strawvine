@@ -25,7 +25,6 @@ import {
   skipSection,
   strengthSkipped,
   skipsShownAfter,
-  subsectionState,
   withSkipsAsShown,
   type DaySection,
 } from "./sections";
@@ -311,12 +310,12 @@ describe("dayComplete", () => {
 describe("subsections, Not today and Bring back (stored as the existing skip flags)", () => {
   it("counts each subsection and says what it can do", () => {
     const s = full({ acc: [done("a1"), open("a2")] });
-    expect(subsectionState(s, "main")).toMatchObject({ status: "todo", counts: { done: 0, total: 2 }, canSkip: true });
-    expect(subsectionState(s, "accessories")).toMatchObject({ status: "progress", counts: { done: 1, total: 2 }, canSkip: false });
-    expect(subsectionState(s, "core")).toMatchObject({ status: "todo", exercises: 2, counts: { done: 0, total: 2 }, canSkip: true });
+    expect(scopeState(s, "main")).toMatchObject({ status: "todo", counts: { done: 0, total: 2 }, canSkip: true });
+    expect(scopeState(s, "accessories")).toMatchObject({ status: "progress", counts: { done: 1, total: 2 }, canSkip: false });
+    expect(scopeState(s, "core")).toMatchObject({ status: "todo", exercises: 2, counts: { done: 0, total: 2 }, canSkip: true });
     expect(scopeState(s, { rehab: "knee" })).toMatchObject({ status: "todo", canSkip: true });
     expect(scopeState(s, "strength")).toMatchObject({ status: "progress", canSkip: false });
-    expect(subsectionState(session(MON, [mainBlock([])]), "core")).toMatchObject({ status: "empty", canSkip: false });
+    expect(scopeState(session(MON, [mainBlock([])]), "core")).toMatchObject({ status: "empty", canSkip: false });
   });
 
   it("Core: not today — every core exercise skipped; the old reading of the flags (counts, volume) holds; Bring back clears them", () => {
@@ -325,7 +324,7 @@ describe("subsections, Not today and Bring back (stored as the existing skip fla
     expect(skipped.blocks[2]!.exercises.every((e) => e.skipped === true)).toBe(true);
     expect(skipped.blocks[0]).toBe(s.blocks[0]);
     expect(skipped.blocks[1]).toBe(s.blocks[1]);
-    expect(subsectionState(skipped, "core")).toMatchObject({ status: "skipped", canSkip: false, anySkipped: true });
+    expect(scopeState(skipped, "core")).toMatchObject({ status: "skipped", canSkip: false, anySkipped: true });
     expect(sessionCounts(skipped)).toEqual({ done: 0, total: 6 });
     expect(strengthCounts(skipped)).toEqual({ done: 0, total: 4 });
     const back = bringBack(skipped, "core");

@@ -48,9 +48,6 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest)
   );
 }
 
-export const idbGet = <T>(key: string) => run<T | undefined>("readonly", (s) => s.get(key));
-export const idbSet = (key: string, value: unknown) => run<unknown>("readwrite", (s) => s.put(value, key)).then(() => undefined);
-export const idbDel = (key: string) => run<unknown>("readwrite", (s) => s.delete(key)).then(() => undefined);
 /** Deletes everything this app keeps in IndexedDB. */
 export const idbClear = () => run<unknown>("readwrite", (s) => s.clear()).then(() => undefined);
 

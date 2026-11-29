@@ -9,7 +9,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Block, BlockExercise, Session } from "../../../shared/schemas";
 import { blankSet } from "../../../shared/session";
-import { accessoryBlocks, movableInto, moveBlock, reorderInBlock, supersetLetters } from "../../../shared/sessionStructure";
+import { movableInto, moveBlock, reorderInBlock, supersetLetters } from "../../../shared/sessionStructure";
 import { STATUS_DELAY_MS, SupersetSheet, WorkoutOrderSheet } from "./SupersetSheets";
 
 const names: Record<number, string> = { 10: "Rows", 11: "Curls", 12: "Dips", 13: "Chest-supported incline dumbbell row" };
@@ -234,7 +234,7 @@ describe("WorkoutOrderSheet", () => {
   function OrderHarness() {
     const [s, setS] = useState(start);
     const [status, setStatus] = useState("");
-    const list = accessoryBlocks(s);
+    const list = s.blocks.filter((b) => b.kind === "accessory");
     const letters = supersetLetters(s);
     return (
       <WorkoutOrderSheet

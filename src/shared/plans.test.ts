@@ -35,7 +35,6 @@ import {
   programDayFor,
   scheduledProgramDay,
   shiftCycleStart,
-  shiftRefusal,
 } from "./program";
 import { emptyDayLog, settingsSchema, type Exercise, type Session, type Settings } from "./schemas";
 import { blankSet, buildSession, planDateOf, templateSource } from "./session";
@@ -263,9 +262,9 @@ describe("moving the start with more than one plan", () => {
   });
 
   it("refuses a move that would put a plan's start at or before the start of the plan before it", () => {
-    expect(shiftRefusal(s.program, -10, "2026-12-20")).toBe("This cycle can't start before the plan before it, which began Mon Oct 5.");
+    expect(previewCycleShift(s.program, -10, "2026-12-20").refused).toBe("This cycle can't start before the plan before it, which began Mon Oct 5.");
     expect(shiftCycleStart(s.program, -10, "2026-12-20")).toBe(s.program);
-    expect(shiftRefusal(s.program, -9, "2026-12-20")).toBeNull();
+    expect(previewCycleShift(s.program, -9, "2026-12-20").refused).toBeNull();
     const preview = previewCycleShift(s.program, -10, "2026-12-20");
     expect(preview.refused).toMatch(/can't start before/);
     expect(preview.program).toBe(s.program);
@@ -274,7 +273,7 @@ describe("moving the start with more than one plan", () => {
   it("with one plan, moves as it always did", () => {
     expect(shiftCycleStart(base.program, 1).cycleStartDate).toBe("2026-10-12");
     expect(shiftCycleStart(base.program, -1, "2026-11-20").cycleStartDate).toBe("2026-09-28");
-    expect(shiftRefusal(base.program, -1, "2026-11-20")).toBeNull();
+    expect(previewCycleShift(base.program, -1, "2026-11-20").refused).toBeNull();
   });
 });
 

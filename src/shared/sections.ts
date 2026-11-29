@@ -269,10 +269,6 @@ export function scopeState(session: Pick<Session, "blocks" | "completedAt">, sco
   return { counts, exercises: flags.length, status, canSkip, anySkipped: flags.some(Boolean) };
 }
 
-/** Strength's subsection state: Main lift, Accessories or Core. */
-export const subsectionState = (session: Pick<Session, "blocks" | "completedAt">, sub: "main" | "accessories" | "core"): ScopeState =>
-  scopeState(session, sub);
-
 /** `session` with `fn` applied to the blocks in `scope`; the same object when nothing changes. */
 function mapScope(session: Session, scope: SkipScope, fn: (b: Block) => Block): Session {
   let changed = false;

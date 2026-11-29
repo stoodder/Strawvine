@@ -121,10 +121,6 @@ export function dateRange(from: ISODate, to: ISODate): ISODate[] {
   return out;
 }
 
-export function compareDates(a: ISODate, b: ISODate): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

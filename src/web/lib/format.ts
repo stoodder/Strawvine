@@ -18,18 +18,6 @@ export function minutesToHM(min: number | null | undefined): string {
   return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
 }
 
-/** Parses "7:30", "7h30", "7.5" (hours) or "450m" into minutes. */
-export function parseDuration(input: string): number | null {
-  const s = input.trim().toLowerCase();
-  if (!s) return null;
-  let m = s.match(/^(\d{1,2})\s*[:h]\s*(\d{1,2})\s*m?$/);
-  if (m) return Number(m[1]) * 60 + Number(m[2]);
-  m = s.match(/^(\d+)\s*m(in)?$/);
-  if (m) return Number(m[1]);
-  const n = Number(s.replace(/h$/, ""));
-  return Number.isFinite(n) ? Math.round(n * 60) : null;
-}
-
 export function parseNum(input: string): number | null {
   const s = input.replace(/,/g, "").trim();
   if (!s) return null;

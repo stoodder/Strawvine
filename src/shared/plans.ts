@@ -10,7 +10,7 @@
  * A document without `earlierPlans` has one plan — every document stored before plans existed.
  */
 import { addDays, daysBetween, formatShortDate, weekdayName, type ISODate } from "./dates";
-import { byStart, cyclePosition, FIRST_PLAN_ID, planAt, planInForce, planTimeline } from "./program";
+import { byStart, cyclePosition, FIRST_PLAN_ID, planAt, planInForce } from "./program";
 import type { Plan, Session, Settings } from "./schemas";
 import { planDateOf } from "./session";
 
@@ -348,14 +348,4 @@ export function offersCycleChoice(
   if (pos.plan.index > 0 && pos.plan.start === pos.cycleStart) return false;
   if (savedBetween(sessions, pos.cycleStart, pos.cycleEnd)) return false;
   return newCycleStart(settings, sessions, today) === pos.cycleStart;
-}
-
-/** The plan in force on `today` is an earlier one (a next cycle is scheduled) — for the editor's switch. */
-export function planIsHistory(settings: Settings, id: string, today: ISODate): boolean {
-  const spans = planTimeline(settings.program);
-  const i = planList(settings).findIndex((p) => p.id === id);
-  const span = spans[i];
-  if (!span) return false;
-  const now = planInForce(settings.program, today);
-  return !!now && span.index < now.index;
 }

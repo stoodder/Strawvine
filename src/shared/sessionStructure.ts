@@ -113,9 +113,6 @@ export function supersetLetters(session: Session, opts: StructureOpts = {}): Rea
   return out;
 }
 
-/** Every accessory block (Accessories' and Core's) in stored order: the list of a page without subsections. */
-export const accessoryBlocks = (session: Session): Block[] => session.blocks.filter((b) => b.kind === "accessory");
-
 /**
  * Move an exercise (with all its sets) into another block, at `at` (default: the end, i.e. the next
  * member of the superset). Its old block loses it, and disappears when that leaves it empty; it is
@@ -157,7 +154,7 @@ export function reorderInBlock(session: Session, blockId: string, fromIdx: numbe
  * Put a block at another position among the blocks of its group (`to`, clamped: an index into that
  * group, in stored order): a rehab block among its own; with `opts.core`, Accessories' blocks among
  * Accessories', Core's among Core's (crossing between them is `moveToSection`) — without it, an
- * accessory block among every accessory block (`accessoryBlocks`, Core's included), as before
+ * accessory block among every accessory block (Core's included), as before
  * subsections existed. Every other block keeps its place in the list. Unchanged when the block is
  * missing, the main lift's, or already there.
  */
