@@ -70,6 +70,7 @@
   --color-accent: #b7f36a;
   --color-accent-2: #8fd14a;
   --color-accent-ink: #12200a;
+  /* Teal marks linked exercises only (supersets: their labels, rails and icons) — never progress or PRs. */
   --color-glow: #6ee7d8;
   --color-gold: #f4b860;
   --color-warn: #f08a6c;
@@ -97,6 +98,7 @@
   --track-ring: rgb(255 255 255 / 0.07); /* the empty part of a progress ring */
   --label-size: 0.65625rem; /* 10.5px at default size; scales with the user's font size */
   --micro-size: 0.625rem; /* text-2xs: axis ticks, scale ends, nav labels (10px) */
+  --caption-size: 0.6875rem; /* text-caption: sub-lines under stats, legends, hints that carry information (11px) */
 
   /*
    * The training day's "instrument" language (glows, the Not-today hatch, section rhythm, motion
@@ -153,6 +155,7 @@
   --track-ring: rgb(255 255 255 / 0.2);
   --label-size: 0.71875rem; /* 11.5px */
   --micro-size: 0.6875rem; /* 11px */
+  --caption-size: 0.75rem; /* 12px */
   --hatch: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.4) 0 1.5px, transparent 1.5px 5px);
   --ring-open: rgb(255 255 255 / 0.5);
   --ring-quiet: rgb(255 255 255 / 0.42);
@@ -246,6 +249,10 @@
 @utility text-2xs {
   font-size: var(--micro-size);
 }
+/* Small text that carries information (11px; a step larger in high contrast, like the label). */
+@utility text-caption {
+  font-size: var(--caption-size);
+}
 @utility num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum", "cv11";
@@ -254,6 +261,15 @@
 @utility rule {
   height: 1px;
   background: linear-gradient(90deg, var(--hairline), rgb(255 255 255 / 0.02) 70%, transparent);
+}
+/*
+ * Rows of a long tap list (the Add exercise list) separated by a hairline under each but the last.
+ * Other lists separate rows by spacing alone; this is for when the list is long enough to need it.
+ */
+@utility hairline-rows {
+  & > :not(:last-child) {
+    border-bottom: 1px solid var(--hairline);
+  }
 }
 @utility glow {
   filter: drop-shadow(0 0 14px rgb(183 243 106 / 0.28));

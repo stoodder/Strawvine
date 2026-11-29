@@ -6,8 +6,10 @@
 - Nothing derived is persisted; everything is recomputed from raw day logs / sessions / max entries.
 - Today's calorie targets come from data through *yesterday* (`targetsFor`).
 - Units are lb; 3500 kcal/lb default.
-- Design language: dark only, graphite + one lime accent (`--color-accent`), gold reserved for PRs/goals,
-  hierarchy through type and spacing rather than borders. Mobile-first, ≥16px side gutters.
+- Design language: dark only, graphite + one lime accent (`--color-accent`), gold reserved for PRs/goals, teal
+  (`--color-glow`) for linked exercises (supersets) only, hierarchy through type and spacing rather than borders (a long
+  tap list may take `hairline-rows`, never a `divide-white/…`). Small information text is `text-caption` (raised in high
+  contrast), not `text-[0.6875rem]`. Mobile-first, ≥16px side gutters.
 - Checks before committing: `npm run typecheck && npm run check:style && npm test && npm run build`.
   `npm test` runs two vitest projects: `node` (`*.test.ts`) and `web` (jsdom + Testing Library, `src/web/**/*.test.tsx`).
   `npm run e2e` (Playwright, `e2e/`) builds, starts the server on a fresh `E2E_DATABASE_URL` (default
