@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { ArrowRightLeft, Check, Link2, ListChecks, Pencil, Plus, SkipForward, Trash2, Unlink2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { addDays, isISODate, WEEKDAY_SHORT, weekdayName } from "../../shared/dates";
 import { trainingPrefs } from "../../shared/defaults";
 import { amrapPrs } from "../../shared/gamify";
@@ -57,7 +57,6 @@ import {
   resetStrength,
   sessionDoneEarly,
   setsForAddedExercise,
-  shownLoad,
   strengthCounts,
   strengthVolume,
   templateSource,
@@ -90,11 +89,12 @@ import {
   type SwapRefusal,
 } from "../../shared/swap";
 import { useDockHeight, useDockTop } from "../components/Dock";
-import { Section, Sheet } from "../components/ui";
+import { Section } from "../components/ui";
 import { useToast } from "../components/Toast";
 import { addStandings, rejoinSuperset } from "../../shared/sessionStructureUndo";
 import { AddExerciseSheet, type ExerciseMark } from "../components/train/AddExerciseSheet";
 import { EditExerciseSheet } from "../components/train/EditExerciseSheet";
+import { ExerciseActionsSheet } from "../components/train/ExerciseActionsSheet";
 import { exKey, hintApplies, lb, loggable, type BlockActions, type BlockListContext } from "../components/train/ExerciseBlockList";
 import { FinishPanel, setsLeftSentence, type FinishGuardrail } from "../components/train/FinishPanel";
 import { useFolds, type BlockState } from "../components/train/folds";
@@ -111,7 +111,7 @@ import { SupersetSheet, WorkoutOrderSheet } from "../components/train/SupersetSh
 import { SwapLiftSheet } from "../components/train/SwapLiftSheet";
 import { useDismissedHints } from "../components/train/hintDismiss";
 import { afterLayout, useRevealAboveDock, whenReady } from "../components/train/reveal";
-import { AmrapSheet, measureUnit, SetEditSheet, type AmrapRepPr } from "../components/train/SetSheets";
+import { AmrapSheet, SetEditSheet, type AmrapRepPr } from "../components/train/SetSheets";
 import { mainLiftNotice, programLinkLabel } from "../components/train/programLink";
 import type { TrainDay } from "../components/train/sectionProps";
 import { RehabSection } from "../components/train/RehabSection";
@@ -121,7 +121,6 @@ import { useSessionCommit, type Commit, type UndoHandle } from "../components/tr
 import { useCycleChoice } from "../components/program/useCycleChoice";
 import {
   checkAction,
-  describeSet,
   editorChange,
   findSet,
   mapBlock,
@@ -1301,6 +1300,11 @@ export function TrainScreen() {
   const amrapFound = findSet(session, amrap);
   const actionsBlock = actions ? session.blocks.find((b) => b.id === actions.blockId) : undefined;
   const actionsEx = actions ? actionsBlock?.exercises[actions.exIdx] : undefined;
+  /** A row of the exercise's options sheet: what it does to the exercise the sheet is open for. */
+  type ActionsRef = NonNullable<typeof actions>;
+  const withActions = (fn: (actions: ActionsRef, block: Block, ex: BlockExercise) => void) => (): void => {
+    if (actions && actionsBlock && actionsEx) fn(actions, actionsBlock, actionsEx);
+  };
   // What this page's strength moved (rehab, not shown here, apart; lifetime volume sums every block).
   const volume = strengthVolume(session);
   // Exercises skipped today count toward nothing (the same counts Today shows); rehab, which this
@@ -2207,266 +2211,93 @@ export function TrainScreen() {
         onMove={moveInOrder}
       />
 
-      <Sheet open={!!actionsEx} onClose={() => setActions(null)} title={actionsEx ? exName(actionsEx.exerciseId) : ""}>
-        {actions && actionsBlock && actionsEx && (
-          // In order of use mid-session: log as planned, the sets, the superset, skip — then what
-          // changes the exercise everywhere (edit), and last what takes it out (remove).
-          <div className="pb-2">
-            {(() => {
-              // "Log as planned": this exercise's open sets, and for a superset the next round / the whole block.
-              const exOpen = actionsEx.sets.filter(loggable).length;
-              const isSuperset = actionsBlock.exercises.length > 1;
-              const live = actionsBlock.exercises.filter((e) => !e.skipped);
-              const blockOpen = live.reduce((n, e) => n + e.sets.filter(loggable).length, 0);
-              const roundSize = live.filter((e) => e.sets.some(loggable)).length;
-              const letter = letters.get(actionsBlock.id) ?? "";
-              const name = exName(actionsEx.exerciseId);
-              const row =
-                "tap flex min-h-12 w-full items-center gap-3 rounded-2xl bg-accent/[0.07] px-4 py-3 text-left text-fg disabled:opacity-40";
-              if (!exOpen && !(isSuperset && blockOpen)) return null;
-              return (
-                <div className="mb-6">
-                  <h4 className="label mb-2">Log as planned</h4>
-                  <div className="space-y-2">
-                    {exOpen > 0 && (
-                      <button
-                        type="button"
-                        className={row}
-                        onClick={() => {
-                          setActions(null);
-                          logRemaining(actions, name);
-                          revealNextAfterBlock(actions.blockId);
-                        }}
-                      >
-                        <ListChecks size={16} className="shrink-0 text-accent" />
-                        <span className="flex-1">Log remaining sets</span>
-                        <span className="num text-sm text-fg-2">{exOpen}</span>
-                      </button>
-                    )}
-                    {isSuperset && roundSize > 1 && (
-                      <button
-                        type="button"
-                        className={row}
-                        onClick={() => {
-                          setActions(null);
-                          logRound(actionsBlock.id, `Superset ${letter}`);
-                          revealNextAfterBlock(actionsBlock.id);
-                        }}
-                      >
-                        <Link2 size={16} className="shrink-0 text-glow" />
-                        <span className="flex-1">Log next round of Superset {letter}</span>
-                        <span className="num text-sm text-fg-2">{roundSize}</span>
-                      </button>
-                    )}
-                    {isSuperset && blockOpen > exOpen && (
-                      <button
-                        type="button"
-                        className={row}
-                        onClick={() => {
-                          setActions(null);
-                          logRemaining({ blockId: actionsBlock.id }, `Superset ${letter}`);
-                          revealNextAfterBlock(actionsBlock.id);
-                        }}
-                      >
-                        <Link2 size={16} className="shrink-0 text-glow" />
-                        <span className="flex-1">Log all of Superset {letter}</span>
-                        <span className="num text-sm text-fg-2">{blockOpen}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <h4 className="label mb-2">Edit sets</h4>
-            {actionsEx.sets.length ? (
-              <ul className="space-y-2">
-                {actionsEx.sets.map((s, si) => {
-                  const ref = { ...actions, setId: s.id };
-                  const unit = measureUnit(actionsEx.measure);
-                  const weighted = exWeighted(actionsEx.exerciseId);
-                  const reps = s.done ? s.reps : s.targetReps;
-                  const weight = shownLoad(s, weighted);
-                  return (
-                    <li key={s.id} className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label={`Edit set ${si + 1}: ${describeSet(s, actionsEx.measure, weighted)}${s.done ? ", logged" : ""}`}
-                        className="tap flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 rounded-2xl bg-white/[0.04] px-4 py-3 text-left"
-                        onClick={() => {
-                          setActions(null);
-                          setEditing(ref);
-                        }}
-                      >
-                        <span className="flex items-center gap-2 text-sm">
-                          Set {si + 1}
-                          {s.done && <Check size={12} strokeWidth={3} className="text-accent" />}
-                        </span>
-                        <span className="num text-sm text-fg-2">
-                          {reps ?? "—"}
-                          {unit || " reps"}
-                          {weight ? ` · ${weight} lb` : weighted ? " · — lb" : ""}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete set ${si + 1}`}
-                        className="tap grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-mute hover:text-warn"
-                        onClick={() => {
-                          // Close so the Undo toast is reachable (the app behind a sheet is inert).
-                          setActions(null);
-                          deleteSet(ref);
-                        }}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="text-sm text-mute">No sets.</p>
-            )}
-
-            <div className="mt-6 space-y-2">
-              {actionsBlock.exercises.length > 1 ? (
-                <>
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
-                    onClick={() => {
-                      openManage(actionsBlock.id);
-                      setActions(null);
-                    }}
-                  >
-                    <Link2 size={16} className="shrink-0 text-glow" />
-                    <span>
-                      Manage Superset {letters.get(actionsBlock.id)}
-                      <span className="block text-xs text-fg-2">Order, add from this workout, remove</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-disabled={blocksFull || undefined}
-                    className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left aria-disabled:cursor-default aria-disabled:opacity-60"
-                    onClick={
-                      blocksFull
-                        ? undefined
-                        : () => {
-                            setActions(null);
-                            const r = removeFromSuperset({ blockId: actionsBlock.id, exIdx: actions.exIdx }, false);
-                            // Its row (and the options button that opened this sheet) moved to a block of its own.
-                            if (r) focusWhenReady(exControl({ blockId: r.ownId, exIdx: 0 }, "options"));
-                          }
-                    }
-                  >
-                    <Unlink2 size={16} className="shrink-0 text-mute" />
-                    <span>
-                      Remove from superset
-                      <span className="block text-xs text-fg-2">
-                        {blocksFull ? `A session holds up to ${MAX_BLOCKS} blocks` : "Stays in the workout, on its own after the superset"}
-                      </span>
-                    </span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
-                  onClick={() => {
-                    openManage(actionsBlock.id);
-                    setActions(null);
-                  }}
-                >
-                  <Link2 size={16} className="shrink-0 text-glow" />
-                  <span>
-                    Superset with another exercise
-                    <span className="block text-xs text-fg-2">From this workout or a new one</span>
-                  </span>
-                </button>
-              )}
-              {actionsBlock.kind === "accessory" && (
-                <button
-                  type="button"
-                  data-move-section=""
-                  className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
-                  onClick={() => {
-                    setActions(null);
-                    moveSection(actionsBlock.id, blockGroup(actionsBlock, CORE) === "core" ? "accessories" : "core");
-                    // Its options button moved with the block (the same ids, in the other subsection).
-                    focusWhenReady(exControl(actions, "options"));
-                  }}
-                >
-                  <ArrowRightLeft size={16} aria-hidden className="shrink-0 text-mute" />
-                  <span>
-                    Move to {blockGroup(actionsBlock, CORE) === "core" ? "Accessories" : "Core"}
-                    <span className="block text-xs text-fg-2">
-                      {actionsBlock.exercises.length > 1 ? `The whole Superset ${letters.get(actionsBlock.id) ?? ""}` : "With its sets"}
-                    </span>
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
-                onClick={() => {
-                  setSkipped(actions, true);
-                  setActions(null);
-                  // The options button that opened this sheet is gone with the row it was on: on to its Bring back —
-                  // or, the last of its part skipped (the part is Not today now), the part's.
-                  const part = actionsBlock.kind === "rehab" ? null : blockGroup(actionsBlock, CORE);
-                  focusWhenReady(
-                    () =>
-                      exControl(actions, "unskip")() ??
-                      (part
-                        ? (document.querySelector<HTMLElement>(`[data-bring-back="${part}"]`) ??
-                          document.querySelector<HTMLElement>('[data-bring-back-section="strength"]'))
-                        : document.querySelector<HTMLElement>(
-                            `[data-rehab-section="${CSS.escape(actionsBlock.rehab ?? "")}"] [data-bring-back-section]`,
-                          )),
-                  );
-                }}
-              >
-                <SkipForward size={16} className="shrink-0 text-mute" />
-                <span>
-                  Skip today
-                  <span className="block text-xs text-fg-2">Stays in next {weekday}'s plan</span>
-                </span>
-              </button>
-              {exById(actionsEx.exerciseId) && (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  className="tap flex w-full items-center gap-3 rounded-2xl bg-white/[0.04] px-4 py-3.5 text-left"
-                  onClick={() => {
-                    setEditingExercise({ id: actionsEx.exerciseId, ref: actions });
-                    setActions(null);
-                  }}
-                >
-                  <Pencil size={16} aria-hidden className="shrink-0 text-mute" />
-                  <span className="min-w-0">
-                    Edit exercise
-                    <span className="block text-xs text-fg-2">Name, category, measure, load, max · every session</span>
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="tap flex w-full items-center gap-3 rounded-2xl bg-warn/[0.06] px-4 py-3.5 text-left text-warn"
-                onClick={() => {
-                  removeExercise(actions);
-                  setActions(null);
-                }}
-              >
-                {/* Strength's next same-weekday session carries from this one; rehab's starts from its last session with a set logged. */}
-                <Trash2 size={16} /> {actionsBlock.kind === "rehab" ? "Remove from this session" : `Remove — also from future ${weekday}s`}
-              </button>
-            </div>
-          </div>
-        )}
-      </Sheet>
+      <ExerciseActionsSheet
+        target={
+          actionsBlock && actionsEx
+            ? {
+                block: actionsBlock,
+                exercise: actionsEx,
+                name: exName(actionsEx.exerciseId),
+                letter: letters.get(actionsBlock.id) ?? "",
+                weighted: exWeighted(actionsEx.exerciseId),
+              }
+            : null
+        }
+        onClose={() => setActions(null)}
+        weekday={weekday}
+        blocksFull={blocksFull}
+        canEdit={!!actionsEx && !!exById(actionsEx.exerciseId)}
+        moveTo={actionsBlock?.kind === "accessory" ? (blockGroup(actionsBlock, CORE) === "core" ? "Accessories" : "Core") : null}
+        on={{
+          logRemaining: withActions((actions, _block, ex) => {
+            setActions(null);
+            logRemaining(actions, exName(ex.exerciseId));
+            revealNextAfterBlock(actions.blockId);
+          }),
+          logRound: withActions((_actions, block) => {
+            setActions(null);
+            logRound(block.id, `Superset ${letters.get(block.id) ?? ""}`);
+            revealNextAfterBlock(block.id);
+          }),
+          logSuperset: withActions((_actions, block) => {
+            setActions(null);
+            logRemaining({ blockId: block.id }, `Superset ${letters.get(block.id) ?? ""}`);
+            revealNextAfterBlock(block.id);
+          }),
+          editSet: (setId) =>
+            withActions((actions) => {
+              setActions(null);
+              setEditing({ ...actions, setId });
+            })(),
+          deleteSet: (setId) =>
+            withActions((actions) => {
+              // Close so the Undo toast is reachable (the app behind a sheet is inert).
+              setActions(null);
+              deleteSet({ ...actions, setId });
+            })(),
+          manageSuperset: withActions((_actions, block) => {
+            openManage(block.id);
+            setActions(null);
+          }),
+          removeFromSuperset: withActions((actions, block) => {
+            setActions(null);
+            const r = removeFromSuperset({ blockId: block.id, exIdx: actions.exIdx }, false);
+            // Its row (and the options button that opened this sheet) moved to a block of its own.
+            if (r) focusWhenReady(exControl({ blockId: r.ownId, exIdx: 0 }, "options"));
+          }),
+          moveSection: withActions((actions, block) => {
+            setActions(null);
+            moveSection(block.id, blockGroup(block, CORE) === "core" ? "accessories" : "core");
+            // Its options button moved with the block (the same ids, in the other subsection).
+            focusWhenReady(exControl(actions, "options"));
+          }),
+          skip: withActions((actions, block) => {
+            setSkipped(actions, true);
+            setActions(null);
+            // The options button that opened this sheet is gone with the row it was on: on to its Bring back —
+            // or, the last of its part skipped (the part is Not today now), the part's.
+            const part = block.kind === "rehab" ? null : blockGroup(block, CORE);
+            focusWhenReady(
+              () =>
+                exControl(actions, "unskip")() ??
+                (part
+                  ? (document.querySelector<HTMLElement>(`[data-bring-back="${part}"]`) ??
+                    document.querySelector<HTMLElement>('[data-bring-back-section="strength"]'))
+                  : document.querySelector<HTMLElement>(
+                      `[data-rehab-section="${CSS.escape(block.rehab ?? "")}"] [data-bring-back-section]`,
+                    )),
+            );
+          }),
+          editExercise: withActions((actions, _block, ex) => {
+            setEditingExercise({ id: ex.exerciseId, ref: actions });
+            setActions(null);
+          }),
+          remove: withActions((actions) => {
+            removeExercise(actions);
+            setActions(null);
+          }),
+        }}
+      />
 
       <MaxSheet
         key={maxFor?.id ?? "none"}
