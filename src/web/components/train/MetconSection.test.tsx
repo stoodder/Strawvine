@@ -225,7 +225,7 @@ describe("MetconSection", () => {
     expect(notes()).toBeNull();
     expect(screen.queryByRole("button", { name: "Metcon complete" })).toBeNull();
     // What was skipped, and that the checklist still has it open.
-    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("CrossFit · still open in Close the day");
+    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("CrossFit · still on today's Close the day list");
     await vi.waitFor(() => expect(document.activeElement).toBe(bringBack()));
     expect(live()).toContain("Metcon: not today");
 

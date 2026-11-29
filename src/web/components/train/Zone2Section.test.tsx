@@ -169,7 +169,7 @@ describe("Zone2Section", () => {
     expect(minutes()).toBeNull();
     expect(screen.queryByRole("button", { name: "Zone 2 complete" })).toBeNull();
     expect(meta()).toBe("30 min planned");
-    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("30 min · still open in Close the day");
+    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("30 min · still on today's Close the day list");
     await vi.waitFor(() => expect(document.activeElement).toBe(bringBack()));
     expect(live()).toContain("Zone 2: not today");
     await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -299,9 +299,9 @@ describe("Zone2Section", () => {
     expect(section().dataset.state).toBe("missed");
     expect(check()).toBeTruthy();
     expect(notToday()).toBeNull();
-    // Skipped that day: what was skipped, left open on its checklist.
+    // Skipped that day: what was skipped, left on its checklist.
     cleanup();
     setup({ date: "2026-11-09", days: [day("2026-11-09", { zone2Skipped: true })] });
-    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("30 min · left open");
+    expect(section().querySelector("[data-skipped-line]")!.textContent).toBe("30 min · left on the Close the day list");
   });
 });

@@ -225,7 +225,7 @@ test("the rehab row is no part of closing the day: the day closes without it, an
 async function skipZone2(page: Page) {
   await page.goto("/train#zone2");
   await page.locator("#zone2").getByRole("button", { name: "Skip Zone 2" }).click();
-  await expect(page.locator("#zone2 [data-skipped-line]")).toHaveText("30 min · still open in Close the day");
+  await expect(page.locator("#zone2 [data-skipped-line]")).toHaveText("30 min · still on today's Close the day list");
   await expectSynced(page);
 }
 

@@ -1103,8 +1103,8 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
   notes in the folded summary only: open, the notes are in their field below and the head says "CrossFit" — said
   once. Not today writes `metconSkipped` / `zone2Skipped` through the day's
   save, with an Undo toast ("Metcon: not today · Undo") that sets only that field back, and only while it is still
-  skipped; the muted line says the checklist item is still open ("CrossFit · still open", to a screen reader "…
-  in Close the day"; a past day's "… · left open"), and Today's row says "Not today" (§3). They fold only when
+  skipped; the muted line says the checklist item is still to do ("CrossFit · still on today's list", to a screen
+  reader "… today's Close the day list"; a past day's "… · left on the list"), and Today's row says "Not today" (§3). They fold only when
   their day is opened, or by hand — never as the app comes back to the foreground. While the Metcon is written in, celebrations
   wait: while a field of it has focus, and for a short calm (about a second) after its last edit or a field of it is
   left — so a benchmark PR its score earned never pops over the field moved to next. Then they come, the section
