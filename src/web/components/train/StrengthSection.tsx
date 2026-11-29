@@ -1,5 +1,5 @@
 /**
- * The strength part of a Train day: the main lift (swap / skip / skip rest, plates, AMRAP, its
+ * The strength part of a Train day: the main lift (swap / skip / stop here, plates, AMRAP, its
  * folded row), "add a main lift" on a day whose plan has none, what stands in for a main lift that
  * can't be calculated, and the accessories and core work (`ExerciseBlockList`) with "+ Exercise"
  * and Reorder.
@@ -22,7 +22,7 @@
 import type { ReactNode } from "react";
 import { Fragment, useId } from "react";
 import { Link } from "react-router";
-import { ArrowLeftRight, ArrowUpDown, Plus, SkipForward, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpDown, CircleStop, Plus, SkipForward, X } from "lucide-react";
 import type { Block, BlockExercise, Exercise, MaxEntry, Session, SetEntry } from "../../../shared/schemas";
 import type { DaySection as DaySectionInfo, ScopeState } from "../../../shared/sections";
 import type { mainLiftSwap, SetCounts } from "../../../shared/session";
@@ -61,7 +61,7 @@ export interface MainLiftView {
   done: boolean;
   /** Sets the program prescribed for this session's week; any beyond are added back-off sets. */
   plannedCount: number;
-  /** Prescribed sets it no longer holds ("Skip rest"): its folded row says so. */
+  /** Prescribed sets it no longer holds ("stop here"): its folded row says so. */
   skippedMain: number;
   /** Its sets still open. */
   openMain: number;
@@ -483,7 +483,7 @@ export function StrengthSection({
                       ? "gold"
                       : "accent"
                   }
-                  // Sets skipped ("Skip rest") aren't logged: the row says so in place of "all sets logged".
+                  // Sets skipped ("stop here") aren't logged: the row says so in place of "all sets logged".
                   status={skippedMain ? `${plural(skippedMain, "set")} skipped` : undefined}
                   record={isRecord}
                   onOpen={() => blockActions.onFold(primaryBlock.id, false)}
@@ -491,7 +491,7 @@ export function StrengthSection({
               }
             >
               {/* The name gives way (truncated; its full name stays in the accessible name and the set rows) so
-                      "swap" and "skip" / "skip rest" keep one line beside it at 320 px with a long name. */}
+                      "swap" and "skip" / "stop here" keep one line beside it at 320 px with a long name. */}
               <div className="mb-4 flex items-center justify-between gap-x-3">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
                   {primaryDone ? (
@@ -543,9 +543,10 @@ export function StrengthSection({
                         <X size={12} aria-hidden className="max-[399px]:hidden" /> remove
                       </button>
                     )}
-                    {/* Injury or fatigue: skip the main lift for today (nothing logged in it yet), or
-                            the rest of it once some sets are in (those still count). */}
-                    {added === null && !primaryStarted && (
+                    {/* Injury or fatigue: skip the main lift for today (nothing logged in it yet) — on today
+                            only, as every Skip: a past day was done or it wasn't — or stop it once some sets are
+                            in (those still count). */}
+                    {added === null && !primaryStarted && isToday && (
                       <button
                         type="button"
                         onClick={() => mainActions.onSkip(true)}
@@ -560,11 +561,11 @@ export function StrengthSection({
                       <button
                         type="button"
                         onClick={mainActions.onSkipRest}
-                        aria-label={`Skip rest of ${primaryName} today`}
+                        aria-label={`Stop here with ${primaryName}`}
                         data-main-control="skip-rest"
                         className="tap label inline-flex min-h-11 items-center gap-1.5 px-2 whitespace-nowrap text-mute"
                       >
-                        <SkipForward size={12} aria-hidden className="max-[399px]:hidden" /> skip rest
+                        <CircleStop size={12} aria-hidden className="max-[399px]:hidden" /> stop here
                       </button>
                     )}
                   </span>

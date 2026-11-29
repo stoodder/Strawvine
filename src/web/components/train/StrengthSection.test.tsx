@@ -335,6 +335,18 @@ describe("StrengthSection on the training day", () => {
     expect(listed(subsection("accessories"))).toEqual(["Rows", "Dips"]);
   });
 
+  it("a past day offers no skip on the main lift's header either, as on the section heads (SPEC §6.7); swap stays", () => {
+    const { p } = props(session());
+    const { unmount } = show(p);
+    expect(screen.getByRole("button", { name: "Skip Bench press today" })).toBeTruthy();
+    unmount();
+    const past = { ...day, date: "2026-11-02", today: "2026-11-03", isToday: false, isRecord: true };
+    show(props(session(), { day: past }).p);
+    expect(screen.queryByRole("button", { name: "Skip Bench press today" })).toBeNull();
+    expect(document.querySelector('[data-main-control="skip"]')).toBeNull();
+    expect(screen.getByRole("button", { name: "Swap Bench press for another lift" })).toBeTruthy();
+  });
+
   it("an empty Core says where core work comes from, and keeps its + Exercise", () => {
     const s = session([main, rows, dips]);
     const { p } = props(s);

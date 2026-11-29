@@ -539,7 +539,7 @@ export function TrainScreen() {
     session.week !== null
       ? (planAt(program, session.plannedFor ?? date).weeks[session.week - 1]?.reps.length ?? primaryEx?.sets.length ?? 0)
       : (primaryEx?.sets.length ?? 0);
-  /** Prescribed sets the main lift no longer holds ("Skip rest"): its folded row must not read as everything logged. */
+  /** Prescribed sets the main lift no longer holds ("stop here"): its folded row must not read as everything logged. */
   const skippedMain = primaryEx ? Math.max(0, plannedCount - primaryEx.sets.length) : 0;
   /**
    * The plan this session follows: today's, or — for a session moved here from another day
@@ -603,7 +603,7 @@ export function TrainScreen() {
     tick();
   };
 
-  /** The main lift's Skip / Unskip / Skip rest / Restore / Swap control (whichever the row shows now). */
+  /** The main lift's Skip / Unskip / Stop here / Restore / Swap control (whichever the row shows now). */
   const mainControl = (which: "skip" | "unskip" | "skip-rest" | "restore" | "swap" | "remove" | "add") => () =>
     document.querySelector<HTMLElement>(`[data-main-control="${which}"]`);
 
@@ -657,7 +657,7 @@ export function TrainScreen() {
     commit(
       mapExercise(session, ref, (e) => ({ ...e, sets: e.sets.filter((s) => s.done) })),
       {
-        message: `Rest of ${primaryName} skipped`,
+        message: `${primaryName} stopped after ${plural(primaryEx.sets.length - removed.length, "set")}`,
         // Put the removed sets back where they were, around whatever was logged since.
         revert: (cur) =>
           mapExercise(cur, ref, (e) => {
@@ -671,7 +671,7 @@ export function TrainScreen() {
     if (primaryBlock.id === amrap?.blockId) setAmrap(null);
     focusWhenReady(mainControl("restore"));
   };
-  /** Prescribed sets the session no longer holds (the rest of the main lift was skipped). */
+  /** Prescribed sets the session no longer holds (the main lift was stopped part-way). */
   const missingMain =
     primaryEx && planPrimary && !session.completedAt && primaryEx.sets.length < plannedCount
       ? (planPrimary.exercises[0]?.sets.slice(primaryEx.sets.length, plannedCount) ?? [])

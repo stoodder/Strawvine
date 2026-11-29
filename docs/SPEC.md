@@ -704,7 +704,8 @@ accessory increment, rest timers — are one global set, not part of a plan.
       the count logged, never the target), and where a range would cover it the line says "up to" ("5 × 20 m · up to
       10 lb"); a set logged at 0 lb has no load. A folded superset is one row too: "Superset A", then each member
       with its result (or "Skipped today").
-    - A main lift whose rest was skipped ("Skip rest": the sets it still holds are all logged) is done, and stays open
+    - A main lift stopped part-way (**stop here** in its header, once a set is logged: its open sets leave the session,
+      the toast "Bench press stopped after 2 sets · Undo"; the sets it still holds are all logged) is done, and stays open
       with its "2 sets skipped · Restore" notice like any block completed on the page. Folded, its row doesn't read as
       everything logged: it says "2 sets skipped", in the row and in its name; Restore is there once it is opened.
     - The folded row is a button at least 44 px tall (`aria-expanded`), named by what it shows ("Lateral raise (all
@@ -771,7 +772,8 @@ accessory increment, rest timers — are one global set, not part of a plan.
 - **Skip today:** an accessory can be marked skipped for one session. It stays in the session (and in next week's
   pre-fill, un-skipped, with the numbers from the last time it was actually done), but its sets don't count toward
   volume, PRs or hints.
-- **Skip the main lift** (e.g. an injury): the main-lift block is marked skipped for that session. Its sets count toward
+- **Skip the main lift** (e.g. an injury; "skip" in its header, on today while nothing of it is logged — a past day
+  offers no Skip, §6.7): the main-lift block is marked skipped for that session. Its sets count toward
   nothing (set counts, volume, AMRAP PRs — not even as a baseline), so the session can be finished without being asked
   about unlogged sets. Skipping isn't a plan change. A main lift that is all the day's Strength holds makes Strength
   Not today when skipped (below): no Finish, and Bring back undoes it.
@@ -822,9 +824,9 @@ accessory increment, rest timers — are one global set, not part of a plan.
   of strength is logged and it isn't finished, and act only if that is still so when tapped (the button is held in
   place while a field is typed in, so a set logged with the focus in the notes leaves it there, inert).
 - **Swap the main lift** (equipment, timing, a holiday week): one session's main lift can be another lift while the
-  day stays the day. From the main lift's header (**swap**, a word at every width, beside "skip" / "skip rest"; under
+  day stays the day. From the main lift's header (**swap**, a word at every width, beside "skip" / "stop here"; under
   400 px these controls drop their icons, and the lift's name gives way — truncated with an ellipsis, its full name
-  still in the set rows and read out whole — so even "Safety bar squat", swap and "skip rest" keep one line at 320 px)
+  still in the set rows and read out whole — so even "Safety bar squat", swap and "stop here" keep one line at 320 px)
   a sheet, "Swap the main lift", offers — after "For this session only: Pull keeps its accessories, and the plan
   doesn't change." — the **planned lift back** once swapped ("Back to the planned lift · Deadlift in place of Back
   squat"), then **still to do this week**: the

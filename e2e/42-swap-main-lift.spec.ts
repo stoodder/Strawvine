@@ -7,7 +7,7 @@
  * once a main-lift set is logged. Wednesday's line holds while a note is typed (the field doesn't
  * move). A lift without a max gets one on the way ("Set max and swap"); "Another exercise" skips the
  * main lift and adds one. Friday of the deload week (Carries & pull, no main lift) takes Thursday's
- * Strict press, from its max. At 320 px a long name gives way to "swap" and "skip rest". Onboarded
+ * Strict press, from its max. At 320 px a long name gives way to "swap" and "stop here". Onboarded
  * Sunday 2026-10-25 (bench 225); squat 315 and deadlift 405 are added here, with a Pull and a Legs
  * session the week before to carry accessories from.
  */
@@ -334,7 +334,7 @@ test("Friday of the deload week: Thursday's Strict press added for the session, 
 test.describe("at 320 px", () => {
   test.use({ viewport: { width: 320, height: 640 } });
 
-  test("a long name gives way: swap and skip rest stay on one line beside it", async ({ page }) => {
+  test("a long name gives way: swap and stop here stay on one line beside it", async ({ page }) => {
     await callApi(page, "PATCH", `/api/exercises/${await idOf(page, "Back squat")}`, { name: "Safety bar squat" });
     await page.goto("/train");
     await page.getByRole("button", { name: "Swap Deadlift for another lift" }).click();

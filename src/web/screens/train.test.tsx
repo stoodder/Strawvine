@@ -1327,12 +1327,14 @@ describe("done exercises fold to a summary row", () => {
     expect(queryFolded("Hang")).toBeNull();
   });
 
-  it("a main lift whose rest was skipped: open, the notice and Restore as before; folded, the row says the sets were skipped", async () => {
+  it("a main lift stopped part-way (stop here): open, the notice and Restore as before; folded, the row says the sets were skipped", async () => {
     const user = userEvent.setup();
     store.data = { ...base(), sessions: [allLogged(planned(), ["m3", "m4", "p1", "p2", "c1", "h1"])] };
     renderTrain();
-    await user.click(screen.getByRole("button", { name: "Skip rest of Bench press today" }));
+    await user.click(screen.getByRole("button", { name: "Stop here with Bench press" }));
     expect(today().blocks[0]!.exercises[0]!.sets).toHaveLength(2);
+    // Not "skip rest", beside the rest timer's pill: what it does to the lift, in its toast.
+    expect(store.toasts.at(-1)).toBe("Bench press stopped after 2 sets");
     // Every set it still holds is logged, but nothing folds: the notice is right there.
     expect(rows("Bench press")).not.toBeNull();
     expect(screen.getByText("2 sets skipped")).toBeTruthy();

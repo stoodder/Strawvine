@@ -650,10 +650,10 @@ test("the main lift: nothing folds after its AMRAP; folded, a beaten target keep
   await expect(page.getByRole("button", { name: "max 227" })).toBeVisible();
 });
 
-test("a main lift whose rest was skipped stays open with its notice; folded, the row says the sets were skipped", async ({ page }) => {
+test("a main lift stopped part-way stays open with its notice; folded, the row says the sets were skipped", async ({ page }) => {
   await seed(page, { main: "two" });
   await openTrain(page);
-  await page.getByRole("button", { name: "Skip rest of Bench press today" }).tap();
+  await page.getByRole("button", { name: "Stop here with Bench press" }).tap();
   // Every set it still holds is logged — but it doesn't fold, and "2 sets skipped · Restore" is right there.
   const notice = page.locator('[data-fold="main"]').getByText("2 sets skipped", { exact: true });
   const restore = page.getByRole("button", { name: "Restore 2 skipped sets of Bench press" });
