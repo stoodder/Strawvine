@@ -956,6 +956,27 @@ describe("in place of a main lift", () => {
     expect(navState()).toEqual({ from: `/train/${TUE}` });
   });
 
+  it("before the program starts, a session saved on the day keeps its Strength and says when the program starts in place of its main lift", async () => {
+    const user = userEvent.setup();
+    // Saved before the first cycle was pushed back: accessories, no main lift (none is calculated before the start).
+    const saved: Session = { ...planned(), blocks: planned().blocks.filter((b) => b.kind !== "primary") };
+    store.data = {
+      ...base(),
+      settings: { ...settings, program: { ...settings.program, cycleStartDate: "2026-11-23" } },
+      sessions: [saved],
+    };
+    renderTrain();
+    expect(document.getElementById("strength")).not.toBeNull();
+    expect(screen.queryByRole("list", { name: "Bench press sets" })).toBeNull();
+    const notice = mainLift().getByText(/^Your program starts/);
+    expect(notice.textContent).toContain("Your program starts Monday, Nov 23.");
+    expect(screen.queryByText(/Set a max/)).toBeNull();
+    // Its link goes to Program, and back to this day.
+    await user.click(mainLift().getByRole("link", { name: /Open the program/ }));
+    expect(where()).toBe("/program");
+    expect(navState()).toEqual({ from: "/train" });
+  });
+
   it("before the program starts, without a max: still no max prompt", () => {
     store.data = { ...base(), settings: { ...settings, program: { ...settings.program, cycleStartDate: "2026-11-23" } }, sessions: [] };
     renderTrain(`/train/${TUE}`);
