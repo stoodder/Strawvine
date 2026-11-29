@@ -414,6 +414,17 @@ export function StrengthSection({
   // A record (a finished session, a past day, a preview) adds nothing: an empty subsection has nothing to show.
   const showCore = !asRecord || coreBlocks.length > 0 || coreSkip.shown;
   const showAccessories = !asRecord || accessories.blocks.length > 0 || accSkip.shown || accessories.newProgramDay;
+  /** Reorder, at Accessories' foot: two blocks or more to order, on the training day. */
+  const canReorder = !asRecord && accessories.blocks.length + coreBlocks.length > 1;
+  /**
+   * An empty Core says where core work comes from while there is some to move: Accessories holds
+   * exercises and isn't Not today, and Strength isn't laid out as the record. Its presence follows
+   * only what changes Accessories' own layout above it in the same render (a block added or
+   * removed, Accessories shown as Not today — held while typing, `useHeldSkip`) and the record
+   * layout, which a finish reaches at the day's next fold moment (`strength:finished`): finishing
+   * takes nothing off the page under the thumb. "or Reorder" only while Reorder is there.
+   */
+  const coreHint = !coreBlocks.length && !asRecord && !accSkip.shown && accessories.blocks.length > 0;
 
   const body = (
     <>
@@ -738,7 +749,7 @@ export function StrengthSection({
                     onAdd={accessories.onAdd}
                     blocksFull={accessories.blocksFull}
                     fullId={`${hintId}-full`}
-                    onReorder={accessories.blocks.length + coreBlocks.length > 1 ? accessories.onReorder : undefined}
+                    onReorder={canReorder ? accessories.onReorder : undefined}
                   />
                 )}
               </>
@@ -762,14 +773,15 @@ export function StrengthSection({
             ) : (
               <>
                 <ExerciseBlockList blocks={coreBlocks} ctx={list} actions={blockActions} hintFor={hintFor} />
-                {!coreBlocks.length && !asRecord && (
+                {coreHint && (
                   // Core work already in Accessories moves here from its options or the order sheet.
                   <p className="mb-2 text-sm text-mute" data-core-empty="">
                     Move core work here from{" "}
                     <span aria-hidden className="text-fg-2">
                       ⋯
                     </span>
-                    <span className="sr-only">an exercise's options</span> or Reorder
+                    <span className="sr-only">an exercise's options</span>
+                    {canReorder && " or Reorder"}
                   </p>
                 )}
                 {!asRecord && (

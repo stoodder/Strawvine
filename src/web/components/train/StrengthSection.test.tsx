@@ -356,6 +356,36 @@ describe("StrengthSection on the training day", () => {
     expect(within(core).getByRole("button", { name: "Add exercise to Core" })).toBeTruthy();
   });
 
+  it("the empty Core's hint names only controls that are there, and only while there is core work to move", () => {
+    const hint = () => document.querySelector("[data-core-empty]")?.textContent ?? null;
+    // One accessory block: no Reorder at Accessories' foot, so the hint doesn't name it.
+    const one = session([main, rows]);
+    let r = show(props(one).p);
+    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(hint()).toBe("Move core work here from ⋯an exercise's options");
+    r.unmount();
+    // No accessories: nothing to move.
+    r = show(props(session([main])).p);
+    expect(subsection("core")).not.toBeNull();
+    expect(hint()).toBeNull();
+    r.unmount();
+    // Accessories Not today: nothing open to move.
+    const skipped = skipSection(session([main, rows, dips]), "accessories");
+    r = show(props(skipped).p);
+    expect(document.querySelector('[data-skipped-row="accessories"]')).not.toBeNull();
+    expect(hint()).toBeNull();
+    r.unmount();
+    // Finished on the page: it stays until the record's layout comes, at the day's next fold moment, with the empty
+    // Core it is in — finishing takes nothing off the page under the thumb.
+    const finished = { ...session([main, rows, dips]), completedAt: "2026-11-02T18:00:00.000Z" };
+    r = show(props(finished, { section: info(finished, { status: "done" }), recordLayout: false }).p);
+    expect(hint()).toBe("Move core work here from ⋯an exercise's options or Reorder");
+    r.unmount();
+    show(props(finished, { section: info(finished, { status: "done" }), recordLayout: true }).p);
+    expect(subsection("core")).toBeNull();
+    expect(hint()).toBeNull();
+  });
+
   it("a day of one section (no index): the head still shows, without a number", () => {
     const { p } = props(session());
     show({ ...p, index: undefined });

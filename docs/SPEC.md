@@ -780,7 +780,10 @@ accessory increment, rest timers — are one global set, not part of a plan.
 - **Strength's subsections.** On Train (§6.7) Strength holds **Main lift**, **Accessories** and **Core**, each a label
   row with its state and count ("2/6", DONE, NOT TODAY). Accessories and Core each end in their own **+ Exercise**,
   adding into that subsection (Core's add sheet lists core exercises first, barbell last, and creates new ones as
-  core); **Reorder** sits at Accessories' foot. Core with nothing in it says "Move core work here from ⋯ or Reorder".
+  core); **Reorder** sits at Accessories' foot (with two blocks or more). Core with nothing in it says "Move core work
+  here from ⋯ or Reorder" while there is core work to move — Accessories holds exercises and isn't Not today — naming
+  Reorder only while it is there; a finished Strength keeps it until the record's layout (below) takes the empty Core
+  away.
   - **Move to Core / Move to Accessories** (an exercise's options, the superset sheet) moves the block — a superset as a
     whole (`moveToSection`), with an Undo that puts back its place and its stored `section` on the session as it is
     then. A superset never spans subsections: an exercise may join a superset of either, and then belongs to that
