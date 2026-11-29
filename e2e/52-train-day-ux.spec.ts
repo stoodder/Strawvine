@@ -413,8 +413,9 @@ test.describe("the day on Train, kept clean", () => {
     await expect(subsection(page, "core")).toBeVisible();
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
     await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(1);
-    // The screen didn't scroll for it beyond bringing the recap clear of the dock.
-    expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled)).toBeLessThan(200);
+    // The screen didn't scroll either: the recap, where the button was, is already clear of the dock.
+    await page.waitForTimeout(600);
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled), "finishing doesn't scroll").toBeLessThanOrEqual(1);
 
     // The app back in the foreground: a fold moment. Now it reads as the record.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

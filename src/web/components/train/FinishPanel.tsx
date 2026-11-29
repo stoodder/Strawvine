@@ -184,12 +184,16 @@ export function FinishPanel({
   };
   /** Finish pressed (here or in the dock): ask first while sets are unlogged. */
   const press = () => (unlogged > 0 ? setConfirming(true) : finish());
-  /** The recap's heading: take focus and centre the recap above the dock after a finish. */
+  /**
+   * The recap's heading: take focus after a finish, and bring the recap clear of the dock only if
+   * it is covered (finished from the dock, the page's own button off screen): a recap already in
+   * view stays where the button was, the page unscrolled.
+   */
   const recapHeading = (el: HTMLHeadingElement | null) => {
     if (!el || focusNext.current !== "recap") return;
     focusNext.current = null;
     el.focus({ preventScroll: true });
-    afterLayout(() => revealAboveDock(el.closest("[data-recap]"), { center: true }));
+    afterLayout(() => revealAboveDock(el.closest("[data-recap]")));
   };
   const finishButton = useCallback(
     (el: HTMLButtonElement | null) => {
