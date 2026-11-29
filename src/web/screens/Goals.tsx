@@ -14,10 +14,16 @@ import { PaceSlider } from "../components/PaceSlider";
 import { formatProjectedRange } from "../components/projection";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { useSettingsUndo } from "../components/settings/undo";
-import { Bar, BoxNumber, Empty, Section, Sheet } from "../components/ui";
+import { Bar, BoxNumber, ChoiceChip, Empty, Section, Sheet } from "../components/ui";
+import { useFocusAfter } from "../components/useFocusAfter";
 import { useTitle } from "../components/useTitle";
 import { fmt, signed } from "../lib/format";
 import { useData, useSaveSettings } from "../lib/store";
+
+const GOAL_FIELD_LABEL = "Goal weight";
+const GOAL_FIELD = `input[aria-label="${GOAL_FIELD_LABEL}"]`;
+/** A strength target's remove button. */
+const removeTarget = (id: string) => `[data-remove-target="${CSS.escape(id)}"]`;
 
 export function GoalsScreen() {
   const { data, today, model } = useData();
@@ -42,15 +48,28 @@ export function GoalsScreen() {
     (next) => void saveSettings(next),
     () => rendered.current,
   );
-  /** `undo` gets the settings as they are when Undo is tapped; null: it can't be undone any more. */
-  const undoable = (patch: Partial<Settings>, message: string, undo: (s: Settings) => Partial<Settings> | null) => {
+  const focusAfter = useFocusAfter();
+  /**
+   * `undo` gets the settings as they are when Undo is tapped; null: it can't be undone any more.
+   * The control tapped goes away with the change, so focus moves on to what takes its place
+   * (`then`), and after Undo returns to the control that was undone (`undone`) — both selectors,
+   * looked up once the change has rendered.
+   */
+  const undoable = (
+    patch: Partial<Settings>,
+    message: string,
+    undo: (s: Settings) => Partial<Settings> | null,
+    focus: { then: string; undone: string },
+  ) => {
     save(patch);
+    focusAfter(() => document.querySelector<HTMLElement>(focus.then));
     raiseUndo({
       message,
       undo: (now) => {
         const back = undo(now);
         return back && { ...now, ...back };
       },
+      focus: () => document.querySelector<HTMLElement>(focus.undone),
     });
   };
   // The pace sets the calorie targets, so a change is announced and can be taken back. One toast per
@@ -112,7 +131,7 @@ export function GoalsScreen() {
                   <div className="label mb-1">Projected</div>
                   <div className="text-sm text-fg-2">{formatProjectedRange(projection.range, today)}</div>
                   {projection.observedRateLbPerWeek !== null && (
-                    <div className="num mt-0.5 text-[0.6875rem] text-mute">actual {signed(projection.observedRateLbPerWeek, 1)} lb/wk</div>
+                    <div className="num mt-0.5 text-caption text-mute">actual {signed(projection.observedRateLbPerWeek, 1)} lb/wk</div>
                   )}
                 </div>
               )}
@@ -120,7 +139,7 @@ export function GoalsScreen() {
             </div>
             <Bar className="mt-5" value={Math.max(0, progress)} tone={progress >= 1 ? "gold" : "accent"} />
             {startWeight !== null && (
-              <div className="mt-2 flex justify-between text-[0.6875rem] text-mute">
+              <div className="mt-2 flex justify-between text-caption text-mute">
                 <span className="num">{fmt(startWeight, 1)} start</span>
                 <span className="num">{Math.round(Math.max(0, progress) * 100)}%</span>
               </div>
@@ -143,7 +162,14 @@ export function GoalsScreen() {
               type="button"
               // 44px tall; the text sits where it did (mt-6 minus the extra height above it).
               className="label mt-3 -mb-3 inline-flex min-h-11 items-center text-mute"
-              onClick={() => undoable({ weightGoal: null }, "Goal cleared", (now) => (now.weightGoal ? null : { weightGoal: goal }))}
+              data-clear-goal=""
+              onClick={() =>
+                // Then to the goal field that takes its place (Set goal is off until it has a number).
+                undoable({ weightGoal: null }, "Goal cleared", (now) => (now.weightGoal ? null : { weightGoal: goal }), {
+                  then: GOAL_FIELD,
+                  undone: "[data-clear-goal]",
+                })
+              }
             >
               Clear goal
             </button>
@@ -151,7 +177,7 @@ export function GoalsScreen() {
         ) : (
           <div className="flex items-center gap-3">
             <BoxNumber
-              ariaLabel="Goal weight"
+              ariaLabel={GOAL_FIELD_LABEL}
               value={goalInput}
               onCommit={(v) => {
                 setGoalInput(v);
@@ -195,6 +221,7 @@ export function GoalsScreen() {
           <button
             type="button"
             aria-label="Add strength target"
+            data-add-target=""
             className="tap -my-3.5 -mr-3 grid h-11 w-11 place-items-center text-mute"
             onClick={() => setAddingTarget(true)}
           >
@@ -225,10 +252,14 @@ export function GoalsScreen() {
                     <button
                       type="button"
                       aria-label={`Remove ${name} target`}
+                      data-remove-target={t.id}
                       className="tap -my-3 -mr-3 ml-0.5 grid h-11 w-11 place-items-center text-mute"
-                      onClick={() =>
+                      onClick={() => {
+                        const rest = settings.strengthTargets.filter((x) => x.id !== t.id);
+                        // Then to the next target's remove (the one before, for the last; Add when none is left).
+                        const next = rest[i] ?? rest[i - 1];
                         undoable(
-                          { strengthTargets: settings.strengthTargets.filter((x) => x.id !== t.id) },
+                          { strengthTargets: rest },
                           `${name} target removed`,
                           (now) => {
                             if (now.strengthTargets.some((x) => x.id === t.id)) return {};
@@ -236,15 +267,16 @@ export function GoalsScreen() {
                             list.splice(Math.min(i, list.length), 0, t);
                             return { strengthTargets: list };
                           },
-                        )
-                      }
+                          { then: next ? removeTarget(next.id) : "[data-add-target]", undone: removeTarget(t.id) },
+                        );
+                      }}
                     >
                       <Trash2 size={13} />
                     </button>
                   </div>
                 </div>
                 <Bar className="mt-2" value={t.targetLb ? cur / t.targetLb : 0} tone={done ? "gold" : "accent"} />
-                {!done && cur > 0 && <div className="mt-1.5 text-[0.6875rem] text-mute">{fmt(t.targetLb - cur)} lb to go</div>}
+                {!done && cur > 0 && <div className="mt-1.5 text-caption text-mute">{fmt(t.targetLb - cur)} lb to go</div>}
               </div>
             );
           })}
@@ -538,7 +570,7 @@ function heatStyle(v: number): { background: string; boxShadow?: string } {
 function HeatLegend() {
   const swatch = "relative grid h-2.5 w-2.5 shrink-0 place-items-center rounded-[2px]";
   return (
-    <ul data-heat-legend="" aria-label="Legend" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.6875rem] leading-none text-mute">
+    <ul data-heat-legend="" aria-label="Legend" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-caption leading-none text-mute">
       <li className="flex items-center gap-1.5">
         <span aria-hidden className={swatch} style={heatStyle(0)} />
         Nothing logged
@@ -586,15 +618,12 @@ function AddTargetSheet({ open, onClose }: { open: boolean; onClose: () => void 
     <Sheet open={open} onClose={onClose} title="New strength target">
       <div className="flex flex-wrap gap-2">
         {tracked.map((e) => (
-          <button
-            key={e.id}
-            type="button"
-            aria-pressed={sel === e.id}
-            onClick={() => setExerciseId(e.id)}
-            className={clsx("chip max-w-full wrap-anywhere", sel === e.id ? "bg-accent text-accent-ink" : "bg-white/[0.05] text-fg-2")}
-          >
-            {e.name}
-          </button>
+          // A long name wraps inside its chip rather than running past the sheet.
+          <div key={e.id} className="max-w-full wrap-anywhere">
+            <ChoiceChip on={sel === e.id} onClick={() => setExerciseId(e.id)}>
+              {e.name}
+            </ChoiceChip>
+          </div>
         ))}
       </div>
       <div className="mt-6 flex items-center justify-between">

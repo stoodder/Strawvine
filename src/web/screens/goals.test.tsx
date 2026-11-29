@@ -266,6 +266,58 @@ describe("Goals pace", () => {
       act(() => toasts.shown[0]!.toast.action!.onAction());
       await waitFor(() => expect(document.activeElement).toBe(slider()));
     });
+
+    it("Clear goal: focus goes to the goal field that takes its place, and after Undo back to Clear goal", async () => {
+      show();
+      const clear = screen.getByRole("button", { name: "Clear goal" });
+      clear.focus();
+      fireEvent.click(clear);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Goal weight" })));
+      act(() => toasts.shown[0]!.toast.action!.onAction());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clear goal" })));
+    });
+
+    it("a target removed: focus goes to the next target's remove (Add when none is left), and after Undo to its own again", async () => {
+      const bench = { id: "t1", exerciseId: 1, targetLb: 300, setOn: TODAY };
+      const squat = { id: "t2", exerciseId: 2, targetLb: 400, setOn: TODAY };
+      store.data = {
+        ...store.data,
+        settings: { ...cutting, strengthTargets: [bench, squat] },
+        exercises: [
+          { id: 1, name: "Bench press", category: "primary", tracksMax: true, measure: "reps", weighted: true, archived: false },
+          { id: 2, name: "Back squat", category: "primary", tracksMax: true, measure: "reps", weighted: true, archived: false },
+        ],
+      } as AppData;
+      show();
+      const remove = (name: string) => screen.getByRole("button", { name: `Remove ${name} target` });
+      fireEvent.click(remove("Bench press"));
+      await waitFor(() => expect(document.activeElement).toBe(remove("Back squat")));
+      fireEvent.click(remove("Back squat"));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add strength target" })));
+      act(() => toasts.shown[1]!.toast.action!.onAction());
+      await waitFor(() => expect(document.activeElement).toBe(remove("Back squat")));
+      act(() => toasts.shown[0]!.toast.action!.onAction());
+      await waitFor(() => expect(document.activeElement).toBe(remove("Bench press")));
+      expect(store.data.settings.strengthTargets).toEqual([bench, squat]);
+    });
+
+    it("the strength target sheet's lifts are choice chips: the chosen one checked", () => {
+      store.data = {
+        ...store.data,
+        exercises: [
+          { id: 1, name: "Bench press", category: "primary", tracksMax: true, measure: "reps", weighted: true, archived: false },
+          { id: 2, name: "Back squat", category: "primary", tracksMax: true, measure: "reps", weighted: true, archived: false },
+        ],
+      } as AppData;
+      show();
+      fireEvent.click(screen.getByRole("button", { name: "Add strength target" }));
+      const sheet = within(screen.getByRole("dialog", { name: "New strength target" }));
+      const chosen = sheet.getByRole("button", { name: "Bench press", pressed: true });
+      expect(chosen.querySelector("svg")).not.toBeNull();
+      fireEvent.click(sheet.getByRole("button", { name: "Back squat", pressed: false }));
+      expect(sheet.getByRole("button", { name: "Back squat", pressed: true }).querySelector("svg")).not.toBeNull();
+      expect(sheet.getByRole("button", { name: "Bench press", pressed: false }).querySelector("svg")).toBeNull();
+    });
   });
 
   it("a build names its pace with a plus", () => {

@@ -1043,7 +1043,9 @@ and `#schedule` → `#targets`).
 
 **Undo of a settings change** (Program's, and Goals' pace / cleared goal / removed target) works on the settings as
 they are when Undo is tapped — the toast outlives the screen, and another device may have saved meanwhile — and puts
-back only its own fields; focus then returns to the control that was undone.
+back only its own fields; focus then returns to the control that was undone. On Goals, **Clear goal** sends focus to
+the goal field that takes its place (Undo: back to Clear goal), and removing a strength target to the next target's
+remove (the one before it for the last; **Add strength target** when none is left; Undo: back to its own remove).
 
 Program, Settings, Goals and Progress share one header (`ScreenHeader`): an eyebrow row (with the back control where
 there is one), the title in the same size and at the same height as Today's and Train's, an optional tagline.
