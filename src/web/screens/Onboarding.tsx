@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { addDays, formatShortDate, nextMonday, startOfWeek, weekdayName } from "../../shared/dates";
 import { goalDirection } from "../../shared/nutrition";
-import { mainLiftSets } from "../../shared/program";
+import { mainLiftSets, moveCycleStart, planAt } from "../../shared/program";
 import { useAddMax, useData, useSaveDay, useSaveSettings } from "../lib/store";
 import { BoxNumber, Field } from "../components/ui";
 import { PaceSlider } from "../components/PaceSlider";
@@ -52,7 +52,10 @@ export function Onboarding() {
   const direction = weight && goal ? goalDirection(weight, goal) : "maintain";
   const limit = direction === "gain" ? data.settings.limits.maxGainPctPerWeek : data.settings.limits.maxLossPctPerWeek;
   const effectivePace = pace ?? limit;
-  const benchId = data.settings.program.days["1"]?.primaryExerciseId;
+  // The plan the first cycle will follow (read through program.ts, never program.days / weeks): its
+  // Monday's main lift is the one previewed under the maxes.
+  const plan = planAt(data.settings.program, start);
+  const benchId = plan.days["1"]?.primaryExerciseId;
   const previewMax = benchId != null ? maxes[benchId] : null;
 
   const finish = async () => {
@@ -71,7 +74,8 @@ export function Onboarding() {
         onboarded: true,
         nutrition: { ...data.settings.nutrition, initialTdee: tdee },
         weightGoal: goal ? { targetLb: goal, pacePctPerWeek: effectivePace, setOn: today, startLb } : null,
-        program: { ...data.settings.program, cycleStartDate: start },
+        // The first cycle starts on the Monday chosen (moved through program.ts, never written by hand).
+        program: moveCycleStart(data.settings.program, start).program,
       });
       success();
     } catch (e) {
@@ -113,7 +117,7 @@ export function Onboarding() {
         Where are you starting?
       </h1>
       <p className="mt-2 text-sm text-mute">Your current 1-rep max for each lift. Change these any time.</p>
-      <div className="mt-8 divide-y divide-white/[0.05]">
+      <div className="mt-8 space-y-2">
         {tracked.map((ex) => (
           <Field key={ex.id} label={ex.name}>
             <BoxNumber
@@ -129,7 +133,7 @@ export function Onboarding() {
       {previewMax ? (
         <p className="mt-6 text-xs leading-relaxed text-mute">
           Week 1 bench:{" "}
-          {mainLiftSets(data.settings.program, previewMax, data.settings.program.weeks[0]!, { progressionDay: true })
+          {mainLiftSets(data.settings.program, previewMax, plan.weeks[0]!, { progressionDay: true })
             .map((s) => `${s.reps}${s.amrap ? "+" : ""} @ ${s.weightLb}`)
             .join(" · ")}
         </p>
@@ -143,7 +147,7 @@ export function Onboarding() {
         Bodyweight & goal
       </h1>
       <p className="mt-2 text-sm text-mute">All optional — the app works with whatever you give it.</p>
-      <div className="mt-8 divide-y divide-white/[0.05]">
+      <div className="mt-8 space-y-2">
         <Field label="Today's weight" hint="Morning, after the bathroom">
           <BoxNumber ariaLabel="Today's weight" value={weight} onCommit={setWeight} unit="lb" decimals={1} />
         </Field>
@@ -180,8 +184,7 @@ export function Onboarding() {
         Week 1 begins…
       </h1>
       <p className="mt-2 text-sm text-mute">
-        {data.settings.program.weeks.length}-week cycle:{" "}
-        {data.settings.program.weeks.map((w) => (w.deload ? "deload" : w.reps.join("/"))).join(" → ")}
+        {plan.weeks.length}-week cycle: {plan.weeks.map((w) => (w.deload ? "deload" : w.reps.join("/"))).join(" → ")}
       </p>
       <div className="mt-8 space-y-3">
         {[...new Set([upcoming, thisMonday, today === upcoming ? addDays(today, 7) : null].filter(Boolean) as string[])].map((d) => (
