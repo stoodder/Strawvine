@@ -1,12 +1,14 @@
 /**
  * Today: one place to edit each thing (SPEC §3, DESIGN A.7). The Metcon, Zone 2 and Lift rows are
  * links into the day's sections on Train (`/train#metcon`, `#zone2`, `#strength`), which open and
- * take focus there; Today holds no Metcon or Zone 2 editor. A quiet Rehab row under the checklist
- * links to `/train#rehab` and is no part of closing the day: the day closes without it, and
- * logging it changes nothing of the day's count, the ring or the streak.
+ * take focus there; Today holds no Metcon or Zone 2 editor, and a Metcon or Zone 2 skipped there
+ * reads Not today on Today too (still open). A quiet Rehab row under the checklist links to its
+ * block's section (`/train#rehab-knee`) and is no part of closing the day: the day closes without
+ * it, and logging it changes nothing of the day's count, the ring or the streak. A hash URL loaded
+ * cold or reloaded lands on its section.
  *
  * With E2E_SHOTS_DIR set, the last group saves screenshots at 390 and 320 (deviceScaleFactor 2): Today with the
- * links and the rehab row, and the Progress check-in with its Rehab tile.
+ * links and the rehab row, Today after a Zone 2 skip, and the Progress check-in with its Rehab line.
  */
 import type { Page } from "@playwright/test";
 import { APP_HEADERS, expect, expectSynced, MONDAY, MONDAY_ISO, onboardedOn, serverData, test } from "./helpers";
@@ -98,14 +100,56 @@ test("Metcon, Zone 2, Lift and Rehab rows lead into their sections on Train, whi
     .click();
   await expect(page.locator("#metcon").getByRole("textbox", { name: "Metcon notes" })).toBeVisible();
 
-  // The rehab row: under the checklist, "Knee rehab · Week 2", its sets, a link to its section.
+  // The rehab row: under the checklist, "Knee · Week 2" (the REHAB label says the rest), its sets, a link to its section.
   await page.goto("/");
   await expect(rehabRow(page)).toHaveCount(1);
-  await expect(rehabRow(page)).toContainText("Knee rehab · Week 2");
+  await expect(rehabRow(page)).toContainText("Knee · Week 2");
   await expect(rehabRow(page)).toContainText("0/2 sets");
+  // By the block's id: the day's only rehab section (`#rehab` on Train) is found by it.
   await rehabRow(page).click();
-  await expect(page).toHaveURL(/\/train#rehab$/);
+  await expect(page).toHaveURL(/\/train#rehab-knee$/);
   await expect(page.locator('[id="rehab"] [data-section-heading]')).toBeFocused();
+  await expect(page.locator('[id="rehab"] [data-section-heading]')).toBeInViewport();
+});
+
+test("a hash URL loaded cold, or reloaded, lands on its section — and Back still returns to where Today was left", async ({ page }) => {
+  await onboardedOn(page, MONDAY);
+  await seed(page);
+  /** The section's heading at the top of the page, under any sticky bar, the page scrolled to it. */
+  const landed = async (anchor: string) => {
+    const heading = page.locator(`[id="${anchor}"] [data-section-heading]`);
+    await expect(heading).toBeInViewport();
+    // Not only for a moment: the router's scroll restoration comes after the jump, and must not undo it.
+    await page.waitForTimeout(1200);
+    await expect(heading).toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  };
+  // Cold (a link from outside, a Home Screen bookmark), after another page of the app was left at its top.
+  await page.goto("/");
+  await page.goto("/train#zone2");
+  await landed("zone2");
+  // Reloaded — wherever the page had been scrolled to meanwhile.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.reload();
+  await landed("zone2");
+  // Cold at the rehab block's own anchor.
+  await page.goto("/");
+  await page.goto("/train#rehab-knee");
+  await landed("rehab");
+
+  // In the app: Today scrolled to its rehab row, the row followed, then Back: Today where it was left.
+  await page.goto("/");
+  await rehabRow(page).scrollIntoViewIfNeeded();
+  const left = await page.evaluate(() => window.scrollY);
+  await rehabRow(page).click();
+  await expect(page).toHaveURL(/\/train#rehab-knee$/);
+  await expect(page.locator('[id="rehab"] [data-section-heading]')).toBeInViewport();
+  await page.goBack();
+  await expect(rehabRow(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left);
+  // And Forward: back on the section.
+  await page.goForward();
+  await expect(page.locator('[id="rehab"] [data-section-heading]')).toBeInViewport();
 });
 
 test("Today has no Metcon or Zone 2 editor: opening every row there is opens none of their fields", async ({ page }) => {
@@ -177,6 +221,36 @@ test("the rehab row is no part of closing the day: the day closes without it, an
   await expect(rehabRow(page)).toContainText("Done");
 });
 
+/** Zone 2 made Not today on today's Train page. */
+async function skipZone2(page: Page) {
+  await page.goto("/train#zone2");
+  await page.locator("#zone2").getByRole("button", { name: "Skip Zone 2" }).click();
+  await expect(page.locator("#zone2 [data-skipped-line]")).toHaveText("30 min · still open in Close the day");
+  await expectSynced(page);
+}
+
+test("Zone 2 or Metcon skipped on Train: Today's row says Not today, as Train does — and the day stays open", async ({ page }) => {
+  await onboardedOn(page, MONDAY);
+  await seed(page);
+  await page.goto("/");
+  const left = await leftToClose(page).textContent();
+  await skipZone2(page);
+  await page.goto("/");
+  const zone2 = checklist(page).getByRole("link", { name: /^Zone 2/ });
+  await expect(zone2).toContainText("Not today");
+  await expect(zone2).not.toContainText("Cycling");
+  await expect(zone2).toHaveAccessibleName(/^Zone 2 ?, not today$/);
+  // A skip closes nothing: the same left to close.
+  await expect(leftToClose(page)).toHaveText(left!);
+  // Metcon too.
+  await page.goto("/train#metcon");
+  await page.locator("#metcon").getByRole("button", { name: "Skip Metcon" }).click();
+  await expectSynced(page);
+  await page.goto("/");
+  await expect(checklist(page).getByRole("link", { name: /^Metcon/ })).toHaveAccessibleName(/^Metcon ?, not today$/);
+  await expect(leftToClose(page)).toHaveText(left!);
+});
+
 const SHOTS = process.env.E2E_SHOTS_DIR;
 
 /** A full Monday: the week before logged (weights, food, knee rehab Mon and Wed), today part-way through. */
@@ -235,7 +309,7 @@ for (const width of [390, 320]) {
       await onboardedOn(page, MONDAY);
       await seedShowcase(page);
       await page.goto("/");
-      await expect(rehabRow(page)).toContainText("Knee rehab · Week 2");
+      await expect(rehabRow(page)).toContainText("Knee · Week 2");
       await page.waitForTimeout(1500);
       await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
       await shot(page, "c10-01-today");
@@ -246,8 +320,23 @@ for (const width of [390, 320]) {
       await expect(checkin.getByText("Rehab", { exact: true })).toBeVisible();
       await page.waitForTimeout(800);
       await shot(page, "c10-03-progress-checkin");
-      await checkin.getByText("Rehab", { exact: true }).scrollIntoViewIfNeeded();
+      // The Activity group from its heading: the tiles, and the quiet Rehab line under them.
+      await checkin.getByRole("heading", { name: "Activity", exact: true }).evaluate((h) => h.scrollIntoView({ block: "center" }));
       await shot(page, "c10-04-progress-activity", false);
+    });
+
+    test("Today after Zone 2 was skipped on Train", async ({ page }) => {
+      await onboardedOn(page, MONDAY);
+      await seed(page);
+      await skipZone2(page);
+      await page.locator("#zone2").evaluate((s) => s.scrollIntoView({ block: "center" }));
+      await shot(page, "c10-06-train-zone2-skipped", false);
+      await page.goto("/");
+      await expect(checklist(page).getByRole("link", { name: /^Zone 2/ })).toContainText("Not today");
+      await page.waitForTimeout(1500);
+      await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15_000 });
+      await checklist(page).scrollIntoViewIfNeeded();
+      await shot(page, "c10-05-today-zone2-not-today", false);
     });
   });
 }

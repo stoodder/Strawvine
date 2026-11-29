@@ -1,11 +1,12 @@
 /**
  * Celebrations wait for a calm moment: a benchmark PR earned in the Metcon editor (Train's Metcon
- * section) isn't shown while that section, written in, stays open (even with nothing focused), and
- * appears once it is folded.
+ * section) isn't shown while a field of it has focus, nor in the short calm after its last edit —
+ * the next field is a tap away — and then appears with the section still open: Metcon never folds
+ * by itself, so an open section alone holds nothing.
  */
 import { expect, login, MONDAY, startClockAt, SUNDAY, test } from "./helpers";
 
-test("a benchmark PR celebration waits until the Metcon written in is folded", async ({ page }) => {
+test("a benchmark PR celebration waits while the Metcon is written in, then comes with it still open", async ({ page }) => {
   // No automatic dismissing here: the test watches for the overlay itself.
   await startClockAt(page, SUNDAY);
   await login(page);
@@ -34,13 +35,19 @@ test("a benchmark PR celebration waits until the Metcon written in is folded", a
   // "Prev. best 5:00" once the new score beats it.
   await expect(page.getByText(/best\s*5:00/i)).toBeVisible();
 
-  // Nothing focused, the section still open: several calm checks go by without an overlay.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Typing in the notes, for as long as it takes: no overlay over the field.
+  const notes = metcon.getByRole("textbox", { name: "Metcon notes" });
+  await notes.click();
+  await notes.pressSequentially("Thrusters unbroken");
   await page.waitForTimeout(3_000);
   await expect(overlay).toHaveCount(0);
 
-  await metcon.getByRole("button", { name: "Fold Metcon" }).click();
+  // Nothing focused: it comes after a short calm, the section still open (not when it is folded or Train is left).
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(500);
+  await expect(overlay).toHaveCount(0);
   await expect(overlay).toBeVisible({ timeout: 10_000 });
+  await expect(notes).toBeAttached();
   await expect(overlay.getByRole("heading", { level: 2 })).toHaveText("Fran PR");
   await page.waitForTimeout(600); // the overlay ignores taps for its first instant
   await overlay.getByRole("button", { name: /^Continue/ }).click();
