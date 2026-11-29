@@ -92,7 +92,8 @@ export function rehabSessions(p: Pick<RehabProgram, "id">, sessions: ReadonlyArr
  * The week's rehab, for the weekly check-in (SPEC §4.6): over `dates`, the sessions each rehab
  * block in force on one of them planned, and those done — a block's session is done when every set
  * of it not skipped is logged, as its section on Train reads. A session done on another day the
- * block is in force that week (moved) counts for a planned one, never past them. Undefined when no
+ * block is in force that week (moved) counts for a planned one, never past them; a block that
+ * planned none that week counts every session done on its days ("1/0"). Undefined when no
  * block was in force on any of the days: a week without rehab reads exactly as before.
  */
 export function rehabWeekCounts(
@@ -112,7 +113,10 @@ export function rehabWeekCounts(
       return rehabInForce(p, d) && !!s && allLogged(rehabCounts(s, p.id));
     }).length;
     total += planned;
-    done += Math.min(planned, doneDays);
+    // A moved session stands in for a planned one, never past them. A block with nothing planned that week (its first
+    // or last days only, none of them its weekdays) has no session to stand in for: what was done shows ("1/0", as a
+    // metcon done on an unplanned day would), never dropped.
+    done += planned > 0 ? Math.min(planned, doneDays) : doneDays;
   }
   return { done, total };
 }

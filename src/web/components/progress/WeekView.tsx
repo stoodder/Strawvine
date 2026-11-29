@@ -32,6 +32,35 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/**
+ * The week's rehab, in a week a rehab block was in force: a quiet line under the activity tiles ("REHAB 2/3 sessions"),
+ * as Today's rehab row is under its checklist — rehab is outside the checklist and the streak, so it isn't one of
+ * their tiles. Met: a check (not colour alone); nothing planned or done: "none planned"; done with none planned: "1/0".
+ */
+function RehabWeek({ rehab }: { rehab: { done: number; planned: number } }) {
+  const met = rehab.planned > 0 && rehab.done >= rehab.planned;
+  const idle = rehab.planned === 0 && rehab.done === 0;
+  return (
+    <p className="mt-6 flex items-center gap-2.5 text-sm text-mute" data-rehab-week="">
+      <span className="label">Rehab</span>{" "}
+      {idle ? (
+        "none planned"
+      ) : (
+        <span className="num">
+          <span className="text-fg-2">{rehab.done}</span>/{rehab.planned} sessions
+        </span>
+      )}
+      {met && (
+        <>
+          {" "}
+          <Check size={14} strokeWidth={2.5} className="text-accent" aria-hidden />
+          <span className="sr-only">all done</span>
+        </>
+      )}
+    </p>
+  );
+}
+
 /** The week in one line: the icon and the words carry the tone, the colour only underlines it. */
 function Verdict({ verdict }: { verdict: WeeklyVerdict }) {
   const Icon = verdict.tone === "good" ? CircleCheck : verdict.tone === "warn" ? TriangleAlert : CircleDashed;
@@ -173,8 +202,6 @@ export function WeekView({
                   ["Lifts", c.lifts],
                   ["Metcon", c.metcon],
                   ["Zone 2", c.zone2],
-                  // Only in a week a rehab block was in force (outside the checklist and the streak).
-                  ...(c.rehab ? [["Rehab", c.rehab] as const] : []),
                 ] as const
               ).map(([label, v]) => {
                 // A routine week done is progress (lime); gold stays for PRs and goals.
@@ -216,6 +243,7 @@ export function WeekView({
                 );
               })}
             </div>
+            {c.rehab && <RehabWeek rehab={c.rehab} />}
           </Group>
 
           <Group label="Recovery">

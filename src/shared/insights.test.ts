@@ -776,6 +776,25 @@ describe("the check-in's rehab (SPEC §4.6)", () => {
     expect(weeklyCheckin(data(week, { settings: withRehab(ended, hip), sessions }), series, today).rehab).toEqual({ done: 2, planned: 2 });
   });
 
+  it("a block that planned nothing that week: a session done on one of its days shows, done of 0 — never dropped", () => {
+    // Tue/Thu from Fri 11-27: in force Fri to Mon, none of them its weekdays.
+    const late: RehabProgram = { ...knee, id: "hip", name: "Hip rehab", start: "2026-11-27", days: [false, false, true, false, true, false, false] };
+    const of = (sessions: Session[], ...programs: RehabProgram[]) =>
+      weeklyCheckin(data(week, { settings: withRehab(...programs), sessions }), series, today).rehab;
+    expect(of([rehabSession("2026-11-28", [true, true], "hip")], late)).toEqual({ done: 1, planned: 0 });
+    expect(of([rehabSession("2026-11-28", [true, true], "hip"), rehabSession("2026-11-29", [true], "hip")], late)).toEqual({
+      done: 2,
+      planned: 0,
+    });
+    // Done is done as its section reads it: a session part-logged is not.
+    expect(of([rehabSession("2026-11-28", [true, false], "hip")], late)).toEqual({ done: 0, planned: 0 });
+    // A day before the block began is not its day.
+    expect(of([rehabSession("2026-11-26", [true], "hip")], late)).toEqual({ done: 0, planned: 0 });
+    // Beside a block that planned some: each counts its own — the planned one still capped at its plan.
+    const sessions = ["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-30"].map((d) => rehabSession(d, [true]));
+    expect(of([...sessions, rehabSession("2026-11-28", [true], "hip")], knee, late)).toEqual({ done: 4, planned: 3 });
+  });
+
   it("a week no rehab block was in force reads exactly as before: no rehab, not even the key", () => {
     const before = weeklyCheckin(data(week), series, today);
     expect("rehab" in before).toBe(false);

@@ -203,14 +203,31 @@ describe("WeekView: the tiles", () => {
     expect(tile("Zone 2").textContent).toBe("Zone 20/2");
   });
 
-  it("Rehab: a tile of its own beside them in a week a rehab block was in force — none otherwise", () => {
+  it("Rehab: a quiet line under the tiles (not one of them) in a week a rehab block was in force — none otherwise", () => {
+    const line = () => document.querySelector<HTMLElement>("[data-rehab-week]");
     const { unmount } = show(checkin({ rehab: { done: 2, planned: 3 } }));
-    expect(tile("Rehab").textContent).toBe("Rehab2/3");
+    expect(line()!.textContent).toBe("Rehab 2/3 sessions");
+    expect(line()!.querySelector("svg")).toBeNull();
+    // Under the tiles, not among them: the tiles are Lifts, Metcon and Zone 2, one row of three.
+    const grid = tile("Lifts").parentElement!;
+    expect([...grid.children].map((t) => t.firstElementChild!.textContent)).toEqual(["Lifts", "Metcon", "Zone 2"]);
+    expect(grid.contains(line())).toBe(false);
     unmount();
-    show(checkin({ rehab: { done: 3, planned: 3 } }));
-    expect(tile("Rehab").textContent).toBe("Rehab3/3all done");
+    // Met: a check, in words too.
+    const met = show(checkin({ rehab: { done: 3, planned: 3 } }));
+    expect(line()!.textContent).toBe("Rehab 3/3 sessions all done");
+    expect(line()!.querySelector("svg")).toBeTruthy();
+    met.unmount();
+    // Done with none planned: shown, as a metcon's "1/0"; nothing either way: "none planned".
+    const extra = show(checkin({ rehab: { done: 1, planned: 0 } }));
+    expect(line()!.textContent).toBe("Rehab 1/0 sessions");
+    expect(line()!.querySelector("svg")).toBeNull();
+    extra.unmount();
+    show(checkin({ rehab: { done: 0, planned: 0 } }));
+    expect(line()!.textContent).toBe("Rehab none planned");
     cleanup();
     show(checkin());
+    expect(line()).toBeNull();
     expect(screen.queryByText("Rehab", { exact: true })).toBeNull();
     expect(screen.getByText("Zone 2", { exact: true })).toBeTruthy();
   });
