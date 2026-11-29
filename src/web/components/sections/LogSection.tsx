@@ -51,14 +51,17 @@ export const logSectionFold = (kind: "metcon" | "zone2", status: SectionStatus |
 });
 
 /**
- * A Not-today section's one muted line: what was skipped, and that it still counts as open on the
- * checklist ("CrossFit · open on Today"; a past day's: "… · left open"): a skip is no part of
- * closing the day (SPEC §7). One line beside Bring back at 320 px (it truncates on a narrower one).
+ * A Not-today section's one muted line: what was skipped, and that its item in Close the day is
+ * still open ("CrossFit · still open"; a past day's: "… · left open"): a skip is no part of closing
+ * the day (SPEC §7), and Today's row says "Not today" too. Where it stays open is said to a screen
+ * reader; on screen the line stays short enough to sit beside Bring back at 320 px (it truncates on
+ * a narrower one).
  */
 export function skippedLine(what: ReactNode, isToday: boolean): ReactNode {
   return (
     <>
-      {what} · {isToday ? "open on Today" : "left open"}
+      {what} · {isToday ? "still open" : "left open"}
+      {isToday && <span className="sr-only"> in Close the day</span>}
     </>
   );
 }
