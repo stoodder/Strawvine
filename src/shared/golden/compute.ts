@@ -215,8 +215,16 @@ export function run(fn: string, args: unknown[], side: "old" | "new"): unknown {
 export const hash = (v: unknown): string => createHash("sha1").update(JSON.stringify(v)).digest("hex").slice(0, 16);
 
 /**
- * Train's "Recalculate" before chunk 2 (Train.tsx `recalcPrimary`, written out with the shared
- * functions it used): `swap.recalculateMainLift` must give the same.
+ * "Recalculate" as Train had it at b60f4e3 (Train.tsx `recalcPrimary`, written out with the shared
+ * functions it used): the plan is plain `buildSession` for the session's own date. What it pins:
+ * `swap.recalculateMainLift` gives the same wherever that plan and the one Train shows now
+ * (`plannedSession`) agree on what a recalculation reads — the main block, label, cycle, week,
+ * deload, max and signature: every day Strength is scheduled, and every other day whose pre-fill
+ * carries no main lift (the accessories `buildSession` still carries there are never read). It
+ * does not pin a day Strength isn't scheduled whose pre-fill carries a main lift (a pause, before
+ * the first cycle): there the plan holds no strength and Recalculate takes the main lift out
+ * (SPEC §6.4) — intended, and not what this function does. None of the inputs is such a day (the
+ * random worlds run one plan from `WORLD_START` with no gap); swap.test.ts pins that rule.
  */
 export function recalcBefore(s: Session, ctx: session.BuildContext): Session {
   const plannedFor = s.plannedFor ?? null;
