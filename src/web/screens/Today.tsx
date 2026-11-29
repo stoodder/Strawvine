@@ -239,7 +239,8 @@ export function TodayScreen() {
         <div className="flex shrink-0 items-center gap-4">
           {isToday && (
             <div className="text-right">
-              <div className="flex items-center justify-end gap-1 text-gold">
+              {/* Gold is earned: a zero streak stays neutral (as on Goals). */}
+              <div className={clsx("flex items-center justify-end gap-1", streak.current > 0 ? "text-gold" : "text-fg-2")}>
                 <Flame size={14} aria-hidden="true" />
                 <span className="num text-2xl font-light">{streak.current}</span>
               </div>
@@ -396,7 +397,7 @@ export function TodayScreen() {
             saved.mark("journal");
             patch({ journal: v });
           }}
-          placeholder="How did it feel? What moved, what didn't…"
+          placeholder="How was the day? Sleep, mood, energy, life…"
           className="text-base"
           minRows={4}
         />
@@ -434,7 +435,7 @@ export function Macro({
       <div className="mt-1 min-h-4" data-macro-over="">
         {over > 0 && (
           <div
-            className={clsx("num text-[0.6875rem] leading-4", severityClass(severity, "text"))}
+            className={clsx("num text-caption leading-4", severityClass(severity, "text"))}
             style={{ color: severityColor(severity) }}
           >
             +{fmt(over)}g over

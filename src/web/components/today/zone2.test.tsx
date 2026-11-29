@@ -226,6 +226,13 @@ describe("Zone2Editor: the machine", () => {
   });
 });
 
+/** What a row says to a screen reader, as text: its text without what is hidden from assistive tech (the visible label, said with its state). */
+const said = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent;
+};
+
 describe("Zone 2 row", () => {
   const items: ChecklistItem[] = [{ key: "zone2", label: "Zone 2", done: false, progress: 0 }];
   const done = [{ ...items[0]!, done: true, progress: 1 }];
@@ -248,44 +255,46 @@ describe("Zone 2 row", () => {
 
   it("summarises the machine kcal once logged, beside the minutes", () => {
     const { rerender } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} />);
-    expect(row().textContent).toBe("Zone 2, not doneCycling");
+    expect(said(row())).toBe("Zone 2, not doneCycling");
 
     rerender(<DayChecklist {...props} items={done} day={{ ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30, zone2Kcal: 1320 }} />);
     // The minutes sit beside the label (read first), the summary line under both.
-    expect(row().textContent).toBe("Zone 2, done30 minCycling · 1,320 kcal");
+    expect(said(row())).toBe("Zone 2, done30 minCycling · 1,320 kcal");
 
     // Without a reading (or a day cached by an older build): as before.
     const { zone2Kcal: _z, zone2Machine: _m, ...legacy } = { ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30 };
     rerender(<DayChecklist {...props} items={done} day={legacy as DayLog} />);
-    expect(row().textContent).toBe("Zone 2, done30 minCycling");
-    expect(row().textContent).not.toContain("kcal");
+    expect(said(row())).toBe("Zone 2, done30 minCycling");
+    expect(said(row())).not.toContain("kcal");
   });
 
   it("names the day's machine: its own (none recorded with Zone 2 logged: cycling), else the last one used", () => {
     const { rerender } = show(<DayChecklist {...props} items={items} day={emptyDayLog(DATE)} zone2Last={ROWED_THU} />);
-    expect(row().textContent).toBe("Zone 2, not doneRowing");
+    expect(said(row())).toBe("Zone 2, not doneRowing");
     // Chosen, nothing logged yet.
     rerender(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Machine: "ski" }} zone2Last={ROWED_THU} />);
-    expect(row().textContent).toBe("Zone 2, not doneSki erg");
+    expect(said(row())).toBe("Zone 2, not doneSki erg");
     const logged = { ...emptyDayLog(DATE), zone2Done: true, zone2Minutes: 30, zone2Kcal: 320 };
     rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "row" }} zone2Last={ROWED_THU} />);
-    expect(row().textContent).toBe("Zone 2, done30 minRowing · 320 kcal");
+    expect(said(row())).toBe("Zone 2, done30 minRowing · 320 kcal");
     rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: "Assault bike" }} zone2Last={ROWED_THU} />);
-    expect(row().textContent).toBe("Zone 2, done30 minAssault bike · 320 kcal");
+    expect(said(row())).toBe("Zone 2, done30 minAssault bike · 320 kcal");
     rerender(<DayChecklist {...props} items={done} day={{ ...logged, zone2Machine: null }} zone2Last={ROWED_THU} />);
-    expect(row().textContent).toBe("Zone 2, done30 minCycling · 320 kcal");
+    expect(said(row())).toBe("Zone 2, done30 minCycling · 320 kcal");
   });
 
   it("marked Not today on Train: says so, as Train does — in words to a screen reader too — and stays open", () => {
     const day = { ...emptyDayLog(DATE), zone2Skipped: true };
     const { rerender } = show(<DayChecklist {...props} items={items} day={day} zone2Last={ROWED_THU} notToday={["zone2"]} />);
-    expect(row().textContent).toBe("Zone 2, not todayNot today");
-    expect(row().textContent).not.toContain("Rowing");
+    // Said once; "Not today" is the line the eye reads.
+    expect(said(row())).toBe("Zone 2, not today");
+    expect(row().textContent).toContain("Not today");
+    expect(said(row())).not.toContain("Rowing");
     // Done after all (data wins): what was done, not the skip.
     rerender(
       <DayChecklist {...props} items={done} day={{ ...day, zone2Done: true, zone2Minutes: 30 }} zone2Last={ROWED_THU} notToday={["zone2"]} />,
     );
-    expect(row().textContent).toBe("Zone 2, done30 minCycling");
+    expect(said(row())).toBe("Zone 2, done30 minCycling");
   });
 
   it("a long name gives way, never the reading", () => {
@@ -306,6 +315,6 @@ describe("Zone 2 row", () => {
 
   it("shows the reading on a day not ticked off (a reading doesn't depend on done), with no minutes", () => {
     show(<DayChecklist {...props} items={items} day={{ ...emptyDayLog(DATE), zone2Done: false, zone2Kcal: 320 }} />);
-    expect(row().textContent).toBe("Zone 2, not doneCycling · 320 kcal");
+    expect(said(row())).toBe("Zone 2, not doneCycling · 320 kcal");
   });
 });

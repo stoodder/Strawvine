@@ -118,6 +118,12 @@ function renderDay(d: AppData, path = "/") {
 }
 const checklist = () => within(screen.getByRole("heading", { name: /Close the day|The day/ }).closest("section")!);
 const rowLink = (name: string) => checklist().getByRole("link", { name: new RegExp(`^${name}`) });
+/** What a row says to a screen reader, as text: its text without what is hidden from assistive tech (the visible label, said with its state). */
+const said = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent;
+};
 const rehabRows = () => [...document.querySelectorAll<HTMLAnchorElement>("[data-rehab-row]")];
 const leftToClose = () => document.querySelector("[data-day-sub]")!.textContent!.match(/^(\d+) left/)?.[1] ?? "closed";
 
@@ -132,8 +138,8 @@ describe("Today's Metcon, Zone 2 and Lift rows", () => {
     expect(rowLink("Zone 2").getAttribute("href")).toBe("/train#zone2");
     expect(rowLink("Lift").getAttribute("href")).toBe("/train#strength");
     // Their state and summary, as before.
-    expect(rowLink("Metcon").textContent).toBe("Metcon, done4:12Fran");
-    expect(rowLink("Zone 2").textContent).toBe("Zone 2, not doneCycling · 320 kcal");
+    expect(said(rowLink("Metcon"))).toBe("Metcon, done4:12Fran");
+    expect(said(rowLink("Zone 2"))).toBe("Zone 2, not doneCycling · 320 kcal");
     // No check of their own on Today: Train's is the one.
     expect(screen.queryByRole("button", { name: "Metcon complete" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Zone 2 complete" })).toBeNull();
@@ -155,14 +161,16 @@ describe("Today's Metcon, Zone 2 and Lift rows", () => {
     const before = leftToClose();
     unmount();
     renderDay(data({}, { metconSkipped: true, zone2Skipped: true }));
-    expect(rowLink("Metcon").textContent).toBe("Metcon, not todayNot today");
-    expect(rowLink("Zone 2").textContent).toBe("Zone 2, not todayNot today");
+    expect(said(rowLink("Metcon"))).toBe("Metcon, not today");
+    expect(rowLink("Metcon").textContent).toContain("Not today");
+    expect(said(rowLink("Zone 2"))).toBe("Zone 2, not today");
+    expect(rowLink("Zone 2").textContent).toContain("Not today");
     // Still counted in "N left": the day doesn't close on a skip.
     expect(leftToClose()).toBe(before);
     cleanup();
     // Something logged after all (data wins): what was logged, not the skip.
     renderDay(data({}, { zone2Skipped: true, zone2Minutes: 20 }));
-    expect(rowLink("Zone 2").textContent).toBe("Zone 2, not doneCycling");
+    expect(said(rowLink("Zone 2"))).toBe("Zone 2, not doneCycling");
   });
 
   it("on a past day lead to that day's Train", () => {

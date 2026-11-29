@@ -47,7 +47,7 @@ All fields are optional and can be edited at any time during the day (or later).
 | Metcon           | done, optional notes, optional benchmark name (autocompleted from past ones) + score. Logged on Train (§6.7)                                                                                                               |
 | Lifting          | the session (see §6): Strength, logged on Train                                                                                                                                                                            |
 | Rehab            | a rehab block's session (§6.8), logged on Train; outside the checklist and the streak                                                                                                                                      |
-| Journal          | free-form text for the day                                                                                                                                                                                                 |
+| Journal          | free-form text for the day itself (sleep, mood, energy, life); a session's cues go in its notes on Train                                                                                                                   |
 
 - The **steps target**, **Zone 2's minutes and days** and the **metcon days** are part of the training plan (§6.4),
   edited on Program › Targets & days: each day is measured by those of the plan in force on it, so a new

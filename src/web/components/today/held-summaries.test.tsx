@@ -234,3 +234,15 @@ describe("Today's checklist while typing", () => {
     expect(lines(morning())).toEqual(["7h 30m", "energy 4/5"]);
   });
 });
+
+describe("a checklist row's name", () => {
+  it("says the label and its state as one text: no space before the comma (a hidden suffix of its own is a box of its own to a browser)", () => {
+    harness();
+    for (const el of [morning(), zone2Row()]) {
+      const said = [...el.querySelectorAll(".sr-only")].map((s) => s.textContent);
+      expect(said[0]).toMatch(/^(Morning check-in|Zone 2), not done$/);
+      // The label the eye reads is not said again.
+      expect(el.querySelector('[aria-hidden="true"]')!.textContent).toBe(said[0]!.split(",")[0]);
+    }
+  });
+});

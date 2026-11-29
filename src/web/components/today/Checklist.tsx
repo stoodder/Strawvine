@@ -338,8 +338,16 @@ function RowText({
         {/* A container: where the label's column is narrow (a 320 px phone, a value beside it) the tick is its
             check alone — with its word it would wrap the label onto a second line, for as long as it shows. */}
         <span className={clsx("@container block min-w-0 flex-1 text-[0.9375rem]", item.done ? "text-fg" : "text-fg-2")}>
-          {item.label}
-          {srState && <span className="sr-only">{item.done ? ", done" : notToday ? ", not today" : ", not done"}</span>}
+          {/* The name and its state are said as one text ("Steps, not done"): a hidden suffix of its own after the
+              visible label would be its own box to a browser, and be read with a space before its comma. */}
+          {srState ? (
+            <>
+              <span aria-hidden="true">{item.label}</span>
+              <span className="sr-only">{`${item.label}, ${item.done ? "done" : notToday ? "not today" : "not done"}`}</span>
+            </>
+          ) : (
+            item.label
+          )}
           {/* Announced once by the checklist's status region, not from inside the button. */}
           <SavedTick show={saved} live={false} className="ml-2.5 align-[1px]" wordClassName="@max-[12rem]:hidden" />
         </span>
