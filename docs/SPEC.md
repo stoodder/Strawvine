@@ -1124,7 +1124,8 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
   ("Knee rehab · Week 2 · from Wed's session").
 - **A plan done early** (no session of the day's own holding strength): Strength is Done, "Push · Done Sunday", with
   "View Sunday" and "Log a session anyway" (a session of the day's own, titled by the weekday; its rehab stays).
-- **Notes** come at the end whenever the day has a section or holds notes.
+- **Notes** come at the end whenever the day has a section or holds notes: cues for the next session ("Cues for next
+  time — weights, form, setup…"), not how the day felt, which is Today's Journal.
 - **Folding**: blocks of Strength and Rehab as in §6.5; Metcon and Zone 2 as above. One `data-fold-end` after the last
   section, so what follows moves as one. Finish strength, Reset and the dock's Finish stay in Strength.
 - **Typing stays put** (§3) on Train too: while a field has focus, whether the rail is there, which chips Add to the

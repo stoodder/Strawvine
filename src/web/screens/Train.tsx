@@ -1574,7 +1574,7 @@ export function TrainScreen() {
         ariaLabel="Session notes"
         value={session.notes || null}
         onSave={(v) => commit({ ...(cachedSession(date) ?? session), notes: v ?? "" })}
-        placeholder="Cues, feel, what to change next time…"
+        placeholder="Cues for next time — weights, form, setup…"
         minRows={2}
       />
     </Section>
