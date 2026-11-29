@@ -7,6 +7,7 @@
  * is registered in the background (it precaches the new shell, reusing unchanged assets) and
  * the next launch — or "Reload" on the toast — opens the new version.
  */
+import { BUILD_LEVEL, BUILD_LEVEL_HEADER } from "../../shared/buildLevel";
 import { showToast } from "../components/Toast";
 
 declare global {
@@ -84,7 +85,11 @@ export function watchForNewBuild() {
     announce();
     if (announced || Date.now() - lastProbe < 5 * 60_000 || !navigator.onLine) return;
     lastProbe = Date.now();
-    fetch("/api/auth/me", { credentials: "same-origin", signal: AbortSignal.timeout(8000) })
+    fetch("/api/auth/me", {
+      credentials: "same-origin",
+      headers: { [BUILD_LEVEL_HEADER]: String(BUILD_LEVEL) },
+      signal: AbortSignal.timeout(8000),
+    })
       .then((res) => noteServerBuild(res.headers.get("x-strawvine-build")))
       .catch(() => {});
   };

@@ -46,8 +46,9 @@
   its own (other edits of the day leave it out); removing its last exercise records `rehabCleared`, not an empty draft.
 - Metcon and Zone 2 are edited on Train only; Today's rows link there (`/train#metcon`). Don't add an editor or a
   check for them back to Today.
-- Outdated builds: every request carries `BUILD_LEVEL` (`src/shared/buildLevel.ts`). Raise it, with its minimum
-  (`MIN_REHAB_BUILD_LEVEL` or a new one), in the change that makes older clients unsafe for some write.
+- Outdated builds: every `/api` request carries `BUILD_LEVEL` (`src/shared/buildLevel.ts`): `send` in `lib/api.ts`
+  adds it, and a `fetch` of `/api` outside it (the `/api/auth/me` probes) sets `BUILD_LEVEL_HEADER` itself. Raise it,
+  with its minimum (`MIN_REHAB_BUILD_LEVEL` or a new one), in the change that makes older clients unsafe for some write.
 - The field being typed in stays put (e2e/40): a keystroke never changes the page's height except by the field's own
   growth (`fitToContent` in `components/TextArea.tsx` measures inside a wrapper that keeps its height) and never
   re-wraps its row (no `flex-wrap` around a field that sizes to its content), and what a saved value changes must not

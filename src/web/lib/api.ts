@@ -170,7 +170,12 @@ export function flushPendingLogout(): Promise<void> {
 export async function probeSession(): Promise<boolean> {
   if (hasPendingLogout()) return false;
   try {
-    const res = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8000) });
+    const res = await fetch("/api/auth/me", {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { [BUILD_LEVEL_HEADER]: String(BUILD_LEVEL) },
+      signal: AbortSignal.timeout(8000),
+    });
     noteServerBuild(res.headers.get("x-strawvine-build"));
     return res.ok;
   } catch {
