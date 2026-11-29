@@ -10,9 +10,10 @@
  *   under it. A block scheduled after it shows as one row ("Hip rehab · from Mon Nov 30 · 4 wks ·
  *   Tue/Thu ›") that opens into the same card on a tap (view state).
  * - Earlier blocks, read-only: name, dates, sessions logged.
- * - A new block, starting on the first day on or after today that no block holds (the day after
- *   the one in force ends; after End today, the free days before the next one), moved on to the
- *   first of its weekdays; with none at all, an empty state that sets up the first.
+ * - A new block, starting where `nextRehabStart` says: the first of its days on or after today that
+ *   no block holds (the day after the one in force ends; after End today, the free days before the
+ *   next one). With none at all, an empty state that sets up the first, named "Knee rehab" until
+ *   changed. A start it refuses says why under its buttons and focuses the field at fault.
  *
  * Nothing here calculates or writes a block's fields: every read and edit goes through
  * src/shared/rehab.ts, and an edit it refuses (an overlap, no day left) says why. Every change
@@ -32,16 +33,7 @@
 import clsx from "clsx";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
-import {
-  addDays,
-  daysBetween,
-  formatShortDate,
-  isISODate,
-  weekdayName,
-  weekdayOf,
-  WEEKDAY_SHORT,
-  type ISODate,
-} from "../../../shared/dates";
+import { addDays, daysBetween, formatShortDate, isISODate, weekdayName, WEEKDAY_SHORT, type ISODate } from "../../../shared/dates";
 import {
   cancelRehab,
   editRehab,
@@ -53,10 +45,12 @@ import {
   rehabPlannedDates,
   rehabPrograms,
   rehabSessions,
+  nextRehabStart,
   rehabWeek,
   restoreRehabSpan,
   startRehab,
   type RehabEdit,
+  type RehabField,
   type RehabFields,
 } from "../../../shared/rehab";
 import type { Block, RehabProgram, Session, Settings } from "../../../shared/schemas";
@@ -129,30 +123,6 @@ function restoreBlock(now: Settings, p: RehabProgram, sessions: ReadonlyArray<Se
   if ("refused" in back) return back;
   const span = setSpan(back.settings, p.id, spanOf(p), sessions);
   return "refused" in span ? span : span.settings;
-}
-
-/**
- * The first day on or after `from` that no rehab block holds: `from` itself, else the day after the
- * block in force then ends, and so on past any that follows on at once — so after End today, the
- * free days before the next block (where a new one can go), not the day after the last.
- */
-function firstFreeDay(settings: Pick<Settings, "rehab">, from: ISODate): ISODate {
-  const all = rehabPrograms(settings);
-  let d = from;
-  for (let i = 0; i <= all.length; i++) {
-    const holding = all.filter((p) => rehabInForce(p, d));
-    if (!holding.length) return d;
-    d = addDays(holding.map(rehabLastDay).sort().at(-1)!, 1);
-  }
-  return d;
-}
-
-/** The first of `days` (by weekday) on or after `from`; `from` when none is set. */
-function firstWeekdayFrom(from: ISODate, days: ReadonlyArray<boolean>): ISODate {
-  if (!days.some(Boolean)) return from;
-  let d = from;
-  while (!days[weekdayOf(d)]) d = addDays(d, 1);
-  return d;
 }
 
 /** "Mon/Wed/Fri". */
@@ -367,6 +337,7 @@ interface BlockContext {
 function BlockCard({ p, ctx, heading }: { p: RehabProgram; ctx: BlockContext; heading?: string }) {
   const { run, today, sessions, settings, focusAway } = ctx;
   const toast = useToast();
+  const focusAfter = useFocusAfter();
   const saveSession = useSaveSession();
   const deleteSession = useDeleteSession();
   const name = nameOf(p);
@@ -533,8 +504,15 @@ function BlockCard({ p, ctx, heading }: { p: RehabProgram; ctx: BlockContext; he
         focus: inBlock(id, `[data-rehab-control="end"]`),
       },
     );
+    if (!r) return;
     // Ended before today (or removed): its card goes.
-    if (r && r.lastDay !== today) focusAway();
+    if (r.lastDay !== today) focusAway();
+    // Today is its last day: the card stays, without End today — focus goes to "+ A week", else (it can't add one) the card.
+    else
+      focusAfter(() => {
+        const extend = inBlock(id, `[data-rehab-control="extend"]`)();
+        return extend && !(extend as HTMLButtonElement).disabled ? extend : document.querySelector<HTMLElement>(blockSel(id));
+      });
   };
 
   /** Cancel (nothing logged in it): the block goes, and its draft in today's session with it (`cancelRehab`). */
@@ -714,41 +692,82 @@ function NextBlockRow({ p, onOpen }: { p: RehabProgram; onOpen: () => void }) {
 // A new block
 // ---------------------------------------------------------------------------
 
-/** What a first block is set up with until changed (the latest block's, when there is one). */
+/**
+ * What a first block is set up with until changed — a knee protocol (SPEC §6.8): only the form's
+ * starting values, every one of them the person's to change. Once there is a block, a new one
+ * starts with the latest one's days, length and carry, and no name.
+ */
+const FIRST_NAME = "Knee rehab";
 const FIRST_DAYS = [false, true, false, true, false, true, false];
 const FIRST_WEEKS = 6;
 
+/** Why a new block can't be started (a sentence), and the field to fix it in ("name": none typed). */
+type Refusal = { refused: string; field?: RehabField | "name" };
+
 /**
- * Setting up a rehab block: nothing is saved until "Start it". Until a start is picked, it starts on
- * the first of its days on or after `from` — and follows the days as they are changed.
+ * Setting up a rehab block: nothing is saved until "Start it". Until a start is picked, it starts
+ * where `nextRehabStart` says — and follows the days as they are changed. A refusal is said under
+ * the buttons, and focus goes to the field at fault (described by it).
  */
 function NewBlockForm({
-  from,
+  settings,
+  today,
   like,
   heading,
   onStart,
   onClose,
 }: {
-  /** The first day it can start (`firstFreeDay`). */
-  from: ISODate;
+  settings: Settings;
+  today: ISODate;
   /** The latest block: a new one starts with its days, length and carry. */
   like: RehabProgram | null;
   /** Its own heading, under others' blocks (with none, the section's heading says it all). */
   heading: boolean;
   /** Saves it; why it can't be, or null. */
-  onStart: (fields: RehabFields) => string | null;
+  onStart: (fields: RehabFields) => Refusal | null;
   onClose: () => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(like ? "" : FIRST_NAME);
   const [days, setDays] = useState<boolean[]>(like ? [...like.days] : FIRST_DAYS);
   const [weeks, setWeeks] = useState(like?.weeks ?? FIRST_WEEKS);
   const [picked, setStart] = useState<ISODate | null>(null);
-  const start = picked ?? firstWeekdayFrom(from, days);
+  const start = picked ?? nextRehabStart(settings, today, days);
   const [carry, setCarry] = useState<Carry>(like?.carry ?? "last");
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<Refusal | null>(null);
   const nameId = useId();
   const startId = useId();
   const errorId = useId();
+  const nameField = useRef<HTMLInputElement>(null);
+  const startField = useRef<HTMLInputElement>(null);
+  const daysGroup = useRef<HTMLDivElement>(null);
+  const lengthRow = useRef<HTMLDivElement>(null);
+  /** The field a refusal is about, described by it. */
+  const at = (field: Refusal["field"]) => (refused?.field === field ? { "aria-invalid": true, "aria-describedby": errorId } : {});
+  const focusField = (field: Refusal["field"]) => {
+    const length = () => {
+      // The − shortens it to fit; at one week, only another start can.
+      const less = lengthRow.current?.querySelector<HTMLButtonElement>('button[aria-label^="Decrease"]');
+      return less && !less.disabled ? less : startField.current;
+    };
+    const el =
+      field === "name"
+        ? nameField.current
+        : field === "start"
+          ? startField.current
+          : field === "days"
+            ? daysGroup.current?.querySelector("button")
+            : field === "weeks"
+              ? length()
+              : null;
+    el?.focus();
+  };
+  const submit = () => {
+    const r: Refusal | null = name.trim()
+      ? onStart({ name, start, weeks, days, carry })
+      : { refused: "Name the rehab block.", field: "name" };
+    setRefused(r);
+    if (r) focusField(r.field);
+  };
   return (
     <div data-rehab-new="">
       {heading && <SubHead>New rehab block</SubHead>}
@@ -757,37 +776,43 @@ function NewBlockForm({
           Name
         </label>
         <input
+          ref={nameField}
           id={nameId}
           value={name}
           maxLength={60}
-          placeholder="Knee rehab"
           autoComplete="off"
           enterKeyHint="done"
           onChange={(e) => setName(e.target.value)}
-          className="field mt-1 w-full py-2 text-base placeholder:text-faint"
+          {...at("name")}
+          className="field mt-1 w-full py-2 text-base"
         />
       </div>
-      <DaysRow name="New rehab block days" value={days} onChange={setDays} />
+      <DaysRow
+        name="New rehab block days"
+        value={days}
+        onChange={setDays}
+        groupRef={daysGroup}
+        describedBy={refused?.field === "days" ? errorId : undefined}
+      />
       <Row label="Length" hint={`Ends ${formatShortDate(addDays(start, weeks * 7 - 1))}`}>
-        <WeeksStepper weeks={weeks} min={1} label="New rehab block length" onChange={setWeeks} />
+        <div ref={lengthRow}>
+          <WeeksStepper weeks={weeks} min={1} label="New rehab block length" onChange={setWeeks} />
+        </div>
       </Row>
       <Row label="Starts" labelId={startId}>
         <input
+          ref={startField}
           type="date"
           aria-labelledby={startId}
           value={start}
           onChange={(e) => isISODate(e.target.value) && setStart(e.target.value)}
+          {...at("start")}
           className="field num box-field rounded-xl bg-white/[0.05] px-3 py-2 text-base [color-scheme:dark]"
         />
       </Row>
       <CarryChoice label="New rehab block: each session starts from" value={carry} onChange={setCarry} />
       <div className="mt-6 flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="btn-primary"
-          aria-describedby={refused ? errorId : undefined}
-          onClick={() => setRefused(name.trim() ? onStart({ name, start, weeks, days, carry }) : "Name the rehab block.")}
-        >
+        <button type="button" className="btn-primary" aria-describedby={refused ? errorId : undefined} onClick={submit}>
           Start it
         </button>
         <button type="button" className="btn-ghost" onClick={onClose}>
@@ -797,7 +822,7 @@ function NewBlockForm({
       {/* Under the buttons, after a tap: it never moves a field being typed in. */}
       {refused && (
         <p id={errorId} role="alert" className="mt-2 text-sm text-warn">
-          {refused}
+          {refused.refused}
         </p>
       )}
     </div>
@@ -832,11 +857,18 @@ export function RehabBlockSection({
   const earlier = all.filter((p) => rehabLastDay(p) < today).reverse();
   const inForce = ahead.find((p) => rehabInForce(p, today)) ?? null;
   const latest = all.at(-1) ?? null;
-  // A new block: from the first day no block holds, on the first of its days.
-  const freeFrom = firstFreeDay(settings, today);
-  const newStart = firstWeekdayFrom(freeFrom, latest?.days ?? FIRST_DAYS);
-  const follows = ahead.find((p) => addDays(rehabLastDay(p), 1) === freeFrom) ?? null;
-  // Rehab of the block in force logged today: End today would make today its last day, so the next could start tomorrow.
+  // A new block: on the first of its days that no block holds (rehab.ts), after the block it follows.
+  const newDays = latest?.days ?? FIRST_DAYS;
+  const newStart = nextRehabStart(settings, today, newDays);
+  const follows =
+    ahead
+      .filter((p) => rehabLastDay(p) < newStart)
+      .sort((a, b) => (rehabLastDay(a) < rehabLastDay(b) ? -1 : 1))
+      .at(-1) ?? null;
+  // Where it could start if the block it follows — the one in force — were ended today (End today: its last day is
+  // today with rehab of it logged today, else yesterday). Not once it ends today: End today is gone from its card.
+  const ended = follows && follows.id === inForce?.id && follows.end !== today ? endRehab(settings, follows.id, today, sessions) : null;
+  const ifEnded = ended && !("refused" in ended) ? nextRehabStart(ended.settings, today, newDays) : null;
   const loggedToday = !!inForce && rehabSessions(inForce, sessions).some((x) => x.date === today);
   const any = all.length > 0;
   // Blocks scheduled after the one in force show as one row until opened (view state).
@@ -858,15 +890,15 @@ export function RehabBlockSection({
   };
   const ctx: BlockContext = { run, today, sessions, settings, focusAway: () => focusAfter(() => newButton.current) };
 
-  const startNew = (fields: RehabFields): string | null => {
+  const startNew = (fields: RehabFields): Refusal | null => {
     const blockId = newId();
     const set = { ...fields, name: fields.name.trim() };
-    let refused: string | null = null;
+    let refused: Refusal | null = null;
     const saved = undoableSettings(
       (now) => {
         const r = startRehab(now, set, blockId);
         if ("refused" in r) {
-          refused = r.refused;
+          refused = r;
           return null;
         }
         return r.settings;
@@ -884,18 +916,19 @@ export function RehabBlockSection({
         focus: () => newButton.current,
       },
     );
-    if (!saved) return refused ?? "Couldn't set it up.";
+    if (!saved) return refused ?? { refused: "Couldn't set it up." };
     setAdding(false);
     open(blockId);
     focusAfter(() => document.querySelector<HTMLElement>(blockSel(blockId)));
     return null;
   };
 
+  const when = (d: ISODate) => (d === today ? "today" : d === addDays(today, 1) ? "tomorrow" : dayName(d));
   const newLine = follows
-    ? `Starts ${dayName(newStart)}, ${newStart === freeFrom ? "the day after" : "after"} ${nameOf(follows)} ends${
-        inForce?.id === follows.id ? ` — or ${loggedToday ? "tomorrow, if you end it today" : "today, if you end it first"}` : ""
+    ? `Starts ${dayName(newStart)}, ${addDays(rehabLastDay(follows), 1) === newStart ? "the day after" : "after"} ${nameOf(follows)} ends${
+        ifEnded && ifEnded < newStart ? ` — or ${when(ifEnded)}, if you end it ${loggedToday ? "today" : "first"}` : ""
       }.`
-    : `Starts ${newStart === today ? "today" : dayName(newStart)}.`;
+    : `Starts ${when(newStart)}.`;
 
   return (
     <Section label="Rehab" id={id}>
@@ -942,7 +975,8 @@ export function RehabBlockSection({
 
         {adding ? (
           <NewBlockForm
-            from={freeFrom}
+            settings={settings}
+            today={today}
             like={latest}
             heading={any}
             onStart={startNew}

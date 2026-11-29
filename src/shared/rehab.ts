@@ -230,14 +230,24 @@ export type RehabEdit = { settings: Settings; program: RehabProgram } | { refuse
 
 const nameOf = (p: Pick<RehabProgram, "name">) => p.name.trim() || "Rehab";
 
+/** The field of a new block a refusal is about (`startRehab`): where the person fixes it. */
+export type RehabField = "start" | "weeks" | "days";
+
+/** Why a block can't be (a sentence), and the field that would fix it (none for too many blocks). */
+interface Fault {
+  refused: string;
+  field?: RehabField;
+}
+
 /** Why a block's fields are invalid, or null. */
-function invalid(p: RehabFields & Pick<RehabProgram, "end">): string | null {
-  if (!isISODate(p.start)) return "Pick the day it starts.";
-  if (!Number.isInteger(p.weeks) || p.weeks < 1 || p.weeks > 52) return "A rehab block lasts 1 to 52 weeks.";
-  if (p.days.length !== 7 || !p.days.some(Boolean)) return "Pick at least one day.";
-  if (p.end !== undefined && p.end < p.start) return "It would end before it starts.";
+function invalidField(p: RehabFields & Pick<RehabProgram, "end">): Fault | null {
+  if (!isISODate(p.start)) return { refused: "Pick the day it starts.", field: "start" };
+  if (!Number.isInteger(p.weeks) || p.weeks < 1 || p.weeks > 52) return { refused: "A rehab block lasts 1 to 52 weeks.", field: "weeks" };
+  if (p.days.length !== 7 || !p.days.some(Boolean)) return { refused: "Pick at least one day.", field: "days" };
+  if (p.end !== undefined && p.end < p.start) return { refused: "It would end before it starts.", field: "weeks" };
   return null;
 }
+const invalid = (p: RehabFields & Pick<RehabProgram, "end">): string | null => invalidField(p)?.refused ?? null;
 
 /** How many days two blocks are both in force (0: none; a block ended before its first day has none). */
 function sharedDays(a: RehabProgram, b: RehabProgram): number {
@@ -254,14 +264,15 @@ function sharedDays(a: RehabProgram, b: RehabProgram): number {
  * (two devices each started one, then merged, SPEC §6.8), and an edit that doesn't add a shared
  * day with it (a rename, other weekdays, an earlier end) is let through.
  */
-function overlap(p: RehabProgram, others: ReadonlyArray<RehabProgram>, was?: RehabProgram): string | null {
+function overlap(p: RehabProgram, others: ReadonlyArray<RehabProgram>, was?: RehabProgram): Fault | null {
   for (const o of rehabPrograms({ rehab: { programs: [...others] } })) {
     if (o.id === p.id) continue;
     const shared = sharedDays(p, o);
     if (shared === 0 || (was && shared <= sharedDays(was, o))) continue;
+    // It starts inside the other (its start is at fault), or runs on into it (its length is).
     return o.start <= p.start
-      ? `${nameOf(o)} runs until ${formatShortDate(rehabLastDay(o))}: end it or start this one after.`
-      : `${nameOf(o)} starts ${formatShortDate(o.start)}.`;
+      ? { refused: `${nameOf(o)} runs until ${formatShortDate(rehabLastDay(o))}: end it or start this one after.`, field: "start" }
+      : { refused: `${nameOf(o)} starts ${formatShortDate(o.start)}.`, field: "weeks" };
   }
   return null;
 }
@@ -285,10 +296,10 @@ function withPrograms(settings: Settings, programs: ReadonlyArray<RehabProgram>)
   return { ...settings, rehab: { ...settings.rehab, programs: rehabPrograms({ rehab: { programs: [...programs] } }) } };
 }
 
-/** `p` checked against the others and written in place of the block of its id (or added). */
-function put(settings: Settings, p: RehabProgram): RehabEdit {
-  const why = invalid(p);
-  if (why) return { refused: why };
+/** Why `p` can't be written beside the other blocks (invalid, an overlap, too many), or null. */
+function check(settings: Settings, p: RehabProgram): Fault | null {
+  const fault = invalidField(p);
+  if (fault) return fault;
   const programs = settings.rehab?.programs ?? [];
   const others = programs.filter((o) => o.id !== p.id);
   const clash = overlap(
@@ -296,36 +307,74 @@ function put(settings: Settings, p: RehabProgram): RehabEdit {
     others,
     programs.find((o) => o.id === p.id),
   );
-  if (clash) return { refused: clash };
+  if (clash) return clash;
   if (others.length >= MAX_REHAB_PROGRAMS) return { refused: "Settings hold up to 100 rehab blocks." };
+  return null;
+}
+
+/** `p` checked against the others and written in place of the block of its id (or added). */
+function put(settings: Settings, p: RehabProgram): RehabEdit {
+  const fault = check(settings, p);
+  if (fault) return { refused: fault.refused };
+  const programs = settings.rehab?.programs ?? [];
   const at = programs.findIndex((o) => o.id === p.id);
   return { settings: withPrograms(settings, at === -1 ? [...programs, p] : programs.map((o, i) => (i === at ? p : o))), program: p };
 }
 
-/**
- * Where a new rehab block starts by default: the day after the block in force (or scheduled) on
- * or after `today` ends — the latest one's — or `today` when there is none.
- */
-export function newRehabStart(settings: Pick<Settings, "rehab">, today: ISODate): ISODate {
-  const last = rehabPrograms(settings)
-    .map(rehabLastDay)
-    .filter((d) => d >= today)
-    .sort()
-    .at(-1);
-  return last ? addDays(last, 1) : today;
+/** The first of `days` (by weekday) on or after `from`; `from` when none is set. */
+function firstWeekdayFrom(from: ISODate, days: ReadonlyArray<boolean>): ISODate {
+  if (!days.some(Boolean)) return from;
+  let d = from;
+  while (!days[weekdayOf(d)]) d = addDays(d, 1);
+  return d;
 }
 
-/** A new rehab block `id` with `fields`. Refused when the fields are invalid, it overlaps another, or the id is taken. */
-export function startRehab(settings: Settings, fields: RehabFields, id: string): RehabEdit {
+/**
+ * Where a new rehab block on `days` starts by default: the first of its days on or after `from`
+ * (today) that no block holds. A day a block holds moves it on to the day after that block ends
+ * (past any that follows on at once); a day that isn't one of `days` moves it on to the next that
+ * is — and that one is checked again, until neither moves it. So the day after the block in force
+ * ends; after End today, the free days before the next block; never a day inside a block
+ * scheduled later (today free, tomorrow a block's first day: after that block). With no day set,
+ * the first free day.
+ */
+export function nextRehabStart(settings: Pick<Settings, "rehab">, from: ISODate, days: ReadonlyArray<boolean>): ISODate {
+  const all = rehabPrograms(settings);
+  let d = from;
+  // Each pass either settles, moves past a block (each at most once: d only grows) or moves to a weekday.
+  for (let pass = 0; pass <= 2 * all.length + 1; pass++) {
+    const holding = all.filter((p) => rehabInForce(p, d));
+    if (holding.length) {
+      d = addDays(holding.map(rehabLastDay).sort().at(-1)!, 1);
+      continue;
+    }
+    const on = firstWeekdayFrom(d, days);
+    if (on === d) return d;
+    d = on;
+  }
+  return d;
+}
+
+/** `startRehab`'s result: refused, it also names the field at fault when there is one (to focus it). */
+export type RehabStart = { settings: Settings; program: RehabProgram } | { refused: string; field?: RehabField };
+
+/**
+ * A new rehab block `id` with `fields`. Refused when the fields are invalid, it overlaps another, or
+ * the id is taken — with the field at fault (`field`): the start for a start inside another block
+ * (or none), the length for a block that runs on into the next one (or out of 1–52 weeks), the days
+ * for none.
+ */
+export function startRehab(settings: Settings, fields: RehabFields, id: string): RehabStart {
   if (rehabById(settings, id)) return { refused: "That rehab block already exists." };
-  return put(settings, {
+  const p: RehabProgram = {
     id,
     name: fields.name.trim(),
     start: fields.start,
     weeks: fields.weeks,
     days: [...fields.days],
     carry: fields.carry,
-  });
+  };
+  return check(settings, p) ?? put(settings, p);
 }
 
 /**

@@ -2,7 +2,8 @@
  * Program › Rehab: the empty state sets up the first rehab block; a
  * block in force reads its week, dates and sessions and edits its days, length, start and carry;
  * "+ A week" says what it will do; End today / Cancel; earlier blocks; a new block starts where
- * `newRehabStart` says and an overlap is refused with its reason. Every change has an Undo on the
+ * `nextRehabStart` says (never on a day a block holds) and a refusal says its reason and focuses the
+ * field at fault. Every change has an Undo on the
  * settings as they are when it is tapped, putting back only its own field. Settings links to it.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -238,7 +239,7 @@ describe("Rehab on Program and Settings", () => {
 });
 
 describe("Program › Rehab", () => {
-  it("with no block yet: an empty state that sets up the first — Knee rehab, 6 weeks, M/W/F from today — with an Undo", async () => {
+  it("with no block yet: an empty state that sets up the first — Knee rehab, 6 weeks, M/W/F from today, named until changed — with an Undo", async () => {
     const user = userEvent.setup();
     show();
     expect(within(rehab()).getByText("No rehab block yet")).toBeTruthy();
@@ -254,12 +255,21 @@ describe("Program › Rehab", () => {
     expect(screen.getByRole("group", { name: "New rehab block length" }).textContent).toContain("6 weeks");
     expect(within(rehab()).getByText("Ends Dec 15")).toBeTruthy();
 
-    // A name is needed; nothing is saved without one.
+    // Named "Knee rehab" — a value, not a placeholder: Start it starts it as it reads.
+    const nameField = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+    expect(nameField.value).toBe("Knee rehab");
+    expect(nameField.placeholder).toBe("");
+
+    // A name is needed; nothing is saved without one, and focus goes to the name.
+    await user.clear(nameField);
     await user.click(screen.getByRole("button", { name: "Start it" }));
     expect(screen.getByRole("alert").textContent).toBe("Name the rehab block.");
     expect(store.saved).toHaveLength(0);
+    expect(document.activeElement).toBe(nameField);
+    expect(nameField.getAttribute("aria-invalid")).toBe("true");
+    expect(described(nameField)).toBe("Name the rehab block.");
 
-    await user.type(screen.getByRole("textbox", { name: "Name" }), "Knee rehab");
+    await user.type(nameField, "Knee rehab");
     await user.click(screen.getByRole("button", { name: "Start it" }));
     expect(programs()).toHaveLength(1);
     const p = programs()[0]!;
@@ -415,7 +425,7 @@ describe("Program › Rehab", () => {
     expect(rehab().querySelector('[data-rehab-block="knee"]')).not.toBeNull();
   });
 
-  it("End today with rehab logged today: today is its last day, and the card stays (without End today)", async () => {
+  it("End today with rehab logged today: today is its last day, and the card stays (without End today), focus on + A week", async () => {
     const user = userEvent.setup();
     reset(withRehab(knee()), [rehabSession(TODAY)]);
     show();
@@ -424,6 +434,10 @@ describe("Program › Rehab", () => {
     expect(lastToast().message).toBe("Knee rehab ends today");
     expect(rehab().querySelector("[data-rehab-status]")!.textContent).toBe("Week 3 of 3 · Oct 19 – Nov 41 of 8 sessions logged");
     expect(screen.queryByRole("button", { name: "End today" })).toBeNull();
+    // Focus doesn't drop to the page: the tapped button is gone, "+ A week" is there.
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "A week" })));
+    // It has ended: the next block starts on the first of its days after today — no "or …, if you end it".
+    expect(described(screen.getByRole("button", { name: "New rehab block" }))).toBe("Starts Fri Nov 6, after Knee rehab ends.");
     // Logged today: today's session keeps its rehab and isn't written.
     expect(store.sessionWrites).toEqual([]);
     undo();
@@ -535,12 +549,70 @@ describe("Program › Rehab", () => {
     expect(block()).toEqual(knee({ weeks: 8 }));
   });
 
-  it("rehab logged today: the new-block line says 'or tomorrow' (End today would make today its last day)", () => {
+  it("rehab logged today: the new-block line says where it could start if it ended today — the first of its days after today", () => {
     reset(withRehab(knee()), [rehabSession("2026-10-19"), rehabSession(TODAY)]);
+    const { unmount } = show();
+    // Wednesday: ended today, Thursday is free but not one of its days — Friday is.
+    expect(described(screen.getByRole("button", { name: "New rehab block" }))).toBe(
+      "Starts Mon Nov 30, the day after Knee rehab ends — or Fri Nov 6, if you end it today.",
+    );
+    unmount();
+    // On Thu/Sat days, tomorrow is one.
+    reset(withRehab(knee({ days: [false, false, false, false, true, false, true] })), [rehabSession("2026-10-19"), rehabSession(TODAY)]);
     show();
     expect(described(screen.getByRole("button", { name: "New rehab block" }))).toBe(
-      "Starts Mon Nov 30, the day after Knee rehab ends — or tomorrow, if you end it today.",
+      "Starts Thu Dec 3, after Knee rehab ends — or tomorrow, if you end it today.",
     );
+  });
+
+  it("set up the day before a block's first day, a new block starts after it — never on a day it holds — and Start it saves it", async () => {
+    const user = userEvent.setup();
+    // Tue Oct 27: Knee rehab is set up from Wed Oct 28 (to Tue Dec 8); no block holds today.
+    store.reset(withRehab(knee({ start: "2026-10-28" })), EXERCISES, [], "2026-10-27");
+    show();
+    const add = screen.getByRole("button", { name: "New rehab block" });
+    expect(described(add)).toBe("Starts Wed Dec 9, the day after Knee rehab ends.");
+    await user.click(add);
+    expect(within(rehab().querySelector<HTMLElement>("[data-rehab-new]")!).getByLabelText<HTMLInputElement>("Starts").value).toBe(
+      "2026-12-09",
+    );
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Hip rehab");
+    await user.click(screen.getByRole("button", { name: "Start it" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(programs().map((p) => [p.name, p.start])).toEqual([
+      ["Knee rehab", "2026-10-28"],
+      ["Hip rehab", "2026-12-09"],
+    ]);
+  });
+
+  it("a refusal focuses the field at fault: the start inside another block, the length that runs into one, no day", async () => {
+    const user = userEvent.setup();
+    const hip = knee({ id: "hip", name: "Hip rehab", start: "2026-12-07", weeks: 4 });
+    reset(withRehab(knee(), hip));
+    show();
+    await user.click(screen.getByRole("button", { name: "New rehab block" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Back rehab");
+    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    // In the gap after Knee (Nov 30 – Dec 6): its 4 weeks run on into Hip — the length.
+    expect(starts.value).toBe("2026-11-30");
+    await user.click(screen.getByRole("button", { name: "Start it" }));
+    expect(screen.getByRole("alert").textContent).toBe("Hip rehab starts Dec 7.");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Decrease New rehab block length" }));
+    // Inside Knee: the start, marked invalid and described by why.
+    fireEvent.change(starts, { target: { value: TODAY } });
+    await user.click(screen.getByRole("button", { name: "Start it" }));
+    expect(screen.getByRole("alert").textContent).toBe("Knee rehab runs until Nov 29: end it or start this one after.");
+    expect(document.activeElement).toBe(starts);
+    expect(starts.getAttribute("aria-invalid")).toBe("true");
+    expect(described(starts)).toBe("Knee rehab runs until Nov 29: end it or start this one after.");
+    // No day: the days.
+    fireEvent.change(starts, { target: { value: "2027-01-04" } });
+    for (const d of ["Mon", "Wed", "Fri"]) await user.click(day("New rehab block days", d));
+    await user.click(screen.getByRole("button", { name: "Start it" }));
+    expect(screen.getByRole("alert").textContent).toBe("Pick at least one day.");
+    expect(document.activeElement).toBe(day("New rehab block days", "Mon"));
+    expect(starts.hasAttribute("aria-invalid")).toBe(false);
+    expect(store.saved).toHaveLength(0);
   });
 
   it("a block scheduled after the one in force is one row — name, start, weeks, days — that opens into its card on a tap", async () => {
@@ -577,7 +649,8 @@ describe("Program › Rehab", () => {
     reset(withRehab(knee({ days: [false, false, true, false, true, false, false] })));
     show();
     const add = screen.getByRole("button", { name: "New rehab block" });
-    expect(described(add)).toBe("Starts Tue Dec 1, after Knee rehab ends — or today, if you end it first.");
+    // Ended (yesterday: nothing logged today), it could start on its first Tue/Thu from today — tomorrow.
+    expect(described(add)).toBe("Starts Tue Dec 1, after Knee rehab ends — or tomorrow, if you end it first.");
     await user.click(add);
     const starts = screen.getByLabelText<HTMLInputElement>("Starts");
     expect(starts.value).toBe("2026-12-01");

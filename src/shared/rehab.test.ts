@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { addDays } from "./dates";
 import { defaultSettings } from "./defaults";
 import {
   cancelRehab,
   editRehab,
   endRehab,
   extendRehab,
-  newRehabStart,
+  nextRehabStart,
   rehabBlocks,
   rehabCounts,
   rehabDay,
@@ -284,28 +285,87 @@ describe("editing rehab blocks (Program › Rehab)", () => {
     expect(base.rehab).toBeUndefined();
   });
 
-  it("refuses an overlap, saying why, and invalid fields", () => {
+  it("refuses an overlap, saying why, and invalid fields — naming the field at fault", () => {
+    // Starting inside Knee rehab: the start. Running on into it: the length.
     expect(startRehab(settings, { ...fields, start: "2026-12-07" }, "b")).toEqual({
       refused: "Knee rehab runs until Dec 13: end it or start this one after.",
+      field: "start",
     });
     expect(startRehab(settings, { ...fields, start: "2026-10-26", weeks: 2 }, "b")).toEqual({
       refused: "Knee rehab starts Nov 2.",
+      field: "weeks",
     });
     expect(startRehab(settings, { ...fields, start: "2026-12-14" }, "b")).not.toHaveProperty("refused");
     expect(startRehab(settings, { ...fields, start: "2026-10-19", weeks: 2 }, "b")).not.toHaveProperty("refused");
     expect(startRehab(settings, { ...fields, start: "2027-01-04" }, "knee")).toEqual({ refused: "That rehab block already exists." });
-    expect(startRehab(base, { ...fields, weeks: 0 }, "b")).toEqual({ refused: "A rehab block lasts 1 to 52 weeks." });
-    expect(startRehab(base, { ...fields, weeks: 53 }, "b")).toEqual({ refused: "A rehab block lasts 1 to 52 weeks." });
-    expect(startRehab(base, { ...fields, days: Array(7).fill(false) }, "b")).toEqual({ refused: "Pick at least one day." });
-    expect(startRehab(base, { ...fields, start: "2026-02-30" }, "b")).toEqual({ refused: "Pick the day it starts." });
+    expect(startRehab(base, { ...fields, weeks: 0 }, "b")).toEqual({ refused: "A rehab block lasts 1 to 52 weeks.", field: "weeks" });
+    expect(startRehab(base, { ...fields, weeks: 53 }, "b")).toEqual({ refused: "A rehab block lasts 1 to 52 weeks.", field: "weeks" });
+    expect(startRehab(base, { ...fields, days: Array(7).fill(false) }, "b")).toEqual({ refused: "Pick at least one day.", field: "days" });
+    expect(startRehab(base, { ...fields, start: "2026-02-30" }, "b")).toEqual({ refused: "Pick the day it starts.", field: "start" });
   });
 
   it("an ended block leaves room for the next one from the day after", () => {
     const ended = withKnee({ end: "2026-11-20" });
-    expect(newRehabStart(ended, "2026-11-25")).toBe("2026-11-25");
-    expect(newRehabStart(settings, "2026-11-25")).toBe("2026-12-14");
-    expect(newRehabStart(base, "2026-11-25")).toBe("2026-11-25");
+    expect(nextRehabStart(ended, "2026-11-25", MWF)).toBe("2026-11-25");
+    expect(nextRehabStart(settings, "2026-11-25", MWF)).toBe("2026-12-14");
+    expect(nextRehabStart(base, "2026-11-25", MWF)).toBe("2026-11-25");
     expect(startRehab(ended, { ...fields, start: "2026-11-21" }, "b")).not.toHaveProperty("refused");
+  });
+
+  describe("where a new block starts (nextRehabStart)", () => {
+    const TUE_THU = [false, false, true, false, true, false, false];
+    const none = Array<boolean>(7).fill(false);
+    const hip = (o: Partial<RehabProgram>): RehabProgram => ({ ...knee, id: "hip", name: "Hip rehab", weeks: 4, ...o });
+    const two = (h: Partial<RehabProgram>, k: Partial<RehabProgram> = {}): Settings => ({
+      ...base,
+      rehab: { programs: [{ ...knee, ...k }, hip(h)] },
+    });
+
+    it("with no block: the first of its days on or after today (today itself when it is one); with no day set, today", () => {
+      expect(nextRehabStart(base, "2026-11-25", MWF)).toBe("2026-11-25");
+      expect(nextRehabStart(base, "2026-11-24", MWF)).toBe("2026-11-25");
+      expect(nextRehabStart(base, "2026-11-28", TUE_THU)).toBe("2026-12-01");
+      expect(nextRehabStart(base, "2026-11-24", none)).toBe("2026-11-24");
+    });
+
+    it("a block in force: the first of its days after that block ends", () => {
+      // Knee runs Mon Nov 2 – Sun Dec 13.
+      expect(nextRehabStart(settings, "2026-11-25", MWF)).toBe("2026-12-14");
+      expect(nextRehabStart(settings, "2026-11-25", TUE_THU)).toBe("2026-12-15");
+    });
+
+    it("today free but its first weekday inside a block scheduled later: after that block, never on it", () => {
+      // Set up on Tue Oct 27, Knee from Wed Oct 28 (to Tue Dec 8): not "Starts Wed Oct 28", which it holds.
+      const scheduled = withKnee({ start: "2026-10-28" });
+      expect(nextRehabStart(scheduled, "2026-10-27", MWF)).toBe("2026-12-09");
+      expect(startRehab(scheduled, { ...fields, start: "2026-12-09" }, "b")).not.toHaveProperty("refused");
+      // On Tue/Thu today is one of its days and free: today (its length is then the person's to fit — or refused, naming it).
+      expect(nextRehabStart(scheduled, "2026-10-27", TUE_THU)).toBe("2026-10-27");
+      expect(startRehab(scheduled, { ...fields, start: "2026-10-27", days: TUE_THU }, "b")).toEqual({
+        refused: "Knee rehab starts Oct 28.",
+        field: "weeks",
+      });
+    });
+
+    it("repeats until it settles: past one block, onto a weekday inside the next, past that one too", () => {
+      // Knee to Sun Dec 13; Hip from Tue Dec 15 (to Mon Jan 11): Mon Dec 14 is free, its first Tue/Thu is Hip's.
+      expect(nextRehabStart(two({ start: "2026-12-15" }), "2026-11-25", TUE_THU)).toBe("2027-01-12");
+      // Hip right after Knee: past both.
+      expect(nextRehabStart(two({ start: "2026-12-14" }), "2026-11-25", MWF)).toBe("2027-01-11");
+      // Knee ended yesterday (End today): the free days before Hip.
+      expect(nextRehabStart(two({ start: "2026-12-14" }, { end: "2026-11-24" }), "2026-11-25", MWF)).toBe("2026-11-25");
+    });
+
+    it("its start is never a day a block holds", () => {
+      const merged = two({ start: "2026-12-15" });
+      for (let d = "2026-10-20"; d <= "2027-02-01"; d = addDays(d, 1))
+        for (const days of [MWF, TUE_THU, none, [true, false, false, false, false, false, false]]) {
+          const start = nextRehabStart(merged, d, days);
+          expect(start >= d).toBe(true);
+          expect(rehabProgramsAt(merged, start)).toEqual([]);
+          if (days.some(Boolean)) expect(days[new Date(`${start}T12:00:00Z`).getUTCDay()]).toBe(true);
+        }
+    });
   });
 
   it("edits its fields, refusing what would overlap another", () => {

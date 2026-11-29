@@ -1160,13 +1160,21 @@ are refused too.
 - **End today**: the last day is today when rehab of it is logged today, else yesterday — so with nothing done its
   section leaves Train at once — and today's unlogged rehab blocks of it go from today's session. On its first day it
   is removed when nothing is logged under it, else ended the day before its start (in force on no day, so the sessions
-  still name a block the settings hold); a block with nothing logged at all is removed.
+  still name a block the settings hold); a block with nothing logged at all is removed. Focus then goes to the section's
+  "New rehab block" when the card goes; when it stays (today is its last day), to its "+ A week" — or the card, when
+  a week can't be added.
 - **Cancel** (only while nothing is logged under it) removes the block, and today's unlogged rehab blocks of it.
 - End today and Cancel work on the block as the settings hold it when tapped; their Undo puts back the block and, on
   today's session as it is then, only the rehab blocks they took.
-- **A new block** starts on the first day on or after today no block holds (the day after the one in force ends;
-  after End today, the free days before the next block), moved on to the first of its weekdays; when rehab is logged
-  today the hint adds "or tomorrow, if you end it today".
+- **A new block** starts on the first of its weekdays on or after today that no block holds (`nextRehabStart`): a day a
+  block holds moves it to the day after that block ends, a day not among its weekdays to the next that is, and that day
+  is checked again until neither moves it — the day after the one in force ends; after End today, the free days before
+  the next block; never a day inside a block scheduled later (set up on Tue Oct 27 with Knee rehab from Wed Oct 28 to
+  Dec 8: "Starts Wed Dec 9, the day after Knee rehab ends."). While the block in force is the one it follows, the hint
+  adds where it could start if that one were ended today — the first of its weekdays then free: "— or today, if you end
+  it first", "— or Fri Nov 6, if you end it today" (with rehab logged today, "tomorrow" only when tomorrow is one of
+  its days); once it ends today, nothing is added. The start only avoids the blocks' days: a length that runs on into
+  the next block is refused like any overlap.
 
 **What a day's rehab starts from (the draft).** A day a block is planned on, whose session holds none of that block's
 rehab (and hasn't cleared it, below), shows a **live draft** carried from an earlier session of the block
@@ -1205,8 +1213,12 @@ next rehab set. A past day's added rehab says "Added".
 - A block scheduled after it shows as one row ("Hip rehab · from Mon Nov 30 · 4 wks · Tue/Thu ›") that opens into the
   same card on a tap (view state).
 - **Earlier rehab blocks**, read-only: name, dates, sessions logged.
-- **New rehab block** (with none at all: an empty state, "Set up a rehab block", that starts a knee protocol — Mon /
-  Wed / Fri, six weeks, from today): its form saves nothing until **Start it**.
+- **New rehab block** (with none at all: an empty state, "Set up a rehab block", that starts a knee protocol — named
+  "Knee rehab", Mon / Wed / Fri, six weeks, from today; values in the form, every one the person's to change — and
+  once there is a block, a new one starts with the latest one's days, length and carry, and no name): its form saves
+  nothing until **Start it**. A start that is refused says why under its buttons and focuses the field at fault: the
+  name when there is none, the start for a start inside another block, the length (its −) for a block that runs on
+  into the next one, the days for none.
 - Every change leaves an Undo (`components/settings/undo.ts`) that works on the settings as they are when it is tapped,
   puts back only that block's own field, and declines — saying why — when that field changed again since; consecutive
   changes of one field fold into one toast. Settings › Training links here ("Rehab").
