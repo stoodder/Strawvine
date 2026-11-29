@@ -698,7 +698,7 @@ export function TrainScreen() {
       case "logged":
         return `A set of ${primaryName} is logged. Logged sets are never thrown away to swap: unlog them first, or add the other lift as an exercise.`;
       case "skipped":
-        return `${primaryName} is skipped today. Unskip it to swap it.`;
+        return `${primaryName} is not today. Bring it back to swap it.`;
       case "finished":
         return "This session is finished. Reopen it to swap its main lift.";
       case "no-max":

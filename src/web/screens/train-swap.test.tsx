@@ -241,6 +241,25 @@ describe("swapping the main lift on Train", () => {
     expect(mainOf(saved(TUE)!).exerciseId).toBe(DEADLIFT);
   });
 
+  it("says why once the main lift is skipped with the sheet open (another device): Bring it back first; nothing is swapped", async () => {
+    renderTrain();
+    await userEvent.click(screen.getByRole("button", { name: "Swap Deadlift for another lift" }));
+    expect(sheet().getByRole("button", { name: "Back squat · Wed" })).toBeTruthy();
+    // Skipped elsewhere, the sheet still open here.
+    const today = saved(TUE) ?? buildSession(TUE, store.data);
+    act(() =>
+      store.set({
+        ...store.data,
+        sessions: [lastPull, { ...today, blocks: today.blocks.map((b) => (b.kind === "primary" ? { ...b, skipped: true } : b)) }],
+      }),
+    );
+    expect(sheet().getByRole("status").textContent).toBe("Deadlift is not today. Bring it back to swap it.");
+    expect(sheet().queryByRole("button", { name: "Back squat · Wed" })).toBeNull();
+    // The control it names is the one the page shows.
+    expect(screen.getByRole("button", { name: "Bring back Deadlift" })).toBeTruthy();
+    expect(mainOf(saved(TUE)!).exerciseId).toBe(DEADLIFT);
+  });
+
   it("goes back to the planned lift from the sheet", async () => {
     renderTrain();
     await userEvent.click(screen.getByRole("button", { name: "Swap Deadlift for another lift" }));
