@@ -1260,6 +1260,13 @@ export function Sheet({
 }
 
 /**
+ * A setting row's rhythm (`Field`, and the other rows of Settings, Program and Onboarding that sit
+ * among them, marked `data-row`): 12px above and below, and 8px more between two such rows — so a
+ * list of rows reads the same on every screen without its container spacing them.
+ */
+export const ROW = "py-3 [[data-row]+&]:mt-2";
+
+/**
  * A labelled row: label (+ hint, + error) on the left, the control on the right.
  * The label and hint are wired to the control: a native element child gets aria-labelledby /
  * aria-describedby / aria-invalid directly; ui primitives (BoxNumber, NumberInput, Toggle) pick
@@ -1295,7 +1302,7 @@ export function Field({
     });
   }
   return (
-    <div className="py-3">
+    <div data-row="" className={ROW}>
       {/* The control wraps under the label (right-aligned) when both don't fit — e.g. at 200% zoom. */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-[1_1_6rem]">

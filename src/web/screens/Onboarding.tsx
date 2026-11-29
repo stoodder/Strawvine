@@ -117,7 +117,7 @@ export function Onboarding() {
         Where are you starting?
       </h1>
       <p className="mt-2 text-sm text-mute">Your current 1-rep max for each lift. Change these any time.</p>
-      <div className="mt-8 space-y-2">
+      <div className="mt-8">
         {tracked.map((ex) => (
           <Field key={ex.id} label={ex.name}>
             <BoxNumber
@@ -147,7 +147,7 @@ export function Onboarding() {
         Bodyweight & goal
       </h1>
       <p className="mt-2 text-sm text-mute">All optional — the app works with whatever you give it.</p>
-      <div className="mt-8 space-y-2">
+      <div className="mt-8">
         <Field label="Today's weight" hint="Morning, after the bathroom">
           <BoxNumber ariaLabel="Today's weight" value={weight} onCommit={setWeight} unit="lb" decimals={1} />
         </Field>

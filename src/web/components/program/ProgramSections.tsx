@@ -31,7 +31,7 @@ import { NumSetting, RestSetting } from "../settings/fields";
 import type { SettingsUndo } from "../settings/undo";
 import type { PlanUndo, TrainingPrefs } from "../settings/useSettingsEditor";
 import { useToast } from "../Toast";
-import { BoxNumber, Field, Section, Segmented, Toggle, WEEK_ORDER, WeekdayPicker, type SegmentedOption } from "../ui";
+import { BoxNumber, Field, ROW, Section, Segmented, Toggle, WEEK_ORDER, WeekdayPicker, type SegmentedOption } from "../ui";
 import { CycleEndNote, NextPlanLine, type CycleChoice } from "./CycleEndNote";
 
 interface ProgramEdit {
@@ -210,7 +210,7 @@ function ShiftAction({
   const button = useRef<HTMLButtonElement>(null);
   const preview = previewCycleShift(program, weeks, today);
   return (
-    <div className="py-3">
+    <div data-row="" className={ROW}>
       <button
         ref={button}
         type="button"
@@ -400,7 +400,7 @@ export function CycleNow({
         <ShiftAction label="Delay a week" weeks={1} program={program} today={today} onShift={shift} />
         <ShiftAction label="Skip ahead a week" weeks={-1} program={program} today={today} onShift={shift} />
         {/* Long names need the full width: label above, the name below. */}
-        <div className="py-3">
+        <div data-row="" className={ROW}>
           <div className="text-sm text-fg-2">{next ? "This cycle’s name" : "Program name"}</div>
           <InlineText
             ariaLabel={next ? "This cycle's name" : "Program name"}
@@ -457,7 +457,7 @@ export function CycleNow({
           </div>
         ) : null}
         {!next && pos && !noteShown && (
-          <div className="py-3">
+          <div data-row="" className={ROW}>
             <button
               type="button"
               className="btn-ghost"

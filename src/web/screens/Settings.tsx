@@ -93,7 +93,8 @@ function SettingsBody() {
       </Section>
 
       <Section label="Nutrition" id="nutrition">
-        <div className="space-y-2">
+        {/* The rows space themselves (ui.tsx `ROW`), as on Program and in onboarding. */}
+        <div>
           <NumSetting
             label="Protein"
             hint="Grams per lb of trend bodyweight"
