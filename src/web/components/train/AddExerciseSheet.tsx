@@ -143,7 +143,7 @@ export function AddExerciseSheet({
         </div>
       )}
 
-      <ul className="mt-4 divide-y divide-white/[0.04]">
+      <ul className="hairline-rows mt-4">
         {list.map((e) => {
           const mark = marks?.get(e.id);
           return (

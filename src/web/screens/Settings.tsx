@@ -64,7 +64,7 @@ function SettingsBody() {
             preference: they live on Program (a new cycle can change them without touching the days
             before it), whose back control returns here (state.from: this section). The targets and
             the rehab blocks people come here for go straight to theirs. */}
-        <div className="divide-y divide-white/[0.04]">
+        <div className="space-y-2">
           {(
             [
               ["/program#targets", "Steps, Zone 2 & metcon", "Daily targets and training days", "targets"],
@@ -93,7 +93,7 @@ function SettingsBody() {
       </Section>
 
       <Section label="Nutrition" id="nutrition">
-        <div className="divide-y divide-white/[0.04]">
+        <div className="space-y-2">
           <NumSetting
             label="Protein"
             hint="Grams per lb of trend bodyweight"
@@ -196,7 +196,7 @@ function SettingsBody() {
       </Section>
 
       {/* decor: a sign-off, not information (aria-hidden; mute so it still clears 4.5:1 for anyone reading it) */}
-      <p aria-hidden className="mt-12 text-center text-[0.6875rem] text-mute">
+      <p aria-hidden className="mt-12 text-center text-caption text-mute">
         Strawvine · built for pushing boundaries
       </p>
     </div>
@@ -339,7 +339,7 @@ function SyncSection() {
       </p>
       {parts.length > 0 && <p className="mt-1 pl-3.5 text-xs text-mute">Last {synced}.</p>}
       {info.items.length > 0 && (
-        <ul className="mt-4 divide-y divide-white/[0.04]" aria-label="Unsynced changes">
+        <ul className="mt-4" aria-label="Unsynced changes">
           {info.items.map((it) => (
             <li key={it.id} className="flex items-baseline justify-between gap-3 py-2.5">
               <span className="min-w-0 text-sm text-fg-2">
@@ -422,7 +422,7 @@ function RefusedEdits({ now }: { now: number }) {
       <p className="mt-1 text-xs text-mute">
         These edits weren't saved: the values weren't allowed. Enter them again if you still need them.
       </p>
-      <ul className="mt-3 divide-y divide-white/[0.04]" aria-label="Edits that couldn't be saved">
+      <ul className="mt-3" aria-label="Edits that couldn't be saved">
         {[...refused].reverse().map((r) => (
           <li key={r.id} className="flex items-baseline justify-between gap-3 py-2.5">
             <span className="min-w-0 text-sm text-fg-2">

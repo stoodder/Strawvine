@@ -262,7 +262,7 @@ export function WeekView({
         </>
       )}
       {c.next && c.daysLogged > 0 && (
-        <div className="mt-9 rounded-3xl bg-gradient-to-br from-accent/[0.09] to-transparent p-5 ring-1 ring-accent/15">
+        <div className="mt-9 rounded-3xl bg-gradient-to-br from-accent/[0.09] to-transparent p-5">
           <div className="label text-accent">Next week</div>
           <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
             <div className="num text-4xl font-light tracking-tight">

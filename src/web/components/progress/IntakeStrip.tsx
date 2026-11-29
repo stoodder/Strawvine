@@ -59,7 +59,7 @@ export const IntakeStrip = memo(function IntakeStrip({
     <div className="mt-7">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <span className="label">Intake vs target · 7 days</span>
-        <span className="flex items-center gap-1.5 text-[0.6875rem] text-mute">
+        <span className="flex items-center gap-1.5 text-caption text-mute">
           <span aria-hidden className="h-px w-3 bg-fg-2/60" />
           target
         </span>

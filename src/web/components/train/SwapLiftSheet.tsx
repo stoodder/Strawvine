@@ -116,19 +116,19 @@ export function SwapLiftSheet({
           {missed.length > 0 && (
             <>
               <h4 className="label mb-1">Still to do this week</h4>
-              <ul className="mb-5 divide-y divide-white/[0.04]">{missed.map(row)}</ul>
+              <ul className="mb-5">{missed.map(row)}</ul>
             </>
           )}
           {program.length > 0 && (
             <>
               <h4 className="label mb-1">{missed.length ? "The program's other main lifts" : "This program's main lifts"}</h4>
-              <ul className="mb-5 divide-y divide-white/[0.04]">{program.map(row)}</ul>
+              <ul className="mb-5">{program.map(row)}</ul>
             </>
           )}
           {others.length > 0 && (
             <>
               <h4 className="label mb-1">Other lifts</h4>
-              <ul className="mb-5 divide-y divide-white/[0.04]">{others.map(row)}</ul>
+              <ul className="mb-5">{others.map(row)}</ul>
             </>
           )}
           {/* A lift that tracks no max (a dumbbell or machine press): done as an exercise of its own, loads by hand. */}

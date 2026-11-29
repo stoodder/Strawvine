@@ -68,7 +68,7 @@ export function BenchmarkHistorySheet({
         )}{" "}
         · newest first
       </p>
-      <ul className="divide-y divide-white/[0.04]" aria-label={`${title} results, newest first`}>
+      <ul className="hairline-rows" aria-label={`${title} results, newest first`}>
         {rows.map((r) => {
           const otherYear = r.entry.date.slice(0, 4) !== year;
           return (

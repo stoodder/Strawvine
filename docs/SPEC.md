@@ -28,7 +28,9 @@ weekly layout and targets are all user-editable data.
 - **Futuristic journal.** Breathable but dense; negative space and type hierarchy instead of boxes and
   borders; numbers as the hero; notes live inline with the metrics.
 - **Calm colour, contrast where it matters.** Graphite surfaces, one accent for progress/action, a
-  warm achievement colour reserved for PRs & milestones.
+  warm achievement colour reserved for PRs & milestones — earned: a streak of 0 is neutral, on Today as on Goals.
+  Teal marks linked exercises (supersets) and nothing else. Rows are set apart by spacing; a hairline only under the
+  rows of a long tap list (Add exercise, a benchmark's history).
 - **Adult gamification.** Earned, understated, satisfying. Completing things should feel _good_.
 - **Nothing is set in stone.** Every training rule is configuration.
 
