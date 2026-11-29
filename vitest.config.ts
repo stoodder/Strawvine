@@ -3,12 +3,13 @@ import { defineConfig } from "vitest/config";
 /**
  * Two projects:
  * - node: domain logic, data layer and API tests (`*.test.ts`). The API tests share one test
- *   database, so files run one at a time.
- * - web:  component tests (`src/web/**\/*.test.tsx`) in jsdom with Testing Library.
+ *   database, so its files run one at a time (`fileParallelism` is per project: the project's
+ *   workers are limited to one).
+ * - web:  component tests (`src/web/**\/*.test.tsx`) in jsdom with Testing Library. Each file has its
+ *   own jsdom and module graph, so its files run in parallel.
  */
 export default defineConfig({
   test: {
-    fileParallelism: false,
     projects: [
       {
         extends: true,
@@ -16,6 +17,7 @@ export default defineConfig({
           name: "node",
           include: ["src/**/*.test.ts"],
           environment: "node",
+          fileParallelism: false,
         },
       },
       {
