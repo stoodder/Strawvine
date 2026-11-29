@@ -11,7 +11,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Push/);
 });
 
-test("Skip today moves focus to the exercise's Bring back — or, the last of its part, the part's", async ({ page }) => {
+test("Skip today on the last of its part moves focus to the part's Bring back", async ({ page }) => {
+  // A fresh Push day has no accessories: the Pull-up added is the part's only exercise, so skipping it makes
+  // Accessories Not today — its row goes, and focus goes to Accessories' Bring back.
   await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: /^Pull-up/ }).click();
@@ -23,7 +25,7 @@ test("Skip today moves focus to the exercise's Bring back — or, the last of it
     .getByRole("button", { name: /^Skip today/ })
     .click();
   // Focus is still on the sheet's button until the sheet has closed: wait for where it lands.
-  await expect.poll(() => expectFocusNotOnBody(page, "Skip today"), { timeout: 10_000 }).toMatch(/Bring back (Pull-up|Accessories)/);
+  await expect.poll(() => expectFocusNotOnBody(page, "Skip today"), { timeout: 10_000 }).toBe('button "Bring back Accessories"');
 });
 
 test("AMRAP log, apply and Finish keep focus off <body>", async ({ page }) => {
