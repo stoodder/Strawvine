@@ -1,6 +1,6 @@
 /**
- * Managing a workout's structure (§6.5): a superset's members (their A1, A2… order, taking one
- * out, adding one from this workout or a new one) and the order of the workout's accessory blocks.
+ * Managing a session's structure (§6.5): a superset's members (their A1, A2… order, taking one
+ * out, adding one from this session or a new one) and the order of the session's accessory blocks.
  * Presentational: Train applies the edits (src/shared/sessionStructure) and says what changed in
  * `status`, which a polite live region in the sheet announces (the toast would sit over the sheet).
  *
@@ -47,7 +47,7 @@ function MoveButtons({
   onMove,
 }: {
   name: string;
-  /** "in Superset A", "in workout". */
+  /** "in Superset A", "in session". */
   where: string;
   index: number;
   count: number;
@@ -161,7 +161,7 @@ export function SupersetSheet({
       <div className="pb-2">
         {!superset && (
           <p className="mb-5 text-sm text-fg-2">
-            Pair {members[0]?.name ?? "it"} with an exercise from this workout (it moves here with its sets) or another one.
+            Pair {members[0]?.name ?? "it"} with an exercise from this session (it moves here with its sets) or another one.
           </p>
         )}
         <h4 className="label mb-2" tabIndex={-1} data-superset-members>
@@ -207,7 +207,7 @@ export function SupersetSheet({
         </ol>
         {superset && (
           <p className="mt-2 text-xs text-fg-2" id={`${id}-blocks`}>
-            {blocksFull ? limitNote.blocks : "Remove keeps it in the workout, in a block of its own right after the superset."}
+            {blocksFull ? limitNote.blocks : "Remove keeps it in the session, in a block of its own right after the superset."}
           </p>
         )}
         {undo && (
@@ -225,7 +225,7 @@ export function SupersetSheet({
           </div>
         )}
 
-        <h4 className="label mt-6 mb-2">Add from this workout</h4>
+        <h4 className="label mt-6 mb-2">Add from this session</h4>
         {full ? (
           <p id={`${id}-full`} className="text-sm text-fg-2">
             {limitNote.superset}
@@ -251,7 +251,7 @@ export function SupersetSheet({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-fg-2">No other accessories in this workout yet.</p>
+          <p className="text-sm text-fg-2">No other accessories in this session yet.</p>
         )}
         <div className="mt-2">
           <button
@@ -302,7 +302,7 @@ export interface BlockGroupRows {
 }
 
 /**
- * The workout's accessory blocks in order, each with move up / down; the main lift stays first.
+ * The session's accessory blocks in order, each with move up / down; the main lift stays first.
  * The blocks are listed under their subsection's label (ACCESSORIES, CORE — or one rehab block's)
  * and the arrows run through the groups as one list: `onMove` gets the index into that whole list,
  * so the last accessory moved down crosses into Core and the first of Core moved up crosses back
@@ -311,7 +311,7 @@ export interface BlockGroupRows {
 export function WorkoutOrderSheet({
   open,
   onClose,
-  title = "Workout order",
+  title = "Session order",
   mainLift,
   groups,
   status,
@@ -403,7 +403,7 @@ function OrderRow({
           )}
         </span>
       </span>
-      <MoveButtons name={b.title} where="in workout" index={index} count={count} onMove={(d) => onMove(index, d)} />
+      <MoveButtons name={b.title} where="in session" index={index} count={count} onMove={(d) => onMove(index, d)} />
     </li>
   );
 }

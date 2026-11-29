@@ -381,7 +381,7 @@ test.describe("the day on Train, kept clean", () => {
     await expect(strength.getByRole("button", { name: "Add exercise to Accessories" })).toHaveCount(1);
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
-    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
+    await expect(strength.getByRole("button", { name: "Reorder session" })).toHaveCount(0);
     expect(await pageOverflow(page)).toBeNull();
   });
 
@@ -398,7 +398,7 @@ test.describe("the day on Train, kept clean", () => {
     // Mid-day, every set in: Core empty (its "+ Exercise" and the line saying where core work comes from).
     await expect(subsection(page, "core")).toBeVisible();
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
-    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(1);
+    await expect(strength.getByRole("button", { name: "Reorder session" })).toHaveCount(1);
     const finish = strength.getByRole("button", { name: "Finish strength" });
     await finish.scrollIntoViewIfNeeded();
     const before = await placesOnPage(page);
@@ -413,7 +413,7 @@ test.describe("the day on Train, kept clean", () => {
       expect(Math.abs(after[key]! - before[key]!), `${key} stays where it was on the page`).toBeLessThanOrEqual(1);
     await expect(subsection(page, "core")).toBeVisible();
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(2);
-    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(1);
+    await expect(strength.getByRole("button", { name: "Reorder session" })).toHaveCount(1);
     // The screen didn't scroll either: the recap, where the button was, is already clear of the dock.
     await page.waitForTimeout(600);
     expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrolled), "finishing doesn't scroll").toBeLessThanOrEqual(1);
@@ -422,7 +422,7 @@ test.describe("the day on Train, kept clean", () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(subsection(page, "core")).toHaveCount(0);
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
-    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
+    await expect(strength.getByRole("button", { name: "Reorder session" })).toHaveCount(0);
     // The record's "Strength complete" row is just itself: the next section follows at the section rhythm.
     const rhythm = await page.evaluate(() => {
       const box = (el: Element | null) => el!.getBoundingClientRect();
@@ -444,7 +444,7 @@ test.describe("the day on Train, kept clean", () => {
     );
     expect(Math.abs((await page.evaluate(() => window.scrollY)) - reopenScroll), "and on the screen").toBeLessThanOrEqual(1);
     await expect(subsection(page, "core")).toHaveCount(0);
-    await expect(strength.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
+    await expect(strength.getByRole("button", { name: "Reorder session" })).toHaveCount(0);
     const addUnder = strength.locator("[data-reopened-add]").getByRole("button", { name: "Add exercise to Accessories" });
     await expect(addUnder).toBeVisible();
     await expect(strength.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(1);
@@ -490,7 +490,7 @@ test.describe("the day on Train, kept clean", () => {
     const strength = section(page, "strength");
     await expect(strength.getByText("AMRAP +2 reps")).toHaveClass(/text-gold/);
     await expect(page.getByRole("button", { name: /^Add exercise to/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Reorder workout" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reorder session" })).toHaveCount(0);
     // A folded Metcon takes little room: from the rail to Strength's head.
     const metcon = (await section(page, "metcon").boundingBox())!;
     const next = (await strength.boundingBox())!;

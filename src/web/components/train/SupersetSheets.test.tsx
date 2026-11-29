@@ -101,7 +101,7 @@ describe("SupersetSheet", () => {
     expect(memberNames(sheet)[2]).toMatch(/^A3: Rows/);
   });
 
-  it("offers this workout's other accessories and another exercise; Remove is a visible button per member", async () => {
+  it("offers this session's other accessories and another exercise; Remove is a visible button per member", async () => {
     const user = userEvent.setup();
     const onAddExisting = vi.fn();
     render(<SupersetHarness onAddExisting={onAddExisting} />, { container: document.getElementById("root")! });
@@ -111,7 +111,7 @@ describe("SupersetSheet", () => {
     expect(within(sheet).getByRole("button", { name: "Add another exercise" })).toBeTruthy();
     for (const n of ["Rows", "Curls"])
       expect(within(sheet).getByRole("button", { name: `Remove ${n} from Superset A` }).textContent).toBe("Remove");
-    expect(within(sheet).getByText(/^Remove keeps it in the workout/)).toBeTruthy();
+    expect(within(sheet).getByText(/^Remove keeps it in the session/)).toBeTruthy();
   });
 
   /** A superset sheet with every handler spied on. */
@@ -165,7 +165,7 @@ describe("SupersetSheet", () => {
   it("a full superset says so in place of what could join (nothing to pick), and Add another points to it", () => {
     const { sheet, on } = renderSheet({ full: true });
     const note = within(sheet).getByText("A superset holds up to 6 exercises");
-    expect(within(sheet).queryByText("No other accessories in this workout yet.")).toBeNull();
+    expect(within(sheet).queryByText("No other accessories in this session yet.")).toBeNull();
     expect(within(sheet).queryByRole("button", { name: "Add Dips to Superset A" })).toBeNull();
     const add = within(sheet).getByRole("button", { name: "Add another exercise" });
     expect(add.getAttribute("aria-describedby")).toBe(note.id);
@@ -173,7 +173,7 @@ describe("SupersetSheet", () => {
     // Not full, with nothing else in the workout: says that instead.
     cleanup();
     const empty = renderSheet({ candidates: [] });
-    expect(within(empty.sheet).getByText("No other accessories in this workout yet.")).toBeTruthy();
+    expect(within(empty.sheet).getByText("No other accessories in this session yet.")).toBeTruthy();
     expect(within(empty.sheet).queryByText("A superset holds up to 6 exercises")).toBeNull();
     expect(within(empty.sheet).getByRole("button", { name: "Add another exercise" }).getAttribute("aria-disabled")).toBeNull();
   });
@@ -264,7 +264,7 @@ describe("WorkoutOrderSheet", () => {
   it("lists the main lift first (fixed) and moves blocks", async () => {
     const user = userEvent.setup();
     render(<OrderHarness />, { container: document.getElementById("root")! });
-    const sheet = screen.getByRole("dialog", { name: "Workout order" });
+    const sheet = screen.getByRole("dialog", { name: "Session order" });
     const rows = () =>
       within(sheet)
         .getAllByRole("listitem")
@@ -273,7 +273,7 @@ describe("WorkoutOrderSheet", () => {
     expect(within(sheet).getByText("Stays first").parentElement!.textContent).toMatch(/^Main liftBench press/);
     expect(rows()[0]).toMatch(/^Superset A: Rows · , Curls/);
     expect(within(sheet).queryByRole("button", { name: /Bench press/ })).toBeNull();
-    const up = within(sheet).getByRole("button", { name: "Move Dips up in workout" });
+    const up = within(sheet).getByRole("button", { name: "Move Dips up in session" });
     await user.click(up);
     expect(rows()[0]).toBe("Dips");
     expect(document.activeElement).toBe(up);

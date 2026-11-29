@@ -175,7 +175,7 @@ describe("StrengthSection on the training day", () => {
     show(p);
     fireEvent.click(within(subsection("accessories")).getByRole("button", { name: "Add exercise to Accessories" }));
     fireEvent.click(within(subsection("core")).getByRole("button", { name: "Add exercise to Core" }));
-    fireEvent.click(within(subsection("accessories")).getByRole("button", { name: "Reorder workout" }));
+    fireEvent.click(within(subsection("accessories")).getByRole("button", { name: "Reorder session" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(onAddCore).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledTimes(1);
@@ -330,7 +330,7 @@ describe("StrengthSection on the training day", () => {
     const { p } = props(s, { section: info(s, { status: "done" }), day: { ...day, isRecord: true } });
     show(p);
     expect(screen.queryByRole("button", { name: /^Add exercise to/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder session" })).toBeNull();
     expect(subsection("core")).toBeNull();
     expect(listed(subsection("accessories"))).toEqual(["Rows", "Dips"]);
   });
@@ -361,7 +361,7 @@ describe("StrengthSection on the training day", () => {
     // One accessory block: no Reorder at Accessories' foot, so the hint doesn't name it.
     const one = session([main, rows]);
     let r = show(props(one).p);
-    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder session" })).toBeNull();
     expect(hint()).toBe("Move core work here from ⋯an exercise's options");
     r.unmount();
     // No accessories: nothing to move.

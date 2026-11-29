@@ -1476,7 +1476,7 @@ describe("finishing strength moves nothing under it", () => {
     store.data = { ...base(), sessions: [allLogged(planned())] };
     renderTrain();
     expect(addTo("Accessories")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reorder session" })).toBeTruthy();
     expect(core()).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Finish strength" }));
     expect(today().completedAt).not.toBeNull();
@@ -1484,12 +1484,12 @@ describe("finishing strength moves nothing under it", () => {
     // Finished on the page: nothing under the Finish area goes from under the thumb.
     expect(addTo("Accessories")).not.toBeNull();
     expect(addTo("Core")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reorder session" })).toBeTruthy();
     expect(core()).not.toBeNull();
     // Back in the foreground (a fold moment): the record it is.
     foreground();
     expect(addTo("Accessories")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder session" })).toBeNull();
     expect(core()).toBeNull();
     // The record's recap: its own row, the next section at the section rhythm.
     const recap = () => document.querySelector<HTMLElement>("[data-recap]")!;
@@ -1499,7 +1499,7 @@ describe("finishing strength moves nothing under it", () => {
     await user.click(screen.getByRole("button", { name: "Reopen" }));
     expect(today().completedAt).toBeNull();
     expect(core()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reorder workout" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reorder session" })).toBeNull();
     expect(addTo("Core")).toBeNull();
     expect(addTo("Accessories")!.closest("[data-reopened-add]")).not.toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Finish strength" })));
@@ -1518,7 +1518,7 @@ describe("finishing strength moves nothing under it", () => {
     expect(addTo("Accessories")!.closest("[data-reopened-add]")).toBeNull();
     expect(addTo("Core")).not.toBeNull();
     expect(core()).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Reorder workout" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reorder session" })).toBeTruthy();
   });
 
   it("a day opened finished reads as a record from the start, and so does a past day, finished or not", () => {

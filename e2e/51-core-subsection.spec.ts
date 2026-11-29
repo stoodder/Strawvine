@@ -129,17 +129,17 @@ test.describe("with the training day", () => {
     expect(saved.blocks.find((b) => b.exercises[0]?.exerciseId === ids.dips)?.section).toBe("core");
 
     // The Reorder sheet lists the blocks under ACCESSORIES and CORE; the first of Core moved up crosses back.
-    await page.getByRole("button", { name: "Reorder workout" }).click();
-    const order = page.getByRole("dialog", { name: "Workout order" });
+    await page.getByRole("button", { name: "Reorder session" }).click();
+    const order = page.getByRole("dialog", { name: "Session order" });
     await expect(order.locator("[data-order-group=accessories] li")).toHaveText(["Rows"]);
     await expect(order.locator("[data-order-group=core] li")).toHaveText([/^Superset A: Plank.*Hollow hold/, "Dips"]);
-    await order.getByRole("button", { name: "Move Superset A up in workout" }).click();
+    await order.getByRole("button", { name: "Move Superset A up in session" }).click();
     await expect(order.getByRole("status")).toHaveText("Superset A moved to Accessories, position 2");
     await expect(order.locator("[data-order-group=accessories] li")).toHaveText(["Rows", /^Superset A: Plank.*Hollow hold/]);
     // And the last accessory moved down crosses into Core, at its top.
-    await order.getByRole("button", { name: "Move Superset A down in workout" }).click();
+    await order.getByRole("button", { name: "Move Superset A down in session" }).click();
     await expect(order.getByRole("status")).toHaveText("Superset A moved to Core, position 1");
-    await order.getByRole("button", { name: "Move Rows down in workout" }).click();
+    await order.getByRole("button", { name: "Move Rows down in session" }).click();
     await expect(order.getByRole("status")).toHaveText("Rows moved to Core, position 1");
     await expect(order.locator("[data-order-group=accessories]")).toContainText("Nothing here yet.");
     await page.keyboard.press("Escape");

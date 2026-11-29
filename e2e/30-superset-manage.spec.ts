@@ -67,7 +67,7 @@ test("superset existing exercises, reorder, move a block, take one out, log a ro
   await expect(sheet.getByRole("status")).toHaveText("Dips moved up · now A1 of 3");
   await expect(members(sheet)).toHaveText([/^A1: Dips/, /^A2: Rows/, /^A3: Curls/]);
   // Nothing left to add from this workout.
-  await expect(sheet.getByText("No other accessories in this workout yet.")).toBeVisible();
+  await expect(sheet.getByText("No other accessories in this session yet.")).toBeVisible();
 
   // Rows out of the superset: it gets its own block, right after.
   await sheet.getByRole("button", { name: "Remove Rows from Superset A" }).click();
@@ -78,13 +78,13 @@ test("superset existing exercises, reorder, move a block, take one out, log a ro
   expect(await pageOrder(page)).toEqual(["Dips", "Curls", "Rows"]);
 
   // The workout order: Rows before the superset (the main lift stays first).
-  await page.getByRole("button", { name: "Reorder workout" }).click();
-  const order = page.getByRole("dialog", { name: "Workout order" });
+  await page.getByRole("button", { name: "Reorder session" }).click();
+  const order = page.getByRole("dialog", { name: "Session order" });
   await expect(order.getByText("Stays first")).toBeVisible();
   await expect(order.locator('[data-order-group="accessories"]').getByRole("listitem")).toHaveText([/^Superset A: Dips.*Curls/, /^Rows$/]);
-  await order.getByRole("button", { name: "Move Rows up in workout" }).click();
+  await order.getByRole("button", { name: "Move Rows up in session" }).click();
   await expect(order.getByRole("status")).toHaveText("Rows moved up · 1 of 2");
-  await expect(order.getByRole("button", { name: "Move Rows up in workout" })).toHaveAttribute("aria-disabled", "true");
+  await expect(order.getByRole("button", { name: "Move Rows up in session" })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await expect(order).toHaveCount(0);
   expect(await pageOrder(page)).toEqual(["Rows", "Dips", "Curls"]);
@@ -188,7 +188,7 @@ async function supersetOf(page: Page, ...others: string[]) {
   return sheet;
 }
 
-test("Add from this workout takes the one picked (not the first offered)", async ({ page }) => {
+test("Add from this session takes the one picked (not the first offered)", async ({ page }) => {
   for (const name of ["Rows", "Curls", "Dips"]) await create(page, name);
   await page.getByRole("button", { name: "Rows options" }).click();
   await page
@@ -225,7 +225,7 @@ test("Add another exercise doesn't add what's already there: members and the mai
   }
   await expect(pick("Bench press")).toHaveAttribute("aria-disabled", "true");
   await expect(pick("Bench press")).toContainText("Main lift");
-  await expect(pick("Curls")).toContainText("In this workout · moves here");
+  await expect(pick("Curls")).toContainText("In this session · moves here");
   await expect(pick("Curls")).not.toHaveAttribute("aria-disabled");
   // A disabled one does nothing.
   await pick("Rows").click({ force: true });
@@ -247,7 +247,7 @@ test("a full superset says so; nothing more can be added", async ({ page }) => {
   for (const name of names) await create(page, name);
   const sheet = await supersetOf(page, ...names.slice(1));
   await expect(sheet.getByText("A superset holds up to 6 exercises")).toBeVisible();
-  await expect(sheet.getByText("No other accessories in this workout yet.")).toHaveCount(0);
+  await expect(sheet.getByText("No other accessories in this session yet.")).toHaveCount(0);
   const add = sheet.getByRole("button", { name: "Add another exercise" });
   await expect(add).toHaveAttribute("aria-disabled", "true");
   await add.click({ force: true }); // aria-disabled: Playwright would wait for it to be enabled

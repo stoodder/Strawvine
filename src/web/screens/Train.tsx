@@ -365,9 +365,9 @@ export function TrainScreen() {
   if (amrapHeld && amrap !== amrapHeld) setAmrap(amrap);
   if (actionsHeld && actions !== actionsHeld) setActions(actions);
   if (adding?.mode === "pair" && !session.blocks.some((b) => b.id === adding.blockId)) setAdding(null);
-  /** The block whose superset sheet is open, and whether the workout order sheet is. */
+  /** The block whose superset sheet is open, and whether the session order sheet is. */
   const [managingId, setManaging] = useState<string | null>(null);
-  /** The workout order sheet: Strength's (true), or a rehab block's (its id). */
+  /** The session order sheet: Strength's (true), or a rehab block's (its id). */
   const [ordering, setOrdering] = useState<boolean | { rehab: string }>(false);
   /** What the last structure edit did: the open sheet's live region announces it. */
   const [structureStatus, setStructureStatus] = useState("");
@@ -960,8 +960,8 @@ export function TrainScreen() {
         return r.cannot === "full"
           ? `Can't undo: Superset ${letter} is full (${MAX_SUPERSET} exercises)`
           : r.cannot === "superset-gone"
-            ? `Can't undo: Superset ${letter} is no longer in this workout`
-            : `Can't undo: ${name} is no longer in this workout`;
+            ? `Can't undo: Superset ${letter} is no longer in this session`
+            : `Can't undo: ${name} is no longer in this session`;
       },
       onUndone: () => {
         setSheetUndo(null);
@@ -983,8 +983,8 @@ export function TrainScreen() {
   };
 
   /**
-   * An exercise of this workout joins a superset at its end, with all its sets ("Add from this
-   * workout", or picked in "Add another exercise": `reopen` brings the superset sheet back). Focus
+   * An exercise of this session joins a superset at its end, with all its sets ("Add from this
+   * session", or picked in "Add another exercise": `reopen` brings the superset sheet back). Focus
    * goes to its row's Move up.
    */
   const addExisting = (blockId: string, from: ExPlace, reopen = false) => {
@@ -1005,7 +1005,7 @@ export function TrainScreen() {
     focusWhenReady(memberControl(key, "up"));
   };
   /**
-   * "Add another exercise" picked one: an exercise elsewhere in this workout moves in (keeping its
+   * "Add another exercise" picked one: an exercise elsewhere in this session moves in (keeping its
    * sets) rather than being added twice; one already in the superset, or the main lift, isn't
    * offered (AddExerciseSheet shows them disabled); anything else is added pre-filled. The
    * superset sheet comes back, announcing it, with focus on the new member.
@@ -1036,7 +1036,7 @@ export function TrainScreen() {
       else if (st.kind === "main") out.set(id, { note: "Main lift · stays on its own", disabled: true });
       else {
         const from = letters.get(st.place.blockId);
-        out.set(id, { note: `${from ? `In Superset ${from}` : "In this workout"} · moves here`, disabled: false });
+        out.set(id, { note: `${from ? `In Superset ${from}` : "In this session"} · moves here`, disabled: false });
       }
     }
     return out;
@@ -2195,7 +2195,7 @@ export function TrainScreen() {
       <WorkoutOrderSheet
         open={!!ordering}
         onClose={() => setOrdering(false)}
-        title={typeof ordering === "object" ? "Rehab order" : "Workout order"}
+        title={typeof ordering === "object" ? "Rehab order" : "Session order"}
         mainLift={typeof ordering !== "object" && primaryBlock && primaryExId != null ? primaryName : null}
         // Grouped under ACCESSORIES and CORE (or one rehab block's), moves crossing between them.
         groups={orderGroups.map((g) => ({

@@ -185,7 +185,7 @@ function ActionsBody({
               <Link2 size={16} className="shrink-0 text-glow" />
               <span>
                 Manage Superset {letter}
-                <span className="block text-xs text-fg-2">Order, add from this workout, remove</span>
+                <span className="block text-xs text-fg-2">Order, add from this session, remove</span>
               </span>
             </button>
             <button
@@ -198,7 +198,7 @@ function ActionsBody({
               <span>
                 Remove from superset
                 <span className="block text-xs text-fg-2">
-                  {blocksFull ? `A session holds up to ${MAX_BLOCKS} blocks` : "Stays in the workout, on its own after the superset"}
+                  {blocksFull ? `A session holds up to ${MAX_BLOCKS} blocks` : "Stays in the session, on its own after the superset"}
                 </span>
               </span>
             </button>
@@ -213,7 +213,7 @@ function ActionsBody({
             <Link2 size={16} className="shrink-0 text-glow" />
             <span>
               Superset with another exercise
-              <span className="block text-xs text-fg-2">From this workout or a new one</span>
+              <span className="block text-xs text-fg-2">From this session or a new one</span>
             </span>
           </button>
         )}

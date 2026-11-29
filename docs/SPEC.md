@@ -611,22 +611,22 @@ accessory increment, rest timers — are one global set, not part of a plan.
     Letters follow the page — Accessories, then Core, then Rehab (the first superset is A).
   - **Superset sheet** (from the "Superset A" header, or the exercise options' "Manage Superset A" / "Superset with
     another exercise"): the members in order, each with Move up / Move down and a visible **Remove** (from the
-    superset), then **Add from this workout** (another accessory of the session moves in at the end, with all its sets,
+    superset), then **Add from this session** (another accessory of the session moves in at the end, with all its sets,
     logged or not — out of its own block, which disappears, or out of another superset, which a member of two leaves as
     a single exercise) and **Add another exercise** (from the library or created; pre-filled like an exercise added by
     hand). That list doesn't offer what can't join: an exercise already in this superset ("Already in Superset A") or
-    the main lift ("Main lift · stays on its own") show disabled. An exercise elsewhere in this workout shows "In this
-    workout · moves here" (or "In Superset B · moves here") and picking it moves it in with its sets, as Add from this
-    workout does — it's never added a second time. The superset sheet comes back with the new member, announced and
+    the main lift ("Main lift · stays on its own") show disabled. An exercise elsewhere in this session shows "In this
+    session · moves here" (or "In Superset B · moves here") and picking it moves it in with its sets, as Add from this
+    session does — it's never added a second time. The superset sheet comes back with the new member, announced and
     focused. A full superset says "A superset holds up to 6 exercises" in place of what could join, and Add another
     exercise is disabled.
-  - **Remove from superset** keeps the exercise in the workout, in a block of its own right after the superset. It can
+  - **Remove from superset** keeps the exercise in the session, in a block of its own right after the superset. It can
     be undone: from the exercise's options with the toast's Undo; in the superset sheet with the sheet's own Undo (its
     toast follows once the sheet closes). Undo puts it back at its old position (A1 again), wherever it is by then; if
     it no longer can (the superset filled up or is gone, or the exercise was removed), the toast says so. Removing an
-    exercise from the workout is separate ("Remove — also from future Mondays" on a Monday); its Undo puts the
+    exercise from the session is separate ("Remove — also from future Mondays" on a Monday); its Undo puts the
     exercise — or its block — back where it was, on the session as it is when tapped.
-  - **Reorder** (at Accessories' foot, "Workout order") lists the blocks under ACCESSORIES and CORE and moves them — a
+  - **Reorder** (at Accessories' foot, "Session order") lists the blocks under ACCESSORIES and CORE and moves them — a
     superset as one — up or down; moving the last accessory down crosses to the top of Core, Core's first up to the end
     of Accessories, each move announced ("Rows moved to Core, position 1", "· now Superset B" when a letter changes).
     A rehab section has its own ("Rehab order"), within that block. The main lift always comes first, holds the main

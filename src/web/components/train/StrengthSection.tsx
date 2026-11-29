@@ -108,7 +108,7 @@ export interface AccessoriesView {
   blocksFull: boolean;
   /** "+ Exercise": the add sheet. */
   onAdd: () => void;
-  /** "Reorder": the workout order sheet. */
+  /** "Reorder": the session order sheet. */
   onReorder: () => void;
 }
 
@@ -326,7 +326,7 @@ function SubFoot({
         <button
           type="button"
           aria-haspopup="dialog"
-          aria-label="Reorder workout"
+          aria-label="Reorder session"
           data-reorder
           className="tap label ml-auto -mr-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-mute"
           onClick={onReorder}
