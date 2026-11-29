@@ -4,7 +4,7 @@
  * its state and summary, and neither editor is ever rendered on Today. Rehab gets a quiet row of
  * its own under the checklist, linking to its section, that is no part of closing the day.
  */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, dateRange } from "../../shared/dates";
@@ -154,7 +154,8 @@ describe("Today's Metcon, Zone 2 and Lift rows", () => {
     expect(screen.queryByRole("combobox", { name: "Machine" })).toBeNull();
     // The editors that stay on Today still open.
     expect(screen.getByRole("textbox", { name: "Morning weight" })).toBeTruthy();
-  });
+    // (Every editor opened: half a second alone, many times that on a loaded machine — the default 5 s isn't enough there.)
+  }, 20_000);
 
   it("marked Not today on Train: the row says so, as Train does, and stays open — a skip closes nothing", () => {
     const { unmount } = renderDay(data());
@@ -287,9 +288,6 @@ describe("Today's rehab row", () => {
     expect(rehabRows()).toHaveLength(0);
     // Left: it shows.
     act(() => journal.blur());
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-    expect(rehabRows()).toHaveLength(1);
+    await waitFor(() => expect(rehabRows()).toHaveLength(1));
   });
 });

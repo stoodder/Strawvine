@@ -6,7 +6,7 @@
  * preview, one line per exercise, nothing to press; a plan done early ("Done Sunday"); the notes
  * at the end of the day.
  */
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../shared/defaults";
@@ -110,8 +110,8 @@ const titles = () => headings().map((h) => h.textContent);
 const dayLine = () => document.querySelector("[data-day-line]")!.textContent;
 const rail = () => screen.queryByRole("navigation", { name: "The day's sections" });
 const chips = () => [...document.querySelectorAll("[data-add-section]")].map((el) => el.textContent);
-/** Let focus hand-offs (a frame or more) run. */
-const frames = () => act(() => new Promise((r) => setTimeout(r, 120)));
+/** Focus lands on `el` (handed off a frame or more later: waited for, never a fixed time). */
+const focusLands = (el: () => Element) => waitFor(() => expect(document.activeElement).toBe(el()));
 
 window.scrollBy = () => {};
 Element.prototype.scrollIntoView = () => {};
@@ -162,9 +162,8 @@ describe("the day on Train", () => {
     expect(screen.queryByText(/Rest from the barbell/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Add Metcon to the day" }));
-    await frames();
+    await focusLands(() => within(document.getElementById("metcon")!).getByRole("heading", { level: 2 }));
     expect(titles()).toEqual(["Metcon"]);
-    expect(document.activeElement).toBe(within(document.getElementById("metcon")!).getByRole("heading", { level: 2 }));
     // (Sunday has passed: an added metcon reads Added, never Not done, and can still be ticked or removed.)
     expect(screen.getByRole("button", { name: "Remove Metcon" })).toBeTruthy();
     expect(document.getElementById("metcon")!.querySelector("[data-section-heading] + p")!.textContent).toBe("Added");
@@ -177,9 +176,8 @@ describe("the day on Train", () => {
     expect(screen.queryByRole("button", { name: "Skip Metcon" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Metcon" }));
-    await frames();
-    expect(titles()).toEqual([]);
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add Metcon to the day" }));
+    await focusLands(() => screen.getByRole("button", { name: "Add Metcon to the day" }));
+    await waitFor(() => expect(titles()).toEqual([]));
 
     // Zone 2 added and ticked: the day holds it now (data wins), and Remove is gone.
     fireEvent.click(screen.getByRole("button", { name: "Add Zone 2 to the day" }));
@@ -193,10 +191,9 @@ describe("the day on Train", () => {
   it("Strength added is the extra session, saved at once", async () => {
     renderTrain(`/train/${SUNDAY}`);
     fireEvent.click(screen.getByRole("button", { name: "Add Strength to the day" }));
-    await frames();
     expect(store.data.sessions.map((s) => [s.date, s.label])).toEqual([[SUNDAY, "Extra session"]]);
+    await focusLands(() => within(document.getElementById("strength")!).getByRole("heading", { level: 2 }));
     expect(titles()).toEqual(["Strength"]);
-    expect(document.activeElement).toBe(within(document.getElementById("strength")!).getByRole("heading", { level: 2 }));
     // A rest day still: its title is the weekday; the notes are there now.
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sunday");
     expect(screen.getByRole("textbox", { name: "Session notes" })).toBeTruthy();
@@ -228,7 +225,7 @@ describe("the day on Train", () => {
   it("an added Metcon on a past day: Remove while untouched, not once a score is entered (Not done all the same)", async () => {
     renderTrain(`/train/${SUNDAY}`);
     fireEvent.click(screen.getByRole("button", { name: "Add Metcon to the day" }));
-    await frames();
+    await focusLands(() => within(document.getElementById("metcon")!).getByRole("heading", { level: 2 }));
     expect(screen.getByRole("button", { name: "Remove Metcon" })).toBeTruthy();
     act(() => store.set({ ...store.data, days: [{ ...emptyDayLog(SUNDAY), metconScore: "12:30" }] }));
     expect(document.getElementById("metcon")!.getAttribute("data-state")).toBe("missed");

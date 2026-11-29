@@ -121,10 +121,11 @@ describe("the device copy", () => {
     await slow.initSync();
     expect(slow.currentData()).toBeUndefined();
     expect(slow.getSyncState().restoring).toBe(true);
-    await vi.waitFor(() => expect(slow.currentData()?.days).toEqual(d.days), { timeout: 2000 });
+    // Waited for well past its 1.8 s (a loaded machine runs timers late), never a fixed time.
+    await vi.waitFor(() => expect(slow.currentData()?.days).toEqual(d.days), { timeout: 6000 });
     expect(slow.getSyncState().restoring).toBe(false);
     vi.doUnmock("./idb");
-  });
+  }, 15_000);
 
   it("revalidates with the stored ETag and keeps everything as is on 304", async () => {
     const sync = await signedIn(data(), '"v1"');

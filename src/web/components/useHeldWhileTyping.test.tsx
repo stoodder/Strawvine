@@ -3,15 +3,22 @@
  * when no field has focus (`useHeldWhileTyping`): when it holds, what releases it, and that a tap
  * on a button never finds the display changed between its press and its click.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { useHeldWhileTyping } from "./useHeldWhileTyping";
 
-/** A task later: the hold ends (or not) a task after focus left. */
+/**
+ * A task later: the hold ends (or not) a task after focus left. Only before a check that the
+ * display is *still* held (a wrong release would have come by then); a release is waited for
+ * (`released`), never for a fixed time: the task is re-armed while the page still changes, so a
+ * busy machine can take longer than any fixed wait.
+ */
 const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
+/** The display catches up with `value` (waited for: see `nextTask`). */
+const released = (value: string) => waitFor(() => expect(shown()).toBe(value));
 
 let setValue: (v: string) => void = () => {};
 let setScope: (s: string) => void = () => {};
@@ -85,8 +92,7 @@ describe("useHeldWhileTyping", () => {
     // Tab on, to a button: no field has focus any more — the display catches up with everything since.
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rate" }));
-    await nextTask();
-    expect(shown()).toBe("four");
+    await released("four");
   });
 
   it("catches up when the keyboard is dismissed (the field blurs to nothing)", async () => {
@@ -97,8 +103,7 @@ describe("useHeldWhileTyping", () => {
     change("two");
     expect(shown()).toBe("one");
     act(() => first.blur());
-    await nextTask();
-    expect(shown()).toBe("two");
+    await released("two");
   });
 
   it("a tap on a button that takes focus from the field finds nothing moved: the display catches up after its click", async () => {
@@ -123,8 +128,7 @@ describe("useHeldWhileTyping", () => {
     expect(screen.getByTestId("live").textContent).toBe("from the button");
     expect(shown()).toBe("one");
     // …and only then does the display catch up.
-    await nextTask();
-    expect(shown()).toBe("from the button");
+    await released("from the button");
   });
 
   it("stays held through a tap on a button that leaves focus in the field; a checkbox taking focus ends it", async () => {
@@ -143,8 +147,7 @@ describe("useHeldWhileTyping", () => {
     expect(shown()).toBe("one");
     // A checkbox is not a field: focus on it types nothing, and the display catches up.
     await user.click(screen.getByRole("checkbox", { name: "Flag" }));
-    await nextTask();
-    expect(shown()).toBe("from the button");
+    await released("from the button");
   });
 
   it("catches up on coming back to the foreground with a field still focused, and holds again at the next keystroke", async () => {
@@ -171,8 +174,7 @@ describe("useHeldWhileTyping", () => {
     change("after the keystroke");
     expect(shown()).toBe("synced while away");
     act(() => first.blur());
-    await nextTask();
-    expect(shown()).toBe("after the keystroke");
+    await released("after the keystroke");
   });
 
   it("after coming back with a field focused, moving on to the next field holds from the field being left — its save moves nothing", async () => {
@@ -191,8 +193,7 @@ describe("useHeldWhileTyping", () => {
     await nextTask();
     expect(shown()).toBe("caught up on return");
     act(() => (document.activeElement as HTMLElement).blur());
-    await nextTask();
-    expect(shown()).toBe("saved on blur");
+    await released("saved on blur");
   });
 
   it("…also where the browser doesn't say which field focus is going to: the press on the field starts the hold", async () => {
@@ -225,8 +226,7 @@ describe("useHeldWhileTyping", () => {
       change("two");
       expect(shown()).toBe("one");
       act(() => outside.blur());
-      await nextTask();
-      expect(shown()).toBe("two");
+      await released("two");
     } finally {
       outside.remove();
     }
@@ -245,8 +245,7 @@ describe("useHeldWhileTyping", () => {
     change("three");
     expect(shown()).toBe("two");
     act(() => day.focus());
-    await nextTask();
-    expect(shown()).toBe("three");
+    await released("three");
   });
 
   it("a press that ends without a pointerup still ends: cancelled (the browser took it for a scroll), or only its click arrives", async () => {
@@ -262,8 +261,7 @@ describe("useHeldWhileTyping", () => {
     await nextTask();
     expect(shown()).toBe("one"); // the press is still under way
     fireEvent.pointerCancel(rate);
-    await nextTask();
-    expect(shown()).toBe("two");
+    await released("two");
 
     await user.click(first);
     change("three");
@@ -272,8 +270,7 @@ describe("useHeldWhileTyping", () => {
     await nextTask();
     expect(shown()).toBe("two");
     fireEvent.click(rate); // no pointerup was seen
-    await nextTask();
-    expect(shown()).toBe("from the button");
+    await released("from the button");
   });
 
   it("never holds one day's display on another day", async () => {
@@ -301,8 +298,7 @@ describe("useHeldWhileTyping", () => {
     // The fields unmount with focus in one of them: no focusout is fired for a removed element.
     act(() => setFields(false));
     expect(document.activeElement).toBe(document.body);
-    await nextTask();
-    expect(shown()).toBe("two");
+    await released("two");
   });
 
   it("does not outlive the screen: its listeners go with it", async () => {

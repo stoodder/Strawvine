@@ -5,7 +5,7 @@
  * would make a row taller or shorter waits until no field has focus: a second line under the
  * label, the steps bar. e2e/40 measures that no field moves; this is what is shown, and when.
  */
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -58,6 +58,11 @@ function harness(initial: Partial<DayLog> = {}) {
   return { patches, showDay: (date: string) => view.rerender(<Today date={date} />) };
 }
 
+/**
+ * A moment later — only before a check that something is *still* held (a wrong release would have
+ * come by then). What is released is waited for (`waitFor`), never for a fixed time: the release
+ * is a task after focus left, re-armed while the page still changes.
+ */
 const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
 /** A row's own button (it opens the editor), not the toggle dot beside it. */
 const row = (name: RegExp) => screen.getAllByRole("button", { name }).find((el) => el.hasAttribute("aria-expanded"))!;
@@ -71,7 +76,8 @@ const value = (el: HTMLElement) => el.querySelector(".num")?.textContent ?? null
 const bar = (el: HTMLElement) => el.querySelector(".w-32");
 const field = (name: string) => screen.getByRole("textbox", { name });
 
-describe("Today's checklist while typing", () => {
+// Typed field by field (userEvent): under a second alone, many times that on a loaded machine — more than the default 5 s.
+describe("Today's checklist while typing", { timeout: 20_000 }, () => {
   it("saves each value as its field is left and says it in the row at once; only the row's second line waits for focus to leave", async () => {
     const user = userEvent.setup();
     const { patches } = harness({ sleepMinutes: 450 });
@@ -103,8 +109,7 @@ describe("Today's checklist while typing", () => {
 
     // The keyboard goes down (Enter leaves the field): the second line is there.
     await user.keyboard("{Enter}");
-    await nextTask();
-    expect(lines(morning())).toEqual(["7h 30m · sleep score 81 · HRV 62", "VO2 51.6"]);
+    await waitFor(() => expect(lines(morning())).toEqual(["7h 30m · sleep score 81 · HRV 62", "VO2 51.6"]));
     expect(value(morning())).toBe("199.4 lb");
   });
 
@@ -118,8 +123,7 @@ describe("Today's checklist while typing", () => {
     await user.click(field("HRV"));
     expect(lines(morning())).toEqual(["7h 30m", ""]);
     await user.keyboard("{Enter}");
-    await nextTask();
-    expect(lines(morning())).toEqual(["7h 30m"]);
+    await waitFor(() => expect(lines(morning())).toEqual(["7h 30m"]));
   });
 
   it("a rating tapped with focus left in the field is saved and shown on the scale; the row's new line waits for the field to be left", async () => {
@@ -137,8 +141,7 @@ describe("Today's checklist while typing", () => {
     await nextTask();
     expect(lines(morning())).toEqual(["7h 30m"]);
     act(() => vo2.blur());
-    await nextTask();
-    expect(lines(morning())).toEqual(["7h 30m", "energy 4/5"]);
+    await waitFor(() => expect(lines(morning())).toEqual(["7h 30m", "energy 4/5"]));
   });
 
   it("a rating tapped with a press that takes focus from the field lands, and the row catches up after it", async () => {
@@ -149,8 +152,7 @@ describe("Today's checklist while typing", () => {
     await user.click(screen.getByRole("radio", { name: "Soreness 2 of 5" }));
     expect(patches).toEqual([{ soreness: 2 }]);
     expect(screen.getByRole("radio", { name: "Soreness 2 of 5" }).getAttribute("aria-checked")).toBe("true");
-    await nextTask();
-    expect(lines(morning())).toEqual(["7h 30m", "soreness 2/5"]);
+    await waitFor(() => expect(lines(morning())).toEqual(["7h 30m", "soreness 2/5"]));
   });
 
   it("steps past the target, then on to the journal: the row is done with its value at once, never 'not done' beside a filled dot", async () => {
@@ -181,8 +183,7 @@ describe("Today's checklist while typing", () => {
     expect(steps().textContent).toContain("not done");
     expect(bar(steps())).toBeNull();
     act(() => field("Journal").blur());
-    await nextTask();
-    expect(bar(steps())).not.toBeNull();
+    await waitFor(() => expect(bar(steps())).not.toBeNull());
   });
 
   it("a bar that is there stays, at what the steps are now, until focus leaves", async () => {
@@ -197,11 +198,11 @@ describe("Today's checklist while typing", () => {
     // Done, and the bar (still there: nothing moves) is full.
     expect(steps().textContent).toContain("Steps, done");
     expect(bar(steps())).not.toBeNull();
-    await act(() => new Promise<void>((r) => setTimeout(r, 900))); // the bar fills over 0.7 s
-    expect((bar(steps())!.firstElementChild as HTMLElement).style.width).toBe("100%");
+    // The bar fills (over 0.7 s), still there with the field focused.
+    await waitFor(() => expect((bar(steps())!.firstElementChild as HTMLElement).style.width).toBe("100%"), { timeout: 3000 });
+    expect(document.activeElement).toBe(field("Journal"));
     act(() => field("Journal").blur());
-    await nextTask();
-    expect(bar(steps())).toBeNull();
+    await waitFor(() => expect(bar(steps())).toBeNull());
   });
 
   it("a sync landing while a field has focus is said at once where a line exists, and gains its new lines when focus leaves", async () => {
@@ -217,8 +218,7 @@ describe("Today's checklist while typing", () => {
     expect(value(zone2Row())).toBe("45 min");
     expect(field("Journal")).toHaveProperty("value", "typing"); // the typing is untouched
     act(() => field("Journal").blur());
-    await nextTask();
-    expect(lines(morning())).toEqual(["HRV 58", "energy 4/5"]);
+    await waitFor(() => expect(lines(morning())).toEqual(["HRV 58", "energy 4/5"]));
     expect(lines(row(/^Nutrition/))).toEqual(["Daily totals", "Had caffeine"]);
   });
 

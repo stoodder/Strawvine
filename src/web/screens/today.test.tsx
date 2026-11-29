@@ -4,7 +4,7 @@
  * without it — what Fuel says is left / over / eaten (§3.1), Signals under the header, and the
  * header's place in the program.
  */
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { addDays, dateRange } from "../../shared/dates";
@@ -350,7 +350,6 @@ describe("Today while a field is being typed in", () => {
       signals: () => document.querySelector("[data-signals]")?.textContent ?? null,
     };
   };
-  const nextTask = () => act(() => new Promise<void>((r) => setTimeout(r, 5)));
   const trend = (fuel: HTMLElement) => [...fuel.querySelectorAll("span")].find((el) => el.textContent?.startsWith("Trend"))!.textContent;
   const calibration = (fuel: HTMLElement) => /Calibrating.*$/.exec(fuel.textContent ?? "")?.[0] ?? null;
 
@@ -376,9 +375,9 @@ describe("Today while a field is being typed in", () => {
     expect(num(s.fuel().querySelector("[data-fuel-side]")!.textContent)).toBe(target - 1000);
 
     // The field is left: everything the app makes of the day is there.
+    // (A task after focus left, or later: the release is re-armed while the page still changes — wait for it, not a fixed time.)
     act(() => journal.blur());
-    await nextTask();
-    expect(s.signals()).not.toBe(was.signals);
+    await waitFor(() => expect(s.signals()).not.toBe(was.signals));
     expect(s.signals()).toContain(buildModel(after, TODAY).insights[0]!.text.slice(0, 12));
     expect(trend(s.fuel())).not.toBe(was.trend);
   });
@@ -392,8 +391,7 @@ describe("Today while a field is being typed in", () => {
     s.arrive(short({ weightLb: 200, calories: 2800 }));
     expect(calibration(s.fuel())).toBe(was);
     act(() => journal.blur());
-    await nextTask();
-    expect(calibration(s.fuel())).toMatch(/^Calibrating 9\/14/);
+    await waitFor(() => expect(calibration(s.fuel())).toMatch(/^Calibrating 9\/14/));
     expect(calibration(s.fuel())).not.toContain("Add calories");
   });
 
@@ -407,8 +405,7 @@ describe("Today while a field is being typed in", () => {
     expect(s.fuel().textContent).toContain("Log a morning weight and your targets appear here");
     expect(s.fuel().querySelector("[data-fuel-side]")).toBeNull();
     act(() => journal.blur());
-    await nextTask();
-    expect(s.fuel().textContent).not.toContain("Log a morning weight");
+    await waitFor(() => expect(s.fuel().textContent).not.toContain("Log a morning weight"));
     expect(s.fuel().querySelector("[data-fuel-side]")).not.toBeNull();
   });
 });
