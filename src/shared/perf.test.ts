@@ -1,7 +1,8 @@
 /**
  * Ten years of daily use must stay cheap to derive: the client recomputes the model, streaks
  * and achievements after every write. Budgets are generous (CI machines vary); they catch
- * accidental quadratic work, not micro-regressions.
+ * accidental quadratic work, not micro-regressions. Each budget holds the fastest of `RUNS` runs,
+ * so one sample slowed by a loaded machine doesn't fail it.
  */
 import { describe, expect, it } from "vitest";
 import { addDays, dateRange } from "./dates";
@@ -86,6 +87,24 @@ const time = (fn: () => unknown) => {
   return performance.now() - t;
 };
 
+const RUNS = 5;
+
+/**
+ * The fastest of `RUNS` timings of `fn`, each on a fresh `make()`: the derives memoize by object
+ * identity, so a second run on the same objects would time the memo, not the work.
+ */
+const best = <T>(make: () => T, fn: (x: T) => unknown): number => {
+  let min = Infinity;
+  for (let i = 0; i < RUNS; i++) {
+    const x = make();
+    min = Math.min(min, time(() => fn(x)));
+  }
+  return min;
+};
+
+/** `data` as new objects throughout: a cold derive, with nothing of it memoized. */
+const fresh = (data: AppData) => () => structuredClone(data);
+
 describe("ten years of data", () => {
   const data = fixture();
 
@@ -101,18 +120,17 @@ describe("ten years of data", () => {
     streaks(warm, today);
     achievements(warm, today);
 
-    expect(time(() => buildModel(data, today))).toBeLessThan(50);
-    expect(time(() => streaks(data, today))).toBeLessThan(50);
-    expect(time(() => achievements(data, today))).toBeLessThan(50);
+    expect(best(fresh(data), (d) => buildModel(d, today))).toBeLessThan(50);
+    expect(best(fresh(data), (d) => streaks(d, today))).toBeLessThan(50);
+    expect(best(fresh(data), (d) => achievements(d, today))).toBeLessThan(50);
   });
 
   it("only recomputes what a write touched", () => {
     achievements(data, today);
     // A new day log: sessions and maxes keep their identity, so their PRs come from the memo.
-    const day = { ...emptyDayLog(addDays(today, 1)), steps: 100 };
-    const next = { ...data, days: [...data.days, day] };
-    expect(time(() => achievements(next, today))).toBeLessThan(25);
-    expect(achievements(next, today)).toEqual(achievements(data, today));
+    const withDay = () => ({ ...data, days: [...data.days, { ...emptyDayLog(addDays(today, 1)), steps: 100 }] });
+    expect(best(withDay, (next) => achievements(next, today))).toBeLessThan(25);
+    expect(achievements(withDay(), today)).toEqual(achievements(data, today));
   });
 
   it("re-derives closed days after a one-day edit from each day's memoized checklist", () => {
@@ -124,10 +142,14 @@ describe("ten years of data", () => {
     );
     const base: AppData = { ...data, sessions };
     streaks(base, today);
-    const edited = [...base.days];
-    edited[edited.length - 3] = { ...edited[edited.length - 3]!, steps: 0 };
-    const next = { ...base, days: edited };
-    expect(time(() => streaks(next, today))).toBeLessThan(10);
+    const edit = (): AppData => {
+      const days = [...base.days];
+      days[days.length - 3] = { ...days[days.length - 3]!, steps: 0 };
+      return { ...base, days };
+    };
+    expect(best(edit, (next) => streaks(next, today))).toBeLessThan(10);
+    const next = edit();
+    const edited = next.days;
     // Same answer as a cold derive over fresh copies of every object.
     const cold: AppData = { ...next, days: next.days.map((d) => ({ ...d })), sessions: next.sessions.map((s) => ({ ...s })) };
     expect([...closedDates(next, today)].sort()).toEqual([...closedDates(cold, today)].sort());
@@ -139,7 +161,7 @@ describe("ten years of data", () => {
     const prs = amrapPrs(data.sessions);
     expect(prs.length).toBeGreaterThan(0);
     expect(amrapPrs(data.sessions, "2020-01-01").every((p) => p.date <= "2020-01-01")).toBe(true);
-    expect(time(() => amrapPrs([...data.sessions]))).toBeLessThan(25);
+    expect(best(() => [...data.sessions], (sessions) => amrapPrs(sessions))).toBeLessThan(25);
   });
 });
 
@@ -160,9 +182,9 @@ describe("ten years of data with a new plan every 15 weeks (SPEC §6.4)", () => 
     buildModel(warm, today);
     streaks(warm, today);
     achievements(warm, today);
-    expect(time(() => buildModel(data, today))).toBeLessThan(50);
-    expect(time(() => streaks(data, today))).toBeLessThan(50);
-    expect(time(() => achievements(data, today))).toBeLessThan(50);
-    expect(time(() => buildSession(today, data))).toBeLessThan(25);
+    expect(best(fresh(data), (d) => buildModel(d, today))).toBeLessThan(50);
+    expect(best(fresh(data), (d) => streaks(d, today))).toBeLessThan(50);
+    expect(best(fresh(data), (d) => achievements(d, today))).toBeLessThan(50);
+    expect(best(fresh(data), (d) => buildSession(today, d))).toBeLessThan(25);
   });
 });
