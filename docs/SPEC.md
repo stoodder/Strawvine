@@ -1077,7 +1077,7 @@ flags (§6.5) and `metconSkipped` / `zone2Skipped` (§3). Read day sections only
   save, with an Undo toast ("Metcon: not today · Undo") that sets only that field back, and only while it is still
   skipped; the muted line says the checklist item is still open ("CrossFit · open on Today", a past day's "… · left
   open"). They fold only when their day is opened, or by hand — never as the app comes back to the foreground. A
-  Metcon written in on the page holds celebrations while it stays open, as Today's open editor did: a benchmark PR it
+  Metcon written in on the page holds celebrations while it stays open: a benchmark PR it
   earned shows once it is folded or the page is left. A preview shows their heads only.
 - **Strength** is §6.5's: Main lift, Accessories and Core, Finish strength. **Rehab** is §6.8's.
 - **Add to the day**, after the last section: one quiet chip for each section the day doesn't have, in the day's order —
