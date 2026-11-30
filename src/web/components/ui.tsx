@@ -1101,7 +1101,7 @@ function SheetPanel({
 
 /**
  * A modal bottom sheet. Sizing classes passed in `className` can use the visible room above an
- * on-screen keyboard: `min-h-[min(80dvh,var(--sheet-room,80dvh))]` (see followVisualViewport).
+ * on-screen keyboard: `min-h-[min(88dvh,var(--sheet-room,88dvh))]` (see followVisualViewport).
  */
 export function Sheet({
   open,

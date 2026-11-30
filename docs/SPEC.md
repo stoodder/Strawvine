@@ -789,6 +789,13 @@ accessory increment, rest timers — are one global set, not part of a plan.
   here from ⋯ or Reorder" while there is core work to move — Accessories holds exercises and isn't Not today — naming
   Reorder only while it is there; a finished Strength keeps it until the record's layout (below) takes the empty Core
   away.
+  - **The add sheet** (every + Exercise — Accessories, Core, Rehab — and a superset's Add another exercise) opens into
+    "Search or create…": the library, filtered as it is typed, comes first, right under the field. While anything
+    matches (even an exercise that can't be added here), creating is one quiet row after the results, `+ Create “Row”`:
+    a disclosure that opens the form (category, measure, load, **Create & add**) below it and moves focus into it, so
+    "Row" can be created while "Barbell row" matches. It stays open while the query is edited and closes when the query
+    is cleared, an exercise is picked or created, or the sheet closes. With nothing matching the form shows at once; an
+    exact name offers no create. Typing never adds anything above the field or the results.
   - **Move to Core / Move to Accessories** (an exercise's options, the superset sheet) moves the block — a superset as a
     whole (`moveToSection`), with an Undo that puts back its place and its stored `section` on the session as it is
     then. A superset never spans subsections: an exercise may join a superset of either, and then belongs to that

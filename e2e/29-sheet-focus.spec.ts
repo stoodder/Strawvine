@@ -248,3 +248,53 @@ test("a sheet that opens while another's keyboard is going down stays on the bot
   expect(Math.round(back.y + back.height)).toBe(844);
   await keyboard(page, null);
 });
+
+// Results first, the create form under them (or alone when nothing matches): typing never moves
+// the field — not as the list shrinks to two rows, not as the form appears with nothing matching
+// or goes with a match back, not after "+ Create" opened it. The panel keeps its height (with no
+// keyboard too, where a shorter min-height let it shrink with the list).
+for (const [width, height] of [
+  [390, 844],
+  [320, 568],
+] as const) {
+  test(`Add exercise at ${width}×${height}: the search field stays put while matches and the create form come and go`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await onboardedOn(page, MONDAY);
+    await page.goto("/train");
+    await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
+    const add = page.getByRole("dialog", { name: "Add exercise" });
+    const search = add.getByRole("textbox", { name: "Search or create exercise" });
+    await expect(search).toBeFocused();
+    await page.waitForTimeout(600); // the panel's entrance
+    const top = async () => (await search.boundingBox())!.y;
+    const start = await top();
+    const stays = async (what: string) => {
+      expect(Math.abs((await top()) - start), `${what}: the field moved`).toBeLessThanOrEqual(0.5);
+      expect(await add.evaluate((el) => el.scrollTop), `${what}: the panel scrolled`).toBe(0);
+    };
+
+    for (const ch of "Squat") await search.press(ch);
+    const create = add.getByRole("button", { name: "Create “Squat”" });
+    await expect(create).toHaveAttribute("aria-expanded", "false");
+    await expect(add.getByRole("group", { name: "Category" })).toHaveCount(0);
+    await stays("two matches");
+
+    await create.click();
+    await expect(create).toHaveAttribute("aria-expanded", "true");
+    await expect(add.getByRole("group", { name: "Category" }).getByRole("button", { name: "Accessory" })).toBeFocused();
+    await add.evaluate((el) => (el.scrollTop = 0));
+    await search.focus();
+    await stays("the form opened");
+
+    await search.press("End");
+    await search.press("z");
+    await expect(add.getByRole("group", { name: "Create “Squatz”" })).toBeVisible();
+    await stays("nothing matching");
+    await search.press("Backspace");
+    await expect(create).toHaveAttribute("aria-expanded", "true");
+    await stays("matching again, still open");
+    await search.fill("");
+    await expect(add.getByRole("button", { name: /^Create “/ })).toHaveCount(0);
+    await stays("cleared");
+  });
+}
