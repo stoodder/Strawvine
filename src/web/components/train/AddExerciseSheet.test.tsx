@@ -29,7 +29,7 @@ const library = [
 
 type OnCreate = (input: { name: string; category: string; measure: string; weighted: boolean }) => Promise<void>;
 
-function setup(marks?: ReadonlyMap<number, ExerciseMark>) {
+function setup(marks?: ReadonlyMap<number, ExerciseMark>, exercises: Exercise[] = library) {
   const onCreate = vi.fn<OnCreate>(async () => {});
   const onPick = vi.fn();
   function Harness() {
@@ -43,7 +43,7 @@ function setup(marks?: ReadonlyMap<number, ExerciseMark>) {
           open={open}
           onClose={() => setOpen(false)}
           title="Add exercise"
-          exercises={library}
+          exercises={exercises}
           recentIds={[]}
           marks={marks}
           onPick={onPick}
@@ -80,7 +80,7 @@ describe("the add sheet's search or create", () => {
     expect(screen.queryByRole("button", { name: /Create & add/ })).toBeNull();
   });
 
-  it("the create row opens the form under the list and moves focus into it", async () => {
+  it("the create row is a disclosure: it opens the form under the list and keeps focus", async () => {
     const { user } = setup();
     await user.type(search(), "Row");
     const row = screen.getByRole("button", { name: "Create “Row”" });
@@ -91,14 +91,45 @@ describe("the add sheet's search or create", () => {
     expect(opened.id).toBe(row.getAttribute("aria-controls"));
     expect(screen.getByRole("group", { name: "Create “Row”" })).toBe(opened);
     expect(follows(row, opened)).toBe(true);
-    // Focus is in the form, on its first control (the category's first chip).
-    expect(document.activeElement).toBe(within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name: "Accessory" }));
-    expect(opened.contains(document.activeElement)).toBe(true);
+    // Focus stays on the row (APG disclosure), taken from the search field.
+    expect(document.activeElement).toBe(row);
     // The results are still there, above it.
     expect(results()).toEqual(["Barbell row", "Cable row"]);
     // Tapped again, it closes.
     await user.click(row);
     expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(form()).toBeNull();
+    // From the keyboard: Enter opens, Enter again closes, focus on the row throughout.
+    await user.keyboard("{Enter}");
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(form()).toBeTruthy();
+    expect(document.activeElement).toBe(row);
+    await user.keyboard("{Enter}");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(form()).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("a choice made in the form keeps it open through a typo's keystroke", async () => {
+    const { user } = setup();
+    await user.type(search(), "Ro");
+    await user.type(search(), "x"); // "Rox": nothing matches, the form shows at once
+    expect(createRow()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Core" }));
+    await user.type(search(), "{Backspace}w"); // "Row": matches again
+    const row = screen.getByRole("button", { name: "Create “Row”" });
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      within(screen.getByRole("group", { name: "Category" }))
+        .getByRole("button", { name: "Core" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    // Untouched, a typo's form goes with the next keystroke.
+    await user.clear(search());
+    await user.type(search(), "Rox");
+    expect(form()).toBeTruthy();
+    await user.type(search(), "{Backspace}w");
+    expect(screen.getByRole("button", { name: "Create “Row”" }).getAttribute("aria-expanded")).toBe("false");
     expect(form()).toBeNull();
   });
 
@@ -129,6 +160,43 @@ describe("the add sheet's search or create", () => {
     expect(document.activeElement).toBe(search());
     await user.click(screen.getByRole("button", { name: /Create & add/ }));
     expect(onCreate).toHaveBeenCalledWith({ name: "Hammer curl", category: "accessory", measure: "reps", weighted: true });
+  });
+
+  it("matches with case, spacing, punctuation (iOS's smart ’) and accents folded; creates the name as typed", async () => {
+    const carry = exercise({ id: 6, name: "Farmer's carry", category: "carry", measure: "meters" });
+    const { user, onCreate } = setup(undefined, [...library, carry]);
+    await user.type(search(), "farmer’s  CARRY");
+    expect(results()).toEqual(["Farmer's carry"]);
+    expect(createRow()).toBeNull();
+    expect(form()).toBeNull();
+    await user.clear(search());
+    await user.type(search(), "pull up");
+    expect(results()).toEqual(["Pull-up"]);
+    expect(createRow()).toBeNull();
+    await user.clear(search());
+    await user.type(search(), "Farmer’s walk");
+    expect(form()).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Create & add/ }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "Farmer’s walk" }));
+  });
+
+  it("lists an archived exercise only when the query matches it, last and marked; its name is never created again", async () => {
+    const archived = exercise({ id: 7, name: "Cable row (high)", archived: true });
+    const { user, onPick } = setup(undefined, [...library, archived]);
+    expect(results()).not.toContain("Cable row (high)");
+    await user.type(search(), "cable");
+    expect(results()).toEqual(["Cable row", "Cable row (high)"]);
+    expect(screen.getByRole("button", { name: /^Cable row \(high\)/ }).textContent).toBe("Cable row (high)Accessory · weighted · archived");
+    expect(screen.getByRole("button", { name: "Create “cable”" })).toBeTruthy();
+    // The archived one's name, any case or punctuation: no create.
+    await user.clear(search());
+    await user.type(search(), "CABLE ROW HIGH");
+    expect(results()).toEqual(["Cable row (high)"]);
+    expect(createRow()).toBeNull();
+    expect(form()).toBeNull();
+    // Picked: handed over as it is (Train restores it, then adds it).
+    await user.click(screen.getByRole("button", { name: /^Cable row \(high\)/ }));
+    expect(onPick).toHaveBeenCalledWith(archived);
   });
 
   it("an exact name offers no create", async () => {

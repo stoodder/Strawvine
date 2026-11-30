@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { safeString } from "./schemas";
-import { hasIllFormedText, isWellFormed, isWellFormedByRegex } from "./text";
+import { foldKey, hasIllFormedText, isWellFormed, isWellFormedByRegex } from "./text";
 
 const WELL = ["", "plain", "é ñ 日本", "😀", "a💪b", "😀😀", "￿", "", "nul \u0000 is another rule"];
 /** The engine's own check (ES2024; Node 20+), which the fallback must match. */
@@ -43,5 +43,20 @@ describe("safeString", () => {
   it("still chains like a string schema (trim, min, max)", () => {
     expect(safeString().trim().min(1).max(3).safeParse("  ab  ").data).toBe("ab");
     expect(ok("x".repeat(41))).toBe(false);
+  });
+});
+
+describe("foldKey", () => {
+  it("folds case, spacing, punctuation (curly or straight) and accents", () => {
+    expect(foldKey("Farmer’s carry")).toBe(foldKey("Farmer's carry"));
+    expect(foldKey("  farmers   CARRY ")).toBe(foldKey("Farmer's carry"));
+    expect(foldKey("“Pull-up”")).toBe(foldKey("pull up"));
+    expect(foldKey("Café")).toBe("cafe");
+    expect(foldKey("Assault-bike")).toBe("assaultbike");
+    expect(foldKey("Back squat")).not.toBe(foldKey("Front squat"));
+  });
+
+  it("keeps a name of punctuation alone", () => {
+    expect(foldKey(" -- ")).toBe("--");
   });
 });

@@ -790,12 +790,19 @@ accessory increment, rest timers — are one global set, not part of a plan.
   Reorder only while it is there; a finished Strength keeps it until the record's layout (below) takes the empty Core
   away.
   - **The add sheet** (every + Exercise — Accessories, Core, Rehab — and a superset's Add another exercise) opens into
-    "Search or create…": the library, filtered as it is typed, comes first, right under the field. While anything
-    matches (even an exercise that can't be added here), creating is one quiet row after the results, `+ Create “Row”`:
-    a disclosure that opens the form (category, measure, load, **Create & add**) below it and moves focus into it, so
-    "Row" can be created while "Barbell row" matches. It stays open while the query is edited and closes when the query
-    is cleared, an exercise is picked or created, or the sheet closes. With nothing matching the form shows at once; an
-    exact name offers no create. Typing never adds anything above the field or the results.
+    "Search or create…": the library, filtered as it is typed, comes first, right under the field. Names match with
+    case, spacing, punctuation and accents folded away (`foldKey`): "farmer’s carry", typed with iOS's smart
+    apostrophe, finds "Farmer's carry", and "pull up" finds "Pull-up". Archived exercises are listed only when the
+    query matches them, after the rest and tagged "archived"; picking one restores it (as Edit exercise's Restore
+    does) and adds it, so its history stays one exercise. While anything matches (even an exercise that can't be added
+    here), creating is one quiet row after the results, `+ Create “Row”`: a disclosure (focus stays on it; Enter
+    toggles it) that opens the form (category, measure, load, **Create & add**) below it and brings the form's end into
+    view — again once a keyboard going down has given the sheet its room back, with no more scroll than that room needs
+    — so "Row" can be created while "Barbell row" matches. It stays open while the query is edited and closes when
+    the query is cleared, an exercise is picked or created, or the sheet closes. With nothing matching, the form shows
+    at once, and a choice made in it keeps it open when a match comes back (a typo's keystroke doesn't take it away).
+    An exact match — the same name folded as above, an archived exercise's included — offers no create; a new name is
+    created as typed. Typing never adds anything above the field or the results.
   - **Move to Core / Move to Accessories** (an exercise's options, the superset sheet) moves the block — a superset as a
     whole (`moveToSection`), with an Undo that puts back its place and its stored `section` on the session as it is
     then. A superset never spans subsections: an exercise may join a superset of either, and then belongs to that

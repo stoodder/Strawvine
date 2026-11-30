@@ -147,6 +147,7 @@ import {
   useAddMax,
   useCreateExercise,
   useData,
+  useEditExercise,
   useDeleteSession,
   useMarkSeen,
   usePendingDates,
@@ -217,6 +218,7 @@ export function TrainScreen() {
   const deleteSession = useDeleteSession();
   const addMax = useAddMax();
   const createExercise = useCreateExercise();
+  const editExercise = useEditExercise();
   const markSeen = useMarkSeen();
   const toast = useToast();
   const rest = useRestTimer();
@@ -2125,7 +2127,12 @@ export function TrainScreen() {
         exercises={data.exercises}
         recentIds={recentIds}
         marks={adding?.mode === "pair" ? pairMarks(adding.blockId) : undefined}
-        onPick={addExercise}
+        onPick={(ex) => {
+          // An archived one (listed only when the query matches it): restored, as the Edit exercise
+          // sheet's Restore does, then added — never created a second time.
+          if (ex.archived) editExercise(ex.id, { archived: false });
+          addExercise(ex.archived ? { ...ex, archived: false } : ex);
+        }}
         onCreate={async (input) => addExercise(await createExercise(input))}
       />
 

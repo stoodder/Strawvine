@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { ChevronDown, Plus, Search } from "lucide-react";
 import type { Exercise, ExerciseCategory, Measure } from "../../../shared/schemas";
 import { isMainLift } from "../../../shared/session";
+import { foldKey } from "../../../shared/text";
 import { Sheet } from "../ui";
 import { defaultWeighted, ExerciseFields, exerciseTag } from "./ExerciseFields";
 
@@ -14,6 +15,44 @@ import { defaultWeighted, ExerciseFields, exerciseTag } from "./ExerciseFields";
 export interface ExerciseMark {
   note: string;
   disabled: boolean;
+}
+
+/** Room kept under the form's end when it is brought into view. */
+const REVEAL_MARGIN = 16;
+/** How long after "+ Create" the form follows the panel's height (a keyboard going down). */
+const REVEAL_SETTLE_MS = 1500;
+
+/**
+ * Brings the end of `el` (the create form, with Create & add) into view in its sheet's panel,
+ * scrolling down no more than needed. A tap on "+ Create" in a phone sheet takes focus from the
+ * search field, so the keyboard goes down after it and the panel gets its room back: until that
+ * settles, each change of the panel's height reveals it again from the scroll it started at — so
+ * the end state is the least scroll for the room the panel ends up with, not what a short panel
+ * needed. A touch, wheel or press in the panel hands the scroll back to the person at once.
+ * Returns the cleanup.
+ */
+function revealEnd(el: HTMLElement): () => void {
+  const panel = el.closest<HTMLElement>('[role="dialog"]');
+  if (!panel) return () => {};
+  const from = panel.scrollTop;
+  const reveal = () => {
+    panel.scrollTop = from;
+    const below = el.getBoundingClientRect().bottom + REVEAL_MARGIN - panel.getBoundingClientRect().bottom;
+    if (below > 0) panel.scrollTop = from + below;
+  };
+  reveal();
+  if (typeof ResizeObserver === "undefined") return () => {};
+  const observer = new ResizeObserver(reveal);
+  observer.observe(panel);
+  const timer = setTimeout(() => stop(), REVEAL_SETTLE_MS);
+  const handBack = ["touchstart", "wheel", "pointerdown"] as const;
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const t of handBack) panel.removeEventListener(t, stop);
+  };
+  for (const t of handBack) panel.addEventListener(t, stop, { passive: true });
+  return stop;
 }
 
 export function AddExerciseSheet({
@@ -52,20 +91,26 @@ export function AddExerciseSheet({
   const loadChoice = !isMainLift({ tracksMax: false, category });
   const weighted = !loadChoice || (weightedPick ?? defaultWeighted(measure, category));
   const [busy, setBusy] = useState(false);
-  // Opened from "+ Create" under the results: kept while the query is edited, gone with it.
+  // Open: from "+ Create" under the results, or once a choice is made in the form (so a typo that
+  // matches nothing for a keystroke doesn't take the choices away with the next one). Kept while
+  // the query is edited, gone with it.
   const [expanded, setExpanded] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
-  const focusForm = useRef(false);
+  const revealForm = useRef(false);
   const id = useId();
 
+  const folded = useMemo(() => new Map(exercises.map((e) => [e.id, foldKey(e.name)])), [exercises]);
+  const name = q.trim();
+  const needle = name ? foldKey(name) : "";
   const list = useMemo(() => {
-    const active = exercises.filter((e) => !e.archived);
-    const needle = q.trim().toLowerCase();
-    const matched = needle ? active.filter((e) => e.name.toLowerCase().includes(needle)) : active;
+    // Matched with case, spacing, punctuation (a smart ’ or a straight ') and accents folded
+    // away (`foldKey`). An archived exercise is listed only when the query matches it (picking it
+    // restores it), so its name is never created a second time.
+    const matched = needle ? exercises.filter((e) => folded.get(e.id)!.includes(needle)) : exercises.filter((e) => !e.archived);
     const tier = (e: Exercise) => {
       const m = marks?.get(e.id);
-      return m ? (m.disabled ? 2 : 0) : 1;
+      return m ? (m.disabled ? 2 : 0) : e.archived ? 3 : 1;
     };
     const rank = (e: Exercise) => {
       const r = recentIds.indexOf(e.id);
@@ -74,10 +119,10 @@ export function AddExerciseSheet({
       return tier(e) * 1e9 + preferred + (r === -1 ? 1e6 + e.id : r);
     };
     return [...matched].sort((a, b) => rank(a) - rank(b));
-  }, [exercises, q, recentIds, marks, prefer]);
+  }, [exercises, folded, needle, recentIds, marks, prefer]);
 
-  const name = q.trim();
-  const exact = list.some((e) => e.name.toLowerCase() === name.toLowerCase());
+  // The same name, folded (an archived exercise's too), is never offered to be created.
+  const exact = list.some((e) => folded.get(e.id) === needle);
   // Results first: with anything matching (even what can't be added here), creating is one quiet
   // row under the list that opens the form below it; with nothing matching, the form is all there
   // is, so it shows at once. An exact name offers no create.
@@ -90,15 +135,21 @@ export function AddExerciseSheet({
     if (!value.trim()) setExpanded(false);
   };
 
-  // Opened by a tap: focus goes into the form (its first chip), and the form comes into view — it
-  // can be below a long list. Nothing above it moves.
+  // Opened by a tap: the form comes into view (it can be below a long list); focus stays on the
+  // row (a disclosure), which Enter or a tap closes again. Nothing above it moves.
   useLayoutEffect(() => {
-    if (!expanded || !focusForm.current) return;
-    focusForm.current = false;
-    const form = formRef.current;
-    form?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-    form?.scrollIntoView?.({ block: "nearest" });
+    if (!expanded || !revealForm.current || !formRef.current) return;
+    revealForm.current = false;
+    return revealEnd(formRef.current);
   }, [expanded]);
+
+  /** A choice made in the form keeps it open (see `expanded`). */
+  const choose =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setExpanded(true);
+    };
 
   // A fresh create card each time the sheet opens: Train keeps the sheet mounted, so the last
   // pick would otherwise carry over to the next exercise.
@@ -168,7 +219,10 @@ export function AddExerciseSheet({
                       {mark.note}
                     </span>
                   ) : (
-                    <span className="label ml-auto text-right">{exerciseTag(e)}</span>
+                    <span className="label ml-auto text-right">
+                      {exerciseTag(e)}
+                      {e.archived && " · archived"}
+                    </span>
                   )}
                 </button>
               </li>
@@ -185,8 +239,11 @@ export function AddExerciseSheet({
           aria-expanded={expanded}
           aria-controls={`${id}-create`}
           className="tap flex w-full items-center gap-3 py-3.5 text-left"
-          onClick={() => {
-            focusForm.current = !expanded;
+          onClick={(e) => {
+            // Focus stays here (APG disclosure). A tap on a phone doesn't focus a button: this
+            // takes focus from the search field too, so the keyboard goes down for the form.
+            e.currentTarget.focus({ preventScroll: true });
+            revealForm.current = !expanded;
             setExpanded(!expanded);
           }}
         >
@@ -216,9 +273,9 @@ export function AddExerciseSheet({
             category={category}
             measure={measure}
             weighted={weighted}
-            onCategory={setCategory}
-            onMeasure={setMeasure}
-            onWeighted={setWeightedPick}
+            onCategory={choose(setCategory)}
+            onMeasure={choose(setMeasure)}
+            onWeighted={choose(setWeightedPick)}
           />
           <button
             type="button"

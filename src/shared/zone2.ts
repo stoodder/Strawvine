@@ -13,7 +13,7 @@
  */
 import { daysBetween, type ISODate } from "./dates";
 import type { DayLog, DayLogPatch } from "./schemas";
-import { isWellFormed } from "./text";
+import { foldKey, isWellFormed } from "./text";
 
 /** The common machines, in the order they're offered: an option's label and the activity a summary names. */
 export const ZONE2_PRESETS = [
@@ -32,17 +32,6 @@ export const ZONE2_MACHINE_MAX = 40;
 export const ZONE2_OWN_NAMES_DAYS = 180;
 
 const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
-/**
- * What two spellings of one machine share: case, spacing and punctuation folded away ("Assault-bike",
- * "assault  Bike", "AssaultBike" are one). A name of punctuation alone keeps its own.
- */
-const foldKey = (s: string) => {
-  const folded = tidy(s)
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^\p{L}\p{N}]/gu, "");
-  return folded || tidy(s).toLowerCase();
-};
 const PRESET_KEYS = ZONE2_PRESETS.map((p) => ({ preset: p, keys: [p.key, ...p.aliases].map(foldKey) }));
 /** The common machine a stored machine is, by its key or any name of it ("Row", "rowing", "Ski-Erg"). */
 const presetOf = (machine: string) => {

@@ -243,3 +243,32 @@ test("a program's main lift keeps its category, measure and max", async ({ page 
   expect(res.body.error).toMatch(/^Comp bench is Mon's main lift: .*can't be archived/);
   expect((await serverData(page)).exercises.find((e) => e.id === id)?.archived).toBe(false);
 });
+
+test("an archived exercise found in the add sheet (typed with iOS's ’) is restored and added, never created again", async ({ page }) => {
+  const editor = await openExerciseEditor(page, "Farmer's carry");
+  await editor.getByRole("button", { name: "Archive" }).click();
+  await expect(editor).toHaveCount(0);
+  await expectSynced(page);
+  const id = (await serverData(page)).exercises.find((e) => e.name === "Farmer's carry")!.id;
+
+  await page.goto("/train");
+  await page.getByRole("button", { name: "Add exercise to Accessories" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add exercise" });
+  const search = sheet.getByRole("textbox", { name: "Search or create exercise" });
+  // Not listed until the query matches it.
+  await expect(sheet.getByRole("button", { name: /^Farmer's carry/ })).toHaveCount(0);
+  await search.fill("farmer’s carry");
+  const archived = sheet.getByRole("button", { name: /^Farmer's carry/ });
+  await expect(archived).toContainText("archived");
+  // Its name: nothing to create.
+  await expect(sheet.getByRole("button", { name: /^Create “/ })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /Create & add/ })).toHaveCount(0);
+  await archived.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(chip(page, "Farmer's carry", 1)).toBeVisible();
+  await expectSynced(page);
+
+  const data = await serverData(page);
+  expect(data.exercises.filter((e) => e.name.toLowerCase().includes("farmer"))).toEqual([expect.objectContaining({ id, archived: false })]);
+  expect((await serverBlock(page, MONDAY_ISO, "Farmer's carry")).exerciseId).toBe(id);
+});

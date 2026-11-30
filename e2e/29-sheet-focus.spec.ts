@@ -252,10 +252,12 @@ test("a sheet that opens while another's keyboard is going down stays on the bot
 // Results first, the create form under them (or alone when nothing matches): typing never moves
 // the field — not as the list shrinks to two rows, not as the form appears with nothing matching
 // or goes with a match back, not after "+ Create" opened it. The panel keeps its height (with no
-// keyboard too, where a shorter min-height let it shrink with the list).
-for (const [width, height] of [
-  [390, 844],
-  [320, 568],
+// keyboard too, where a shorter min-height let it shrink with the list). "+ Create", tapped with
+// the keyboard up, keeps focus and brings Create & add into the panel — and, once the keyboard
+// has gone down and the panel has its room back, with no more scroll than that room needs.
+for (const [width, height, kb] of [
+  [390, 844, 336],
+  [320, 568, 260],
 ] as const) {
   test(`Add exercise at ${width}×${height}: the search field stays put while matches and the create form come and go`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -265,9 +267,10 @@ for (const [width, height] of [
     const add = page.getByRole("dialog", { name: "Add exercise" });
     const search = add.getByRole("textbox", { name: "Search or create exercise" });
     await expect(search).toBeFocused();
+    await keyboard(page, { height: height - kb, offsetTop: 0 });
     await page.waitForTimeout(600); // the panel's entrance
     const top = async () => (await search.boundingBox())!.y;
-    const start = await top();
+    let start = await top();
     const stays = async (what: string) => {
       expect(Math.abs((await top()) - start), `${what}: the field moved`).toBeLessThanOrEqual(0.5);
       expect(await add.evaluate((el) => el.scrollTop), `${what}: the panel scrolled`).toBe(0);
@@ -279,13 +282,39 @@ for (const [width, height] of [
     await expect(add.getByRole("group", { name: "Category" })).toHaveCount(0);
     await stays("two matches");
 
+    // Tapped with the keyboard up: focus stays on the row; Create & add is in the panel.
     await create.click();
     await expect(create).toHaveAttribute("aria-expanded", "true");
-    await expect(add.getByRole("group", { name: "Category" }).getByRole("button", { name: "Accessory" })).toBeFocused();
-    await add.evaluate((el) => (el.scrollTop = 0));
-    await search.focus();
-    await stays("the form opened");
+    await expect(create).toBeFocused();
+    const form = add.getByRole("group", { name: "Create “Squat”" });
+    const createAndAdd = form.getByRole("button", { name: /Create & add/ });
+    const inPanel = async (what: string) => {
+      const p = (await add.boundingBox())!;
+      const b = (await createAndAdd.boundingBox())!;
+      expect(b.y, `${what}: Create & add below the panel's top`).toBeGreaterThanOrEqual(p.y);
+      expect(b.y + b.height, `${what}: Create & add above the panel's bottom`).toBeLessThanOrEqual(p.y + p.height);
+    };
+    await page.waitForTimeout(100);
+    await inPanel("keyboard up");
+    // The keyboard goes down (focus left the field): the panel grows, and the form is revealed again
+    // for the room it now has — no further down than the form's end needs (16 px under it).
+    await keyboard(page, null);
+    await page.waitForTimeout(300);
+    await inPanel("keyboard down");
+    const settled = await add.evaluate((el) => {
+      const f = el.querySelector('[role="group"][aria-labelledby]')!.getBoundingClientRect();
+      return { scrollTop: el.scrollTop, gap: el.getBoundingClientRect().bottom - f.bottom };
+    });
+    if (settled.scrollTop > 0)
+      expect(Math.abs(settled.gap - 16), `scrolled more than needed: ${JSON.stringify(settled)}`).toBeLessThanOrEqual(1);
 
+    // Scrolled back up and into the field again: edits leave it where it is.
+    await add.hover();
+    await page.mouse.wheel(0, -2000);
+    await expect.poll(() => add.evaluate((el) => el.scrollTop)).toBe(0);
+    await search.focus();
+    await keyboard(page, { height: height - kb, offsetTop: 0 });
+    start = await top();
     await search.press("End");
     await search.press("z");
     await expect(add.getByRole("group", { name: "Create “Squatz”" })).toBeVisible();
@@ -296,5 +325,6 @@ for (const [width, height] of [
     await search.fill("");
     await expect(add.getByRole("button", { name: /^Create “/ })).toHaveCount(0);
     await stays("cleared");
+    await keyboard(page, null);
   });
 }

@@ -27,3 +27,19 @@ export function hasIllFormedText(v: unknown): boolean {
 
 /** What `safeString` answers (the API's 400 carries it with the field's path). */
 export const ILL_FORMED_MESSAGE = "Must not contain a broken character (half of an emoji)";
+
+/**
+ * What two spellings of one name share, for telling whether they are the same thing (a Zone 2
+ * machine, an exercise): case, spacing and punctuation folded away, accents too (NFKD) — "Assault-bike",
+ * "assault  Bike" and "AssaultBike" are one, and so are "Farmer’s carry" (iOS's smart apostrophe)
+ * and "Farmer's carry". A name of punctuation alone keeps its own. Only for comparing: a name is
+ * stored as typed.
+ */
+export function foldKey(s: string): string {
+  const tidy = s.trim().replace(/\s+/g, " ");
+  const folded = tidy
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+  return folded || tidy.toLowerCase();
+}
