@@ -85,6 +85,34 @@ describe("LineChart", () => {
     if (lastRaw.x === series[0]!.points.at(-1)!.x) expect(container.textContent).toContain(lastRaw.y!.toFixed(1));
   });
 
+  it("draws the trend line over the dots at every density, the dots haloed until they merge into a band", () => {
+    const cases: Array<{ name: string; series: Series[]; halo: boolean }> = [
+      { name: "30 days", series: decade().map((s) => ({ ...s, points: s.points.slice(-30) })), halo: true },
+      { name: "90 days", series: decade().map((s) => ({ ...s, points: s.points.slice(-90) })), halo: true },
+      // 420 days: ~60 weekly means, a dot every few pixels.
+      {
+        name: "60 weeks of weekly means",
+        series: decade().map((s) => ({ ...s, points: s.points.slice(-420), weeklyOver: s.kind === "dots" ? 400 : undefined })),
+        halo: true,
+      },
+      { name: "a decade of days", series: decade(), halo: false },
+    ];
+    for (const { name, series, halo } of cases) {
+      const view = render(<LineChart series={series} title="Bodyweight" refLine={{ y: 195, label: "goal 195" }} />);
+      const paths = [...view.container.querySelectorAll("svg path")];
+      const dots = paths.find((p) => p.getAttribute("stroke") === "gray")!.parentElement!;
+      const line = paths.find((p) => p.getAttribute("stroke") === "lime")!.parentElement!;
+      expect(dots.tagName, name).toBe("g");
+      expect(line.tagName, name).toBe("g");
+      expect(dots.parentElement, name).toBe(line.parentElement);
+      // The line's <g> comes after (paints over) the dots' <g>.
+      expect(dots.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING, name).toBeTruthy();
+      expect(dots.querySelector("path[stroke='var(--color-ink-950)']") !== null, name).toBe(halo);
+      expect(line.querySelector("path[stroke='var(--color-ink-950)']"), name).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("keeps one dot per day for short ranges even with weeklyOver set", () => {
     const series = decade().map((s) => ({ ...s, points: s.points.slice(-90) }));
     series[0] = { ...series[0]!, weeklyOver: 400 };

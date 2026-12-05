@@ -203,7 +203,7 @@ export function LineChart({
       }
       return d;
     });
-    // Dots closer together than ~2/3 of a haloed dot (5.6px) overlap into a band, not dots (see the drawing order).
+    // Dots closer together than ~2/3 of a haloed dot (5.6px) overlap into a band, not dots: no halo then (see the drawing order).
     const dotsBand = paths.some((d, si) => series[si]!.kind === "dots" && (d.match(/M/g)?.length ?? 0) * 5.6 > plotW * 1.5);
     // Partial points, held inside the plot when they fall outside the scale (a morning's few
     // hundred steps under a week of thousands): "so far" is a floor, not a reading to scale.
@@ -353,12 +353,16 @@ export function LineChart({
             />
           )}
           {/*
-            Dots on top of the lines, each with a 1px ink halo, so a dot (a weekly mean especially)
-            is never hidden under a line. When the dots are so many they merge into a band (a
-            year of daily weigh-ins, a decade of weekly means), the line goes back on top instead:
-            the band would bury it.
+            Lines on top of the dots, always: the trend is what the chart is for, and dots drawn
+            over it (a weekly mean every few pixels, a band of daily weigh-ins) chop it up. A line
+            (1.75px; 2.75 strong) is thinner than a dot (3.6px; 4.8), so a dot on the trend still
+            shows on both sides of it, and one off the trend is clear of it. The line has no ink
+            halo of its own: one would be as wide as a dot and erase the dots that sit on the trend.
+            Dots keep a 1px ink halo, under them all, so a translucent dot over the goal line or a
+            hairline reads as itself instead of picking up the colour beneath; once they merge into
+            a band the halo is dropped (it would only outline the band).
           */}
-          {(dotsBand ? ["dots", "line"] : ["line", "dots"]).map((layer) =>
+          {["dots", "line"].map((layer) =>
             series.map((s, si) => {
               if (s.kind !== layer) return null;
               if (s.kind === "line")

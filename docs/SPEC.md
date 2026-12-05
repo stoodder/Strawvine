@@ -430,6 +430,9 @@ targets as read-only progress; targets are edited on Goals).
   link into the app's Progress restores: a fresh load of the bare path (a typed URL, a reload) and Back / Forward to
   it are the week, as is the first visit. Tapping Progress while on Progress goes to the week.
 - Body, Fuel and Activity share one chart range (30 / 90 / All), shown at the top of each.
+- In those charts the lines (the trend, a target that follows the plans) are drawn over the dots (the daily readings
+  or their weekly means), at every range: the dots never break up the trend, and a dot, wider than the line, still
+  shows on both sides of it.
 - **Energy balance ends yesterday.** Today's intake is still being logged: once the day has a weight and its first
   meal, the engine's value for today (§4.1) averages in the calories _so far_, which would drag the intake line — and
   the TDEE derived from it — down every morning. So both lines, the "Latest" readout and the table stop at the last
