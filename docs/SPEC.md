@@ -205,7 +205,7 @@ tile.
   "Had caffeine · No alcohol or THC" (`substanceSummary`; a narrow phone truncates the none part first). Nothing when
   no flag is recorded.
 - Tracking only: no insight, checklist item, score, streak of the day or celebration reads them. Their one view is
-  Progress › Fuel's **Also today** (§4.7): each flag's days recorded none and a strip of the chart range.
+  Progress › Fuel's **Days without** (§4.7): each flag's days in a row logged without it and a strip of the range.
 
 ### 3.5 Zone 2: machine and kcal
 
@@ -499,27 +499,41 @@ targets as read-only progress; targets are edited on Goals).
   unchanged; the bodyweight chart includes today (a weigh-in is a finished reading), and the intake strip shows today
   as unfinished: a hollow bar (an outline, like the steps chart's "so far" point) with "so far" under it where a
   finished day shows its difference from the target (read out as "… 450 of 2,390 kcal, 1,940 left").
-- **Also today on Fuel.** A quiet section at the end of Fuel (not on Today, Week, Goals or Activity) with a row per
-  Nutrition "Also today" flag (§3.4), in the chips' order — Alcohol, Nicotine, THC, Caffeine (`substanceStreaks`,
-  `substanceStrips`, `src/shared/substances.ts`; derived from the day logs, memoised on them and the range):
-  - **Days none** — the days recorded none since the latest day recorded had, counted back from the latest recorded
-    day. A had breaks the run; a day not recorded neither counts nor breaks it, so the number is only confirmed "none"
-    days ("4 days none", never "in a row"). Today counts once recorded none; while it isn't, the count is as of the
-    last recorded day, and when that is older than yesterday the row says so ("last recorded Oct 31"). A had as the
-    latest record makes it 0, shown like any other number. Under it, **Longest** — the longest such run in all the
-    data — and the range's counts ("25 none · 2 had").
-  - **A strip of the chart range** (the shared 30 / 90 / All): a cell a day up to six weeks, a week (from Monday) up
-    to a year, a calendar month beyond (`stripUnit`), so it stays one line at 320 px; a week or month cut by the range
-    is as much narrower as it has fewer days. Within a cell the share of days recorded none fills lime from the
-    bottom, the share had coral above it, the rest — not recorded — is the bare track: the chips' meanings. A legend
-    names the three and the span ("Last 90 days, each cell a week"). Each row is read out as one sentence: "Alcohol: 4
-    days none, longest 17. Last 30 days: 25 none, 2 had, 3 not recorded."
-  - The words stay neutral — "days none", "had"; never "clean", "sober" or "relapse": a had (a coffee, often on
-    purpose) is a fact, not a failure. Nothing is gold, celebrated or announced, and none of it is part of the
-    checklist, the day's streak or achievements (§7).
-  - Nothing at all until one of the flags has been recorded (it would be a section about something not used); after
-    that, a flag never recorded is one quiet line, "Not recorded yet", so the rows keep the chips' order and say
-    where the data comes from.
+- **Days without, on Fuel.** A quiet section at the end of Fuel (not on Today, Week, Goals or Activity) for the
+  Nutrition "Also today" flags (§3.4), headed "Days without" with the span on its right ("Last 30 days", "Since Sep
+  20, 2025") and one caption line under it: "Days in a row without it, counting only logged days." Then two lines per
+  flag, in the chips' order — Alcohol, Nicotine, THC, Caffeine — and one quiet legend line (`substanceStreaks`,
+  `substanceStripFrom`, `substanceStrips`, `src/shared/substances.ts`; derived from the day logs, memoised on them and
+  the range):
+  - **The name, and its numbers on the right**: "4 days without · longest 17" — the days logged none since the latest
+    day logged had, counted back from the latest logged day. A had breaks the run; a day not logged neither counts nor
+    breaks it, so the number is only confirmed "none" days. Today counts once logged none; while it isn't, the count is
+    as of the last logged day, and when that is older than yesterday the line says so ("4 days without as of Oct
+    31"). A had as the latest log makes it 0, shown like any other number. **Longest** is the longest such run in all
+    the data, left out when it is 0 or the run on show. The range's totals aren't shown; they are read out.
+  - **A strip of the range**: a cell a day up to six weeks, a week (from Monday) up to a year — 365 days, so never
+    more than 53 cells (365 days from a Sunday are that day and 52 full weeks) — and a calendar month beyond
+    (`stripUnit`), so it stays one line at 320 px. A cell is as wide as its days; a week or month cut by the range
+    (the week in progress, the range's first) is narrower, but never under half a full one, so it doesn't read as a
+    glitch. Its shares are of its days in the range: drawing a whole week would show days still to come, or days
+    before the range, as not logged. Within a cell the share of days logged none fills lime from the bottom, the
+    share had coral above it, the rest — not logged — is the bare track: the chips' meanings. Any had keeps a coral
+    band of at least 3 px, so one day in a week or month never thins away. The tints are quiet (lime 55 %, coral
+    45 %) so a wall of cells doesn't outweigh Fuel's charts, and differ in lightness, not hue alone: on the track the
+    lime is ≈ 2:1 lighter than the coral, the coral ≈ 2.4:1 lighter than the track.
+  - **The range**: 30 and 90 days are the shared chart range. Fuel's All starts at the first weight or calories; the
+    strip's All starts at the earliest logged flag when that is earlier (`substanceStripFrom`), so it is never shorter
+    than the 90 days and the longest run lies within it.
+  - **The legend line**: the three states and what a cell is — "■ without ■ with ■ not logged … a cell a week" — one
+    line at 320 px, in high contrast too.
+  - Each flag is read out as one sentence: "26 days without alcohol, longest 36. Last 30 days: 19 without, 2 with, 3
+    not logged." (the longest left out only when 0).
+  - The words stay neutral — "without", "with", "not logged"; never "clean", "sober" or "relapse": a had (a coffee,
+    often on purpose) is a fact, not a failure. Nothing is gold, celebrated or announced, and none of it is part of
+    the checklist, the day's streak or achievements (§7).
+  - Nothing at all until one of the flags has been logged (it would be a section about something not used); after
+    that, a flag never logged is one quiet line, "Not logged yet", so the rows keep the chips' order and say where the
+    data comes from.
 
 ## 5. Goals
 
@@ -1349,8 +1363,8 @@ next rehab set. A past day's added rehab says "Added".
   narrow (a 320 px phone) each line drops its tail instead of wrapping: "6 left to close" over the short label
   ("Cycle 2 · Week 1", "Deload").
 - Streaks, PR moments, cycle completions, calibration milestones, strength-target hits, goal weight. The Also today
-  flags' runs of days recorded none (Progress › Fuel, §4.7) are a view, not one of these: no streak, celebration or
-  achievement comes from them. A cycle
+  flags' days without (Progress › Fuel, §4.7) are a view, not one of these: no streak, celebration or achievement
+  comes from them. A cycle
   completion is keyed by its number (`cycle-N`), and numbers continue across plans (§6.4), so adding, cancelling or
   starting a plan never re-celebrates or loses a completed cycle. Only a cycle that ran its full length completes ("5
   weeks banked.", "1 week banked."): one a later plan cut short isn't celebrated, and a session in a pause between
