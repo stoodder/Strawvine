@@ -11,7 +11,8 @@
  *
  * A machine alone is not Zone 2: it doesn't log, start or hold anything (`zone2Logged`).
  */
-import { daysBetween, type ISODate } from "./dates";
+import { dateRange, daysBetween, type ISODate } from "./dates";
+import { AVG_WEIGHTS, weightedAverage } from "./energy";
 import type { DayLog, DayLogPatch } from "./schemas";
 import { foldKey, isWellFormed } from "./text";
 
@@ -178,4 +179,146 @@ export function zone2Activities(days: ReadonlyArray<DayLog>): string[] {
     }
   }
   return [...counts.values()].sort((a, b) => b.n - a.n || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)).map((c) => c.name);
+}
+
+/*
+ * Zone 2 output over time (SPEC §3.5, Progress › Activity): the machine's calorie reading per minute, a session at a
+ * time. Recomputed from the day logs on every change; nothing here is stored.
+ */
+
+/** The trend at a session weighs up to this many sessions on its machine, it first (`AVG_WEIGHTS`, SPEC §4.1). */
+export const ZONE2_TREND_SESSIONS = AVG_WEIGHTS.length;
+/** …all within this many days ending on it: after a long break the trend starts again from the new readings. */
+export const ZONE2_TREND_DAYS = 28;
+/** Sessions in the range before its headline says how far the trend moved across it. */
+export const ZONE2_CHANGE_MIN_SESSIONS = 3;
+
+/**
+ * A machine folded to one key: a common one by its key, whatever it was called ("Rowing", "rower" → "row"), the
+ * owner's own by case, spacing and punctuation ("Assault bike" is "assault-BIKE"). Not recorded is the bike.
+ */
+export const zone2MachineKey = (machine: string | null | undefined): string => {
+  const m = machine ?? DEFAULT_ZONE2_MACHINE;
+  return presetOf(m)?.key ?? foldKey(m);
+};
+
+/**
+ * A day's Zone 2 output in kcal per minute: the machine's reading over the duration. Null unless both are logged and
+ * above zero — no minutes is no rate (never a division by zero), and a reading of 0 kcal is a machine that didn't
+ * count, not an effort of nothing. Whether the day was ticked done or skipped doesn't matter: logged data beats a skip.
+ */
+export function zone2Rate(day: Pick<DayLog, "zone2Minutes" | "zone2Kcal">): number | null {
+  const minutes = day.zone2Minutes ?? null;
+  const kcal = day.zone2Kcal ?? null;
+  if (minutes === null || kcal === null || !(minutes > 0) || !(kcal > 0)) return null;
+  return kcal / minutes;
+}
+
+/** A machine with output in the range: its sessions with a rate there, and the last of them. */
+export interface Zone2OutputMachine {
+  /** Folded (`zone2MachineKey`): the filter's value. */
+  key: string;
+  /** The option label, "Row" or the owner's own name (its most recent spelling in the range). */
+  label: string;
+  /** What a summary names: "Rowing", or the owner's own name. */
+  activity: string;
+  sessions: number;
+  last: ISODate;
+}
+
+export interface Zone2OutputPoint {
+  date: ISODate;
+  /** The session's kcal per minute; null on a day without one (on the machine shown). */
+  rate: number | null;
+  /** The trend at the session; null on a day without one. */
+  trend: number | null;
+}
+
+export interface Zone2Output {
+  /** The machines with output in the range: the most sessions first, then the most recent. */
+  machines: Zone2OutputMachine[];
+  /** The machine shown: the one asked for when it has output in the range, else the first of `machines`; null with none. */
+  machine: Zone2OutputMachine | null;
+  /** Every date of the range, oldest first, with the shown machine's session and trend (if any) on it. */
+  points: Zone2OutputPoint[];
+  /** Sessions with a rate in the range, on the machine shown. */
+  sessions: number;
+  /** Their minutes, summed. */
+  minutes: number;
+  /** Days in the range with Zone 2 logged on the machine shown (on any, with none shown) but no rate: not charted. */
+  unread: number;
+  /** The trend at the range's last session; null with none. */
+  trend: number | null;
+  /** How far the trend moved from the range's first session to its last; null under `ZONE2_CHANGE_MIN_SESSIONS`. */
+  change: { delta: number; since: ISODate } | null;
+}
+
+/**
+ * Zone 2 output in [from, to] on one machine (SPEC §3.5, Output over time). A session is a day with a rate
+ * (`zone2Rate`) on its machine (`dayZone2Machine`: not recorded is the bike), folded (`zone2MachineKey`), so readings
+ * on different machines are never mixed. `machine` (a key or any name of it) picks the machine; one without output in
+ * the range, or none, falls back to the one with the most sessions there (ties: the most recent).
+ *
+ * The trend at a session is §4.1's descending weighted average taken over sessions instead of days: that session and
+ * up to six before it on the same machine (`weightedAverage`, the most recent weighing most), all within
+ * `ZONE2_TREND_DAYS` of it. Sessions before the range feed the trend at its start, as days do the steps trend's.
+ */
+export function zone2Output(
+  days: ReadonlyArray<Pick<DayLog, "date" | "zone2Done" | "zone2Minutes" | "zone2Kcal" | "zone2Machine">>,
+  from: ISODate,
+  to: ISODate,
+  machine: string | null = null,
+): Zone2Output {
+  const sessions: Array<{ date: ISODate; key: string; name: string; rate: number; minutes: number }> = [];
+  const unread = new Map<string, number>();
+  for (const d of days) {
+    if (d.date > to) continue;
+    const key = zone2MachineKey(d.zone2Machine);
+    const rate = zone2Rate(d);
+    if (rate === null) {
+      if (d.date >= from && zone2Logged(d)) unread.set(key, (unread.get(key) ?? 0) + 1);
+      continue;
+    }
+    sessions.push({ date: d.date, key, name: dayZone2Machine(d), rate, minutes: d.zone2Minutes! });
+  }
+  sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  const counts = new Map<string, Zone2OutputMachine>();
+  for (const s of sessions) {
+    if (s.date < from) continue;
+    const named = { label: zone2MachineLabel(s.name), activity: zone2Activity(s.name), last: s.date };
+    const m = counts.get(s.key);
+    if (!m) counts.set(s.key, { key: s.key, sessions: 1, ...named });
+    else Object.assign(m, { sessions: m.sessions + 1 }, named); // sorted: this one is the most recent
+  }
+  const machines = [...counts.values()].sort((a, b) => b.sessions - a.sessions || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+  const wanted = machine === null ? null : zone2MachineKey(machine);
+  const shown = machines.find((m) => m.key === wanted) ?? machines[0] ?? null;
+
+  const unreadOf = shown ? (unread.get(shown.key) ?? 0) : [...unread.values()].reduce((a, b) => a + b, 0);
+  const points: Zone2OutputPoint[] = to < from ? [] : dateRange(from, to).map((date) => ({ date, rate: null, trend: null }));
+  if (!shown) return { machines, machine: null, points, sessions: 0, minutes: 0, unread: unreadOf, trend: null, change: null };
+
+  const mine = sessions.filter((s) => s.key === shown.key);
+  const at = new Map(points.map((p) => [p.date, p]));
+  const charted: Zone2OutputPoint[] = [];
+  let minutes = 0;
+  mine.forEach((s, i) => {
+    const p = at.get(s.date);
+    if (!p) return; // before the range: it only feeds the trend
+    const window: number[] = [];
+    for (let j = i; j >= 0 && window.length < ZONE2_TREND_SESSIONS; j--) {
+      if (daysBetween(mine[j]!.date, s.date) >= ZONE2_TREND_DAYS) break;
+      window.push(mine[j]!.rate);
+    }
+    p.rate = s.rate;
+    p.trend = weightedAverage(window);
+    minutes += s.minutes;
+    charted.push(p);
+  });
+  const first = charted[0];
+  const last = charted[charted.length - 1];
+  const change =
+    first && last && charted.length >= ZONE2_CHANGE_MIN_SESSIONS ? { delta: last.trend! - first.trend!, since: first.date } : null;
+  return { machines, machine: shown, points, sessions: charted.length, minutes, unread: unreadOf, trend: last?.trend ?? null, change };
 }

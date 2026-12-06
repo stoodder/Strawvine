@@ -226,9 +226,12 @@ test("one chart range across Body, Fuel and Activity", async ({ page }) => {
   await range.getByRole("button", { name: "All time" }).click();
   await expect(chart).toHaveAttribute("aria-label", /^Energy balance, Sep 7 to Oct 25\./);
 
+  // Activity: the steps, then Zone 2 output (SPEC §3.5), both over it.
   await tab(page, "Activity").click();
   await expect(pressed).toHaveText("All");
-  await expect(chart).toHaveAttribute("aria-label", /^Steps, Sep 7 to Oct 26\./);
+  await expect(chart).toHaveCount(2);
+  await expect(chart.first()).toHaveAttribute("aria-label", /^Steps, Sep 7 to Oct 26\./);
+  await expect(chart.nth(1)).toHaveAttribute("aria-label", /^Zone 2 output, Cycling, kcal per minute, Sep 7 to Oct 26\./);
 
   // Week and Strength have no charts and no range control; coming back, the range held.
   for (const name of ["Week", "Strength"]) {

@@ -215,8 +215,8 @@ tile.
   range said under the field ("0–3000 kcal").
 - It is **a reading only**: it is not the day's calories and is excluded from intake, the TDEE estimate (§4), energy
   balance, calorie and macro targets, the fuel bars (§3.1), adherence, the check-in's intake average and every insight.
-  Nothing reads it but the Zone 2 row and section, the check-in's Zone 2 total and the machine's rules below (a reading is Zone 2
-  logged).
+  Nothing reads it but the Zone 2 row and section, the check-in's Zone 2 total, the output chart on Progress (below)
+  and the machine's rules below (a reading is Zone 2 logged).
 - It doesn't close anything: the Zone 2 item is still done by "done" (the section's check, or entering a duration),
   never by the reading alone.
 - **The machine.** Zone 2 can be done on any machine. Under the duration and the reading the editor has one line,
@@ -254,6 +254,42 @@ tile.
   names the week's activities after the count, each once, most days first, then most recent, over the same days as
   the count's "done", then that total: "Zone 2 3/5 (Rowing, Cycling · 940 kcal on the machines)" — "on the machine"
   when one machine or none is named. Days with no machine recorded name nothing.
+
+#### Output over time (Progress › Activity)
+
+Progress › Activity has a **Zone 2 output** section under the steps (§3.2), over the same 30 / 90 / All range (§4.7).
+Everything in it comes from `zone2Output` (`src/shared/zone2.ts`), recomputed from the day logs; nothing is stored.
+
+- **The measure** is the machine's reading per minute, **kcal/min** (`zone2Rate`: `zone2Kcal / zone2Minutes`), so a
+  30-minute session and a 45-minute one at the same effort read the same, and the trend shows a change in fitness
+  rather than in session length. A **session** is a day with both a reading above 0 and minutes above 0 (no minutes is
+  no rate, never a division by zero; 0 kcal is a machine that didn't count). The day's check and skip don't matter:
+  logged data beats a skip, as a reading is Zone 2 logged everywhere else.
+- **One machine at a time.** Readings differ between machines, so they are never mixed. A session's machine is the
+  day's (`dayZone2Machine`: not recorded is the bike), folded as the editor folds names (`zone2MachineKey`: "Rowing"
+  is the row; "Assault bike" is "assault-BIKE", labelled by its most recent spelling in the range). With sessions on
+  more than one machine in the range a **machine filter** (a segmented control of the machines' option labels, "Row ·
+  Bike") sits under the heading, on the machine with the most sessions in the range (ties: the most recent). The
+  choice is view state, remembered for the browser session like the Progress view and never saved; a machine with no
+  session in the range shown falls back to that default. With one machine there is no filter; the caption names its
+  activity ("Cycling · …").
+- **The chart** is the shared line chart: a dot per session (a dot per week past ~a year of days, the mean of its
+  sessions, as bodyweight and steps do) with the **trend** drawn over the dots. The trend at a session is §4.1's
+  descending weighted average taken over sessions instead of days: it and up to six sessions before it on the same
+  machine (weights 5, 5, 5, 4, 3, 2, 1, the latest first), all within 28 days of it (`ZONE2_TREND_DAYS`), so a long
+  break starts the trend again rather than averaging in readings from months before. Sessions before the range feed
+  the trend at its start. Over sessions rather than days because Zone 2 is three to five days a week: a 7-day window
+  would hold two to five readings, and a gap in the week would swing it. Today's session is a finished reading, drawn
+  like any other. It needs two sessions; with one, "One more session with kcal and minutes and the chart starts."
+- **Above the chart**, two quiet stats: **Output** — the trend at the range's last session ("10.6 kcal/min"), with how
+  far it moved since the range's first session once the range has three ("+1.1 since Sep 28"; "level since …" when it
+  rounds to 0.0) — and **Minutes**, the sessions' total, with their count under it ("12 sessions"). Both are for the
+  machine shown.
+- **The caption** under the chart says what is drawn and how many of the shown machine's Zone 2 days in the range
+  (done, minutes or a reading) aren't charted for want of both kcal and minutes ("3 sessions without both kcal and
+  minutes aren't charted").
+- **No session with a reading in the range:** one line instead of a chart, "Log the machine's kcal with Zone 2 on
+  Train to see output over time."
 
 ## 4. Energy engine (TDEE)
 
@@ -420,7 +456,7 @@ metcon / Zone 2 counts, and Rehab in a week with rehab), Recovery (sleep · HRV,
 Progress is five views behind one segmented control (each its label's width plus an equal share of the room left)
 that stays in reach while a view scrolls: **Week** (the check-in,
 §4.6, and next week's targets), **Body** (bodyweight: scale dots, trend, goal line), **Fuel** (energy balance, the
-7-day intake strip, §3.1, and the Also today flags), **Activity** (steps, §3.2) and **Strength** (tracked maxes, §6.1, with each lift's strength
+7-day intake strip, §3.1, and the Also today flags), **Activity** (steps, §3.2, then Zone 2 output, §3.5) and **Strength** (tracked maxes, §6.1, with each lift's strength
 targets as read-only progress; targets are edited on Goals).
 
 - The view is part of the URL (`/progress?view=body`; Week is `/progress`), so a reload, a link and Back land on it.

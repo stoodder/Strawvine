@@ -309,9 +309,10 @@ describe("Progress views: what each one shows", () => {
     expect(screen.getByText(/^Today so far: 300 /)).toBeTruthy();
   });
 
-  it("Activity: the steps chart and a two-sentence caption", () => {
+  it("Activity: the steps chart and a two-sentence caption, then Zone 2 output", () => {
     show("/progress?view=activity");
-    expect(headings(2)).toEqual(["Steps"]);
+    expect(headings(2)).toEqual(["Steps", "Zone 2 output"]);
+    expect(screen.getByText("Log the machine’s kcal with Zone 2 on Train to see output over time.")).toBeTruthy();
     expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(
       /^Steps, Oct 5 to Nov 3\. Steps [\d,]+ to [\d,]+\. Trend [\d,]+ to [\d,]+\. Target 15,000\./,
     );
@@ -319,6 +320,29 @@ describe("Progress views: what each one shows", () => {
       "The trend favours recent days, so it differs from the Week view’s plain average. Today’s hollow dot joins it tomorrow.",
     );
     expect(screen.getByRole("group", { name: "Chart range" })).toBeTruthy();
+  });
+
+  it("Activity: Zone 2 output follows the shared chart range", () => {
+    // The row three times a week over the three weeks; one on the bike 60+ days back (seen only in All).
+    withDays((d) =>
+      ["2026-10-14", "2026-10-21", "2026-10-28"].includes(d)
+        ? { zone2Done: true, zone2Minutes: 30, zone2Kcal: 300, zone2Machine: "row" }
+        : {},
+    );
+    store.data = {
+      ...store.data,
+      days: [
+        { ...emptyDayLog("2026-08-20"), weightLb: 200, calories: 2800, zone2Minutes: 30, zone2Kcal: 240, zone2Machine: "bike" },
+        ...store.data.days,
+      ],
+    };
+    show("/progress?view=activity");
+    const zone2 = screen.getByRole("heading", { name: "Zone 2 output" }).closest("section")!;
+    expect(within(zone2).queryByRole("group", { name: "Machine" })).toBeNull();
+    expect(within(zone2).getByText("Minutes", { exact: true }).parentElement!.textContent).toBe("Minutes903 sessions");
+    fireEvent.click(screen.getByRole("button", { name: "All time" }));
+    expect(within(zone2).getByRole("group", { name: "Machine" })).toBeTruthy();
+    expect(within(zone2).getByRole("button", { name: "Row" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("Activity: its own empty state before there are counts", () => {

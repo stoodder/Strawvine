@@ -24,6 +24,7 @@ import {
   type ProgressView,
 } from "../components/progress/ViewTabs";
 import { WeekView } from "../components/progress/WeekView";
+import { Zone2Output } from "../components/progress/Zone2Output";
 import { useTitle } from "../components/useTitle";
 import { fmt } from "../lib/format";
 import { useData } from "../lib/store";
@@ -250,6 +251,9 @@ export function ProgressScreen() {
             )}
           </Section>
         )}
+
+        {/* Activity's second section: Zone 2 output over the same range (SPEC §3.5), under the steps. */}
+        {view === "activity" && <Zone2Output days={data.days} from={from} today={today} strong={strong} />}
 
         {view === "strength" && <StrengthView data={data} strong={strong} onOpen={setMaxFor} />}
       </div>
