@@ -257,8 +257,9 @@ tile.
 
 #### Output over time (Progress › Activity)
 
-Progress › Activity has a **Zone 2 output** section under the steps (§3.2), over the same 30 / 90 / All range (§4.7).
-Everything in it comes from `zone2Output` (`src/shared/zone2.ts`), recomputed from the day logs; nothing is stored.
+Progress › Activity has a **Zone 2 output** section under the steps (§3.2), over the same 30 / 90 / All range (§4.7;
+its All reaches back to the first Zone 2 reading). Everything in it comes from `zone2Output` (`src/shared/zone2.ts`),
+recomputed from the day logs; nothing is stored.
 
 - **The measure** is the machine's reading per minute, **kcal/min** (`zone2Rate`: `zone2Kcal / zone2Minutes`), so a
   30-minute session and a 45-minute one at the same effort read the same, and the trend shows a change in fitness
@@ -483,7 +484,11 @@ targets as read-only progress; targets are edited on Goals).
   puts it in the URL by replacing the bare entry. An explicit `?view=` always wins (`?view=week` is the week). Only a
   link into the app's Progress restores: a fresh load of the bare path (a typed URL, a reload) and Back / Forward to
   it are the week, as is the first visit. Tapping Progress while on Progress goes to the week.
-- Body, Fuel and Activity share one chart range (30 / 90 / All), shown at the top of each.
+- Body, Fuel and Activity share one chart range (30 / 90 / All), shown at the top of each. 30 and 90 are the last 30
+  or 90 days, through today. All starts at the first weight or calorie log (the last week when there is none before
+  today) — except for Zone 2 output (§3.5): Zone 2 readings logged before the first weigh-in would fall outside it, so
+  that section's All starts at the earliest charted Zone 2 reading, or at the shared start when that is earlier
+  (`zone2AllFrom`, `src/shared/zone2.ts`).
 - In those charts the lines (the trend, a target that follows the plans) are drawn over the dots (the daily readings
   or their weekly means), at every range: the dots never break up the trend, and a dot, wider than the line, still
   shows on both sides of it.

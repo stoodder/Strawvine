@@ -5,6 +5,7 @@ import { displayPrefs } from "../../shared/defaults";
 import { computeEnergySeries, energyBalanceSeries } from "../../shared/energy";
 import { planTargets } from "../../shared/program";
 import { computeStepsSeries } from "../../shared/steps";
+import { zone2AllFrom } from "../../shared/zone2";
 import type { Exercise } from "../../shared/schemas";
 import { LineChart, type Series } from "../components/charts";
 import { MaxSheet } from "../components/MaxSheet";
@@ -252,8 +253,10 @@ export function ProgressScreen() {
           </Section>
         )}
 
-        {/* Activity's second section: Zone 2 output over the same range (SPEC §3.5), under the steps. */}
-        {view === "activity" && <Zone2Output days={data.days} from={from} today={today} strong={strong} />}
+        {/* Activity's second section: Zone 2 output over the same range (SPEC §3.5), under the steps; its All reaches back to its first reading (§4.7). */}
+        {view === "activity" && (
+          <Zone2Output days={data.days} from={range ? from : zone2AllFrom(data.days, from, today)} today={today} strong={strong} />
+        )}
 
         {view === "strength" && <StrengthView data={data} strong={strong} onOpen={setMaxFor} />}
       </div>

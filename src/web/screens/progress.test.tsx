@@ -322,8 +322,9 @@ describe("Progress views: what each one shows", () => {
     expect(screen.getByRole("group", { name: "Chart range" })).toBeTruthy();
   });
 
-  it("Activity: Zone 2 output follows the shared chart range", () => {
-    // The row once a week over the three weeks; one on the bike 60+ days back (seen only in All).
+  it("Activity: Zone 2 output follows the shared chart range, its All reaching back to its first reading", () => {
+    // The row once a week over the three weeks of weigh-ins; one on the bike 60+ days back, before any weight or
+    // calories were logged (seen only in All, which for Zone 2 starts at its earliest reading).
     withDays((d) =>
       ["2026-10-14", "2026-10-21", "2026-10-28"].includes(d)
         ? { zone2Done: true, zone2Minutes: 30, zone2Kcal: 300, zone2Machine: "row" }
@@ -331,10 +332,7 @@ describe("Progress views: what each one shows", () => {
     );
     store.data = {
       ...store.data,
-      days: [
-        { ...emptyDayLog("2026-08-20"), weightLb: 200, calories: 2800, zone2Minutes: 30, zone2Kcal: 240, zone2Machine: "bike" },
-        ...store.data.days,
-      ],
+      days: [{ ...emptyDayLog("2026-08-20"), zone2Minutes: 30, zone2Kcal: 240, zone2Machine: "bike" }, ...store.data.days],
     };
     show("/progress?view=activity");
     const zone2 = screen.getByRole("heading", { name: "Zone 2 output" }).closest("section")!;
@@ -346,6 +344,8 @@ describe("Progress views: what each one shows", () => {
     fireEvent.click(screen.getByRole("button", { name: "All time" }));
     expect(within(zone2).getByRole("group", { name: "Machine" })).toBeTruthy();
     expect(within(zone2).getByRole("button", { name: "Rowing" }).getAttribute("aria-pressed")).toBe("true");
+    // Activity's shared All starts at the first weigh-in (Oct 13); Zone 2's at the bike's reading.
+    expect(within(zone2).getByRole("img").getAttribute("aria-label")).toMatch(/^Zone 2 output, Rowing, kcal per minute, Aug 20 to Nov 3\./);
     fireEvent.click(within(zone2).getByRole("button", { name: "Cycling" }));
     expect(within(zone2).getByText("One more session with kcal and minutes and the chart starts.")).toBeTruthy();
   });

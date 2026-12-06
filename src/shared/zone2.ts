@@ -231,6 +231,21 @@ export function zone2ChartedRate(day: Pick<DayLog, "zone2Minutes" | "zone2Kcal">
   return rate !== null && day.zone2Minutes! >= ZONE2_MIN_MINUTES && rate <= ZONE2_MAX_RATE ? rate : null;
 }
 
+/**
+ * Where Zone 2 output's "All" starts (SPEC §4.7): Progress's shared start (`sharedFrom`, the first weight or calorie
+ * log), or the earliest charted Zone 2 reading on or before `to` when that is earlier — so readings logged before the
+ * first weigh-in aren't left out. The 30- and 90-day ranges are the shared ones as they are.
+ */
+export function zone2AllFrom(
+  days: ReadonlyArray<Pick<DayLog, "date" | "zone2Minutes" | "zone2Kcal">>,
+  sharedFrom: ISODate,
+  to: ISODate,
+): ISODate {
+  let from = sharedFrom;
+  for (const d of days) if (d.date < from && d.date <= to && zone2ChartedRate(d) !== null) from = d.date;
+  return from;
+}
+
 /** A machine with output in the range: its sessions there, and the last of them. */
 export interface Zone2OutputMachine {
   /** Folded (`zone2MachineKey`): the filter's value. */

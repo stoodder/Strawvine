@@ -17,6 +17,7 @@ import {
   ZONE2_MIN_MINUTES,
   ZONE2_TREND_DAYS,
   ZONE2_TREND_SESSIONS,
+  zone2AllFrom,
   zone2ChartedRate,
   zone2MachineKey,
   zone2Output,
@@ -510,5 +511,24 @@ describe("zone2Output (Progress › Activity)", () => {
     expect(o).toMatchObject({ machines: [], machine: null, restarts: [], sessions: 0, minutes: 0, unread: 2, implausible: 0 });
     expect(o).toMatchObject({ trend: null, change: null });
     expect(o.points.every((p) => p.rate === null && p.trend === null)).toBe(true);
+  });
+});
+
+describe("zone2AllFrom (where Zone 2 output's All starts)", () => {
+  const read = (date: string, kcal: number | null, min: number | null) =>
+    day(date, { zone2Done: true, zone2Kcal: kcal, zone2Minutes: min });
+  const TO = "2026-10-31";
+
+  it("reaches back to the earliest charted reading before the shared start", () => {
+    const days = [read("2026-09-20", 300, 30), read("2026-08-10", 300, 30), day("2026-09-01", { weightLb: 200 })];
+    expect(zone2AllFrom(days, "2026-09-01", TO)).toBe("2026-08-10");
+  });
+
+  it("keeps the shared start when it is earlier, or when nothing earlier is charted", () => {
+    expect(zone2AllFrom([read("2026-09-20", 300, 30)], "2026-09-01", TO)).toBe("2026-09-01");
+    // Minutes without a reading, a reading out of the band and anything after `to` don't move it.
+    const days = [read("2026-07-01", null, 30), read("2026-07-02", 300, 3), read("2026-11-02", 300, 30)];
+    expect(zone2AllFrom(days, "2026-09-01", TO)).toBe("2026-09-01");
+    expect(zone2AllFrom([], "2026-09-01", TO)).toBe("2026-09-01");
   });
 });
