@@ -323,7 +323,7 @@ describe("Progress views: what each one shows", () => {
   });
 
   it("Activity: Zone 2 output follows the shared chart range", () => {
-    // The row three times a week over the three weeks; one on the bike 60+ days back (seen only in All).
+    // The row once a week over the three weeks; one on the bike 60+ days back (seen only in All).
     withDays((d) =>
       ["2026-10-14", "2026-10-21", "2026-10-28"].includes(d)
         ? { zone2Done: true, zone2Minutes: 30, zone2Kcal: 300, zone2Machine: "row" }
@@ -338,11 +338,16 @@ describe("Progress views: what each one shows", () => {
     };
     show("/progress?view=activity");
     const zone2 = screen.getByRole("heading", { name: "Zone 2 output" }).closest("section")!;
+    const summary = () => zone2.querySelector("[data-zone2-summary]")!.textContent;
     expect(within(zone2).queryByRole("group", { name: "Machine" })).toBeNull();
-    expect(within(zone2).getByText("Minutes", { exact: true }).parentElement!.textContent).toBe("Minutes903 sessions");
+    expect(summary()).toBe("level since Oct 14 · 90 min · 3 sessions");
+    expect(within(zone2).getByRole("img").getAttribute("aria-label")).toMatch(/^Zone 2 output, Rowing, kcal per minute, Oct 5 to Nov 3\./);
+
     fireEvent.click(screen.getByRole("button", { name: "All time" }));
     expect(within(zone2).getByRole("group", { name: "Machine" })).toBeTruthy();
-    expect(within(zone2).getByRole("button", { name: "Row" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(zone2).getByRole("button", { name: "Rowing" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(zone2).getByRole("button", { name: "Cycling" }));
+    expect(within(zone2).getByText("One more session with kcal and minutes and the chart starts.")).toBeTruthy();
   });
 
   it("Activity: its own empty state before there are counts", () => {

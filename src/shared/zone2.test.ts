@@ -13,8 +13,11 @@ import {
   zone2MachineLabel,
   zone2Machines,
   ZONE2_CHANGE_MIN_SESSIONS,
+  ZONE2_MAX_RATE,
+  ZONE2_MIN_MINUTES,
   ZONE2_TREND_DAYS,
   ZONE2_TREND_SESSIONS,
+  zone2ChartedRate,
   zone2MachineKey,
   zone2Output,
   zone2Rate,
@@ -315,7 +318,7 @@ describe("zone2Output (Progress › Activity)", () => {
     expect(o.sessions).toBe(2);
     expect(o.minutes).toBe(60);
     expect(o.unread).toBe(0);
-    expect(o.machines).toEqual([{ key: "bike", label: "Bike", activity: "Cycling", sessions: 2, last: "2026-10-31" }]);
+    expect(o.machines).toEqual([{ key: "bike", label: "Cycling", sessions: 2, last: "2026-10-31" }]);
     // Oct 1 weighs Sep 29 in: (10·5 + 8·5) / 10. Oct 31 is 30 days on from both: on its own again.
     expect(o.points[0]!.trend).toBe(9);
     expect(o.points[30]!.trend).toBe(11);
@@ -333,11 +336,72 @@ describe("zone2Output (Progress › Activity)", () => {
     expect(trends[7]).toBeCloseTo((13 * 5 + 12 * 5 + 11 * 5 + 10 * 4 + 9 * 3 + 8 * 2 + 7 * 1) / 25, 10);
     expect(ZONE2_TREND_SESSIONS).toBe(7);
 
-    // A session 28 days or more before is out of the window, however few came between.
+    // A session fewer than 28 days before is in the window, however few came between; 28 days before is out.
     const gap = zone2Output([read("2026-10-01", 240, 30), read("2026-10-28", 300, 30), read("2026-10-29", 330, 30)], FROM, TO);
     expect(ZONE2_TREND_DAYS).toBe(28);
     expect(gap.points.find((p) => p.date === "2026-10-28")!.trend).toBe(9); // Oct 1 is 27 days before: in
     expect(gap.points.find((p) => p.date === "2026-10-29")!.trend).toBe(10.5); // 28 days before: out
+  });
+
+  it("names the sessions where the trend starts again: the machine's previous session 28 days or more before", () => {
+    const o = zone2Output(
+      [
+        read("2026-08-20", 210, 30), // before the range, and 28 days before Sep 17: out of its window
+        read("2026-09-17", 240, 30),
+        read("2026-09-19", 270, 30),
+        read("2026-10-16", 300, 30), // 27 days on: still in the window, no restart
+        read("2026-11-20", 330, 30), // 35 days on: a restart
+        read("2026-11-22", 360, 30),
+      ],
+      "2026-09-01",
+      "2026-11-30",
+    );
+    expect(o.restarts).toEqual(["2026-09-17", "2026-11-20"]);
+    const trend = (d: string) => o.points.find((p) => p.date === d)!.trend;
+    expect(trend("2026-09-17")).toBe(8);
+    expect(trend("2026-10-16")).toBe((10 * 5 + 9 * 5) / 10); // Sep 17 is 29 days before: out
+    expect(trend("2026-11-20")).toBe(11);
+    expect(trend("2026-11-22")).toBe(11.5);
+    // The first session ever is no restart, and neither machine's sessions restart the other's.
+    expect(zone2Output([read("2026-10-02", 300, 30)], FROM, TO).restarts).toEqual([]);
+    const two = [read("2026-09-01", 300, 30, "row"), read("2026-10-10", 240, 30, "bike"), read("2026-10-12", 270, 30, "bike")];
+    expect(zone2Output(two, FROM, TO, "bike").restarts).toEqual([]);
+    expect(zone2Output(two, "2026-08-01", TO, "row").restarts).toEqual([]);
+  });
+
+  it("charts a session only inside the plausible band: 5 minutes or more, 30 kcal/min at most", () => {
+    expect([ZONE2_MIN_MINUTES, ZONE2_MAX_RATE]).toEqual([5, 30]);
+    expect(zone2ChartedRate({ zone2Kcal: 300, zone2Minutes: 30 })).toBe(10);
+    expect(zone2ChartedRate({ zone2Kcal: 300, zone2Minutes: 3 })).toBeNull(); // "3" typed for "30": 100 kcal/min
+    expect(zone2ChartedRate({ zone2Kcal: 3000, zone2Minutes: 0.5 })).toBeNull(); // 6000 kcal/min
+    expect(zone2ChartedRate({ zone2Kcal: 40, zone2Minutes: 4 })).toBeNull(); // a plausible rate, too short to read
+    expect(zone2ChartedRate({ zone2Kcal: 150, zone2Minutes: 5 })).toBe(30); // both edges are in
+    expect(zone2ChartedRate({ zone2Kcal: 155, zone2Minutes: 5 })).toBeNull();
+    expect(zone2ChartedRate({ zone2Kcal: null, zone2Minutes: 30 })).toBeNull();
+
+    const o = zone2Output(
+      [
+        read("2026-10-05", 300, 30),
+        read("2026-10-06", 300, 3),
+        read("2026-10-07", 3000, 0.5),
+        read("2026-10-08", 155, 5),
+        read("2026-10-09", 330, 30),
+        read("2026-10-10", null, 30), // without a reading
+      ],
+      FROM,
+      TO,
+    );
+    // The typos are on neither the dots nor the trend: it is the plausible sessions' alone.
+    expect(rates(o)).toEqual([
+      ["2026-10-05", 10],
+      ["2026-10-09", 11],
+    ]);
+    expect(o).toMatchObject({ sessions: 2, minutes: 60, trend: 10.5, unread: 4, implausible: 3 });
+    // A machine whose only sessions are out of the band has no output: it is counted, never shown.
+    const typo = zone2Output([read("2026-10-05", 300, 3, "row"), read("2026-10-07", 300, 30, "bike")], FROM, TO, "row");
+    expect(typo.machines.map((m) => m.key)).toEqual(["bike"]);
+    expect(typo).toMatchObject({ unread: 0, implausible: 0 });
+    expect(zone2Output([read("2026-10-05", 300, 3, "row")], FROM, TO)).toMatchObject({ machine: null, unread: 1, implausible: 1 });
   });
 
   it("has headline stats: sessions, minutes, the latest trend, and its change across the range from three sessions", () => {
@@ -362,10 +426,10 @@ describe("zone2Output (Progress › Activity)", () => {
       read("2026-10-08", null, 30, "row"), // not charted, on the row
     ];
     const o = zone2Output(days, FROM, TO);
-    expect(o.machines.map((m) => [m.key, m.label, m.activity, m.sessions])).toEqual([
-      ["row", "Row", "Rowing", 3],
-      ["bike", "Bike", "Cycling", 2],
-      ["elliptical", "Elliptical", "Elliptical", 1],
+    expect(o.machines.map((m) => [m.key, m.label, m.sessions])).toEqual([
+      ["bike", "Cycling", 2],
+      ["row", "Rowing", 3],
+      ["elliptical", "Elliptical", 1],
     ]);
     expect(o.machine!.key).toBe("row");
     expect(rates(o)).toEqual([
@@ -388,9 +452,30 @@ describe("zone2Output (Progress › Activity)", () => {
     expect(zone2Output(days, FROM, TO, "ski").machine!.key).toBe("row");
     expect(zone2Output(days, "2026-10-07", TO, "row").machine!.key).toBe("elliptical");
 
-    // A tie goes to the most recent.
-    const tie = [read("2026-10-02", 300, 30, "row"), read("2026-10-03", 240, 30, "ski")];
-    expect(zone2Output(tie, FROM, TO).machines.map((m) => m.key)).toEqual(["ski", "row"]);
+    // A tie goes to the most recent; the list keeps its order.
+    const tie = zone2Output([read("2026-10-02", 300, 30, "row"), read("2026-10-03", 240, 30, "ski")], FROM, TO);
+    expect(tie.machine!.key).toBe("ski");
+    expect(tie.machines.map((m) => m.key)).toEqual(["row", "ski"]);
+  });
+
+  it("lists the machines in a stable order, the common ones' then the owner's own by first use, never by count", () => {
+    const days = [
+      read("2026-09-15", 300, 30, "Assault bike"), // its first use, before the range
+      ...["2026-10-02", "2026-10-04", "2026-10-06", "2026-10-08"].map((d) => read(d, 200, 20, "elliptical")),
+      read("2026-10-03", 300, 30, "Air runner"),
+      read("2026-10-05", 300, 30, "row"),
+      read("2026-10-07", 300, 30, "Air runner"),
+      read("2026-10-09", 300, 30, "row"),
+      read("2026-10-10", 240, 30, "bike"),
+      read("2026-10-11", 360, 30, "Assault bike"),
+    ];
+    const labels = (o: ReturnType<typeof zone2Output>) => o.machines.map((m) => m.label);
+    const all = zone2Output(days, FROM, TO);
+    expect(labels(all)).toEqual(["Cycling", "Rowing", "Elliptical", "Assault bike", "Air runner"]);
+    expect(all.machine!.key).toBe("elliptical"); // the most sessions in the range, wherever it is listed
+    // A shorter range drops what it doesn't hold and reorders nothing.
+    expect(labels(zone2Output(days, "2026-10-06", TO))).toEqual(["Cycling", "Rowing", "Elliptical", "Assault bike", "Air runner"]);
+    expect(labels(zone2Output(days, "2026-10-09", TO))).toEqual(["Cycling", "Rowing", "Assault bike"]);
   });
 
   it("folds the owner's own machine names, labelled by the most recent spelling in the range", () => {
@@ -400,9 +485,9 @@ describe("zone2Output (Progress › Activity)", () => {
       read("2026-10-06", 360, 30, "bike"),
     ];
     const o = zone2Output(days, FROM, TO);
-    expect(o.machines.map((m) => [m.label, m.activity, m.sessions])).toEqual([
-      ["assault-BIKE", "assault-BIKE", 2],
-      ["Bike", "Cycling", 1],
+    expect(o.machines.map((m) => [m.label, m.sessions])).toEqual([
+      ["Cycling", 1],
+      ["assault-BIKE", 2],
     ]);
     expect(rates(o)).toEqual([
       ["2026-10-02", 10],
@@ -412,7 +497,7 @@ describe("zone2Output (Progress › Activity)", () => {
 
   it("reads days with no machine recorded (logged before machines) as the bike, together with the bike's own", () => {
     const o = zone2Output([read("2026-10-02", 300, 30, null), read("2026-10-04", 330, 30, "bike")], FROM, TO);
-    expect(o.machines).toEqual([{ key: "bike", label: "Bike", activity: "Cycling", sessions: 2, last: "2026-10-04" }]);
+    expect(o.machines).toEqual([{ key: "bike", label: "Cycling", sessions: 2, last: "2026-10-04" }]);
     expect(o.trend).toBe(10.5);
   });
 
@@ -422,7 +507,8 @@ describe("zone2Output (Progress › Activity)", () => {
       FROM,
       TO,
     );
-    expect(o).toMatchObject({ machines: [], machine: null, sessions: 0, minutes: 0, unread: 2, trend: null, change: null });
+    expect(o).toMatchObject({ machines: [], machine: null, restarts: [], sessions: 0, minutes: 0, unread: 2, implausible: 0 });
+    expect(o).toMatchObject({ trend: null, change: null });
     expect(o.points.every((p) => p.rate === null && p.trend === null)).toBe(true);
   });
 });

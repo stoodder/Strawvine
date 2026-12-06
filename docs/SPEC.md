@@ -265,31 +265,48 @@ Everything in it comes from `zone2Output` (`src/shared/zone2.ts`), recomputed fr
   rather than in session length. A **session** is a day with both a reading above 0 and minutes above 0 (no minutes is
   no rate, never a division by zero; 0 kcal is a machine that didn't count). The day's check and skip don't matter:
   logged data beats a skip, as a reading is Zone 2 logged everywhere else.
+- **A plausible band.** The fields take 0–600 minutes and 0–3000 kcal, so a slip reads absurdly: "3" typed for "30"
+  makes 100 kcal/min, half a minute with 3000 kcal 6000. One such session would dominate the trend for up to seven
+  sessions and flatten the chart's scale. So a session is charted only from **5 minutes** (`ZONE2_MIN_MINUTES`) and up
+  to **30 kcal/min** (`ZONE2_MAX_RATE`; Zone 2 on any machine is far below it), both edges included
+  (`zone2ChartedRate`). Outside the band it is left off the dots and the trend and counted as not charted, like a
+  session without a reading.
 - **One machine at a time.** Readings differ between machines, so they are never mixed. A session's machine is the
   day's (`dayZone2Machine`: not recorded is the bike), folded as the editor folds names (`zone2MachineKey`: "Rowing"
-  is the row; "Assault bike" is "assault-BIKE", labelled by its most recent spelling in the range). With sessions on
-  more than one machine in the range a **machine filter** (a segmented control of the machines' option labels, "Row ·
-  Bike") sits under the heading, on the machine with the most sessions in the range (ties: the most recent). The
-  choice is view state, remembered for the browser session like the Progress view and never saved; a machine with no
-  session in the range shown falls back to that default. With one machine there is no filter; the caption names its
-  activity ("Cycling · …").
+  is the row; "Assault bike" is "assault-BIKE", in its most recent spelling in the range). The section calls a machine
+  by one label everywhere — the machine choice, the chart's name — Train's machine line's (`zone2Activity`: "Rowing",
+  "Cycling", or the owner's own name).
+- **The machine sits in the heading's row** (the section's right-hand slot, where Steps has the range), never a row of
+  its own. With sessions on more than one machine in the range it is a row of **small text pills**, like the range's
+  (a "Machine" group of toggle buttons, `aria-pressed`, with a focus ring), in a stable order: the common machines in
+  their order (Bike, Row, Elliptical, Ski, as Train offers them), then the owner's own by first use — never by count,
+  so a range never reorders them. More pills than fit beside the heading scroll sideways inside their own box (faded
+  at the edge they run past), never wrapping under it. The one shown is the machine with the most sessions in the
+  range (ties: the most recent); a choice is view state, remembered for the browser session like the Progress view and
+  never saved, and a machine with no session in the range shown falls back to that default. With one machine, its
+  name stands there alone, in the same box. So neither switching machines nor a range that adds or drops one moves
+  anything under the heading.
 - **The chart** is the shared line chart: a dot per session (a dot per week past ~a year of days, the mean of its
-  sessions, as bodyweight and steps do) with the **trend** drawn over the dots. The trend at a session is §4.1's
-  descending weighted average taken over sessions instead of days: it and up to six sessions before it on the same
-  machine (weights 5, 5, 5, 4, 3, 2, 1, the latest first), all within 28 days of it (`ZONE2_TREND_DAYS`), so a long
-  break starts the trend again rather than averaging in readings from months before. Sessions before the range feed
-  the trend at its start. Over sessions rather than days because Zone 2 is three to five days a week: a 7-day window
-  would hold two to five readings, and a gap in the week would swing it. Today's session is a finished reading, drawn
-  like any other. It needs two sessions; with one, "One more session with kcal and minutes and the chart starts."
-- **Above the chart**, two quiet stats: **Output** — the trend at the range's last session ("10.6 kcal/min"), with how
-  far it moved since the range's first session once the range has three ("+1.1 since Sep 28"; "level since …" when it
-  rounds to 0.0) — and **Minutes**, the sessions' total, with their count under it ("12 sessions"). Both are for the
-  machine shown.
-- **The caption** under the chart says what is drawn and how many of the shown machine's Zone 2 days in the range
-  (done, minutes or a reading) aren't charted for want of both kcal and minutes ("3 sessions without both kcal and
-  minutes aren't charted").
-- **No session with a reading in the range:** one line instead of a chart, "Log the machine's kcal with Zone 2 on
-  Train to see output over time."
+  sessions, as bodyweight and steps do) with the **trend** drawn over the dots, and its readout ("Session 10.1 ·
+  Trend 10.3 · Latest"). The trend at a session is §4.1's descending weighted average taken over sessions instead of
+  days: it and up to six sessions before it on the same machine (weights 5, 5, 5, 4, 3, 2, 1, the latest first), all
+  fewer than 28 days before it (`ZONE2_TREND_DAYS`), so a long break starts the trend again rather than averaging in
+  readings from months before — and the trend's line breaks there too (`restarts`; the chart's `breakBefore`), rather
+  than bridging the gap from the old trend to the new. Sessions before the range feed the trend at its start. Over
+  sessions rather than days because Zone 2 is three to five days a week: a 7-day window would hold two to five
+  readings, and a gap in the week would swing it. Today's session is a finished reading, drawn like any other.
+- **Under the chart**, one quiet summary line for the machine shown: how far the trend moved since the range's first
+  session once the range has three ("+0.4 kcal/min since Sep 28"; "level since …" when it rounds to 0.0), the
+  sessions' minutes and their count — "+0.4 kcal/min since Sep 28 · 280 min · 8 sessions". The latest trend itself is
+  the readout's, said once.
+- **The caption** under it says what is drawn — "Kcal per minute as the machine reports it; the trend favours recent
+  sessions." — and how many of the shown machine's Zone 2 days in the range (done, minutes or a reading) aren't
+  charted, and why: "3 sessions without both kcal and minutes aren't charted", "1 session under 5 minutes or over 30
+  kcal/min isn't charted", or both reasons with their counts.
+- **Fewer than two sessions** draw no chart: the chart's own empty line, as Steps has — with one, "One more session
+  with kcal and minutes and the chart starts."; with none in the range, "Log the machine's kcal with Zone 2 on Train
+  to see output over time." No summary and no explaining a chart that isn't there; only the not-charted count, when
+  there is one (it says why the chart is missing).
 
 ## 4. Energy engine (TDEE)
 
