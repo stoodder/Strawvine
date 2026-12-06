@@ -1,9 +1,9 @@
 /**
  * The "Also today" flags (docs/SPEC.md §3.4): alcohol, nicotine, THC and caffeine, each
  * `boolean | null` on a day log — null not recorded, false none, true had. Tracking only:
- * nothing reads them for an insight, checklist item, score or celebration; Progress › Fuel shows
- * each one's run of days recorded none and a strip of the range (`substanceStreaks`,
- * `substanceStrips`).
+ * nothing reads them for an insight, checklist item, score or celebration; Progress › Fuel's
+ * "Days without" shows each one's run of days logged none and a strip of the range
+ * (`substanceStreaks`, `substanceStripFrom`, `substanceStrips`).
  */
 import { daysBetween, fromDayNumber, startOfWeek, toDayNumber, type ISODate } from "./dates";
 import type { DayLog } from "./schemas";
@@ -118,10 +118,27 @@ export interface SubstanceStrips {
   totals: Record<SubstanceKey, StripTotals>;
 }
 
-/** Day cells up to six weeks, week cells up to a year (53), month cells beyond: one line at 320 px. */
+/**
+ * Day cells up to six weeks, week cells up to a year, month cells beyond: one line at 320 px. Weeks
+ * run from Monday, so the cells are at most 53: 365 days from a Sunday are that Sunday and 52 full
+ * weeks, and one more day would start a 54th (371 days from a Sunday make 54).
+ */
 export function stripUnit(from: ISODate, to: ISODate): StripUnit {
   const span = daysBetween(from, to) + 1;
-  return span <= 42 ? "day" : span <= 371 ? "week" : "month";
+  return span <= 42 ? "day" : span <= 365 ? "week" : "month";
+}
+
+/**
+ * Where the strip starts (SPEC §4.7). On 30 and 90 days it is the chart range's start, shared with
+ * Fuel's charts. On All, Fuel's charts start at the first weight or calories (`chartFrom`); the strip
+ * starts at the earliest day with a flag logged when that is earlier, so All is never shorter than
+ * the 90 days and the longest run (over all the data) lies within it.
+ */
+export function substanceStripFrom(days: ReadonlyArray<Flags>, chartFrom: ISODate, all: boolean): ISODate {
+  if (!all) return chartFrom;
+  let from = chartFrom;
+  for (const d of days) if (d.date < from && SUBSTANCES.some(([k]) => d[k] != null)) from = d.date;
+  return from;
 }
 
 /** Months since year 0 (Jan 2026 → 2026 × 12), and back to the month's first day. */

@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { addDays, dateRange } from "./dates";
 import { emptyDayLog } from "./empty";
 import type { DayLog } from "./schemas";
-import { nextSubstanceState, stripUnit, substanceStreaks, substanceStrips, substanceSummary, type SubstanceKey } from "./substances";
+import {
+  nextSubstanceState,
+  stripUnit,
+  substanceStreaks,
+  substanceStripFrom,
+  substanceStrips,
+  substanceSummary,
+  type SubstanceKey,
+} from "./substances";
 
 describe("nextSubstanceState", () => {
   it("cycles not recorded → none → had → not recorded", () => {
@@ -139,8 +147,47 @@ describe("stripUnit", () => {
     expect(stripUnit(addDays(TODAY, -41), TODAY)).toBe("day");
     expect(stripUnit(addDays(TODAY, -42), TODAY)).toBe("week");
     expect(stripUnit(addDays(TODAY, -89), TODAY)).toBe("week");
-    expect(stripUnit(addDays(TODAY, -370), TODAY)).toBe("week");
-    expect(stripUnit(addDays(TODAY, -371), TODAY)).toBe("month");
+    expect(stripUnit(addDays(TODAY, -364), TODAY)).toBe("week");
+    expect(stripUnit(addDays(TODAY, -365), TODAY)).toBe("month");
+  });
+
+  it("never makes more than 53 week cells, wherever the year starts", () => {
+    // Every weekday a year can start on, Sunday (a cell of its own) among them.
+    for (let i = 0; i < 7; i++) {
+      const from = addDays(TODAY, -364 - i);
+      const to = addDays(from, 364);
+      expect(stripUnit(from, to)).toBe("week");
+      expect(substanceStrips([], from, to).cells.alcohol.length).toBeLessThanOrEqual(53);
+    }
+    // A Sunday and the 52 weeks after it: 53. One day more would be a 54th, so it is months.
+    expect(substanceStrips([], "2026-11-01", "2027-10-31").cells.alcohol).toHaveLength(53);
+    expect(stripUnit("2026-11-01", "2027-11-01")).toBe("month");
+  });
+});
+
+describe("substanceStripFrom", () => {
+  const flags = (date: string, k: SubstanceKey = "caffeine", v: boolean | null = true) => ({ ...emptyDayLog(date), [k]: v });
+
+  it("is the chart range's start on 30 and 90 days, whatever was logged before it", () => {
+    const d = [flags("2026-01-05"), flags("2026-10-01")];
+    expect(substanceStripFrom(d, addDays(TODAY, -29), false)).toBe(addDays(TODAY, -29));
+    expect(substanceStripFrom(d, addDays(TODAY, -89), false)).toBe(addDays(TODAY, -89));
+  });
+
+  it("on All, starts at the earliest logged flag when that is before Fuel's start", () => {
+    // Weights from Oct 5; caffeine logged since Jan 5.
+    const d = [emptyDayLog("2026-01-04"), flags("2026-01-05"), flags("2026-03-01", "alcohol", false), flags("2026-10-05")];
+    expect(substanceStripFrom(d, "2026-10-05", true)).toBe("2026-01-05");
+    // In any order, any of the four flags; a none counts as much as a had.
+    expect(substanceStripFrom([flags("2026-03-01", "thc", false), flags("2026-02-01", "nicotine", false)], "2026-10-05", true)).toBe(
+      "2026-02-01",
+    );
+  });
+
+  it("on All, keeps Fuel's start when that is earlier, or nothing was logged", () => {
+    expect(substanceStripFrom([flags("2026-06-01")], "2026-05-01", true)).toBe("2026-05-01");
+    expect(substanceStripFrom([emptyDayLog("2026-01-01")], "2026-05-01", true)).toBe("2026-05-01");
+    expect(substanceStripFrom([], "2026-05-01", true)).toBe("2026-05-01");
   });
 });
 
@@ -228,7 +275,7 @@ describe("substanceStrips", () => {
     for (let run = 0; run < 3; run++) {
       const t = performance.now();
       substanceStreaks(d, TODAY);
-      substanceStrips(d, from, TODAY);
+      substanceStrips(d, substanceStripFrom(d, TODAY, true), TODAY);
       substanceStrips(d, addDays(TODAY, -89), TODAY);
       best = Math.min(best, performance.now() - t);
     }
