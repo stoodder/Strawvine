@@ -13,6 +13,7 @@ import { Section } from "../components/ui";
 import { IntakeStrip } from "../components/progress/IntakeStrip";
 import { RangeControl } from "../components/progress/RangeControl";
 import { StrengthView } from "../components/progress/StrengthView";
+import { SubstanceStreaks } from "../components/progress/SubstanceStreaks";
 import {
   PROGRESS_PANEL_ID,
   progressTabId,
@@ -230,6 +231,7 @@ export function ProgressScreen() {
             <IntakeStrip data={data} series={model.series} today={today} />
           </Section>
         )}
+        {view === "fuel" && <SubstanceStreaks days={data.days} from={from} today={today} range={range} />}
 
         {view === "activity" && (
           <Section label="Steps" right={rangeControl}>
