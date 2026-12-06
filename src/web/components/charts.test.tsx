@@ -120,6 +120,43 @@ describe("LineChart", () => {
     const dots = [...container.querySelectorAll("svg path")].find((p) => p.getAttribute("stroke") === "gray")!;
     expect(dots.getAttribute("d")!.match(/M/g)!.length).toBe(series[0]!.points.filter((p) => p.y !== null).length);
   });
+
+  it("starts a line afresh at each `breakBefore` date; without it, joins every point across the days without one", () => {
+    const pts = (ys: Array<number | null>) => ys.map((y, i) => ({ x: addDays("2026-10-01", i), y }));
+    const ys = [10, null, 11, null, null, 14, 15];
+    const line = (extra: Partial<Series> = {}): Series => ({
+      key: "t",
+      label: "Trend",
+      kind: "line",
+      color: "lime",
+      points: pts(ys),
+      ...extra,
+    });
+    const d = (series: Series[]) => {
+      const view = render(<LineChart series={series} title="Output" />);
+      const out = [...view.container.querySelectorAll("svg path")]
+        .filter((p) => p.getAttribute("stroke") === "lime")
+        .map((p) => p.getAttribute("d")!);
+      view.unmount();
+      return out;
+    };
+    const joined = d([line()]);
+    expect(joined[0]!.match(/M/g)).toHaveLength(1);
+    expect(joined[0]!.match(/L/g)).toHaveLength(3);
+    // An empty list (or a date without a point) changes nothing: the path is the very same.
+    expect(d([line({ breakBefore: [] })])).toEqual(joined);
+    expect(d([line({ breakBefore: ["2026-10-02"] })])).toEqual(joined);
+    // Broken before Oct 6: two runs, the second starting with a move; the halo and the line alike.
+    const broken = d([line({ breakBefore: ["2026-10-06"] })]);
+    expect(broken).toHaveLength(2);
+    for (const path of broken) {
+      expect(path.match(/M/g)).toHaveLength(2);
+      expect(path.replace(/(.)M/, "$1L")).toBe(joined[0]); // the same points, one move where a join was
+    }
+    // Dots ignore it: a dot is its own move already.
+    const dots: Series = { key: "s", label: "Session", kind: "dots", color: "lime", points: pts(ys), breakBefore: ["2026-10-06"] };
+    expect(d([dots])[0]!.match(/M/g)).toHaveLength(4);
+  });
 });
 
 describe("LineChart: steps with their trend and a target", () => {

@@ -75,6 +75,11 @@ export interface Series {
    * labels, weekly means, the "from … to" summary — and reads "so far" in the legend and table.
    */
   partialAt?: string;
+  /**
+   * Lines only: dates the line starts afresh at, not joined to the point before (a trend that restarts after a long
+   * break). Without it a line joins every point, across the days without one.
+   */
+  breakBefore?: ReadonlyArray<string>;
 }
 
 /**
@@ -195,11 +200,12 @@ export function LineChart({
         for (const p of weeklyMeans(complete(s), (x) => idx.get(x)!)) d += `M${xOf(p.i).toFixed(1)},${yOf(p.y).toFixed(1)}h0`;
         return d;
       }
+      const breaks = s.kind === "line" && s.breakBefore?.length ? new Set(s.breakBefore) : null;
       for (const p of s.points) {
         if (p.y === null || p.x === s.partialAt) continue;
         const x = xOf(idx.get(p.x)!).toFixed(1);
         const y = yOf(p.y).toFixed(1);
-        d += s.kind === "dots" ? `M${x},${y}h0` : `${d ? "L" : "M"}${x},${y}`;
+        d += s.kind === "dots" ? `M${x},${y}h0` : `${d && !breaks?.has(p.x) ? "L" : "M"}${x},${y}`;
       }
       return d;
     });
